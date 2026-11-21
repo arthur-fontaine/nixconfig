@@ -23,6 +23,11 @@ manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
   files would stop the worker at the trust prompt until the person clicks it. Work that
   needs its own branch gets a new worktree first, beside the others (`git worktree add`
   from origin's default branch). Pi only.
+- **Briefs carry what you already know**: the files, functions or lines the task touches,
+  what was already tried or ruled out, and the check. Everything a worker reads to find
+  its way stays in its context and is paid again on each later request, so each fact you
+  give saves that. Don't read files only to write a brief: your context costs more than
+  a worker's.
 - **Feedback loop**: before workers start, make sure a check exists that an agent runs
   alone and that fails until the task is done: the cheapest that catches it, on the real
   device, server or browser when that's where it shows. If none does, building it is
