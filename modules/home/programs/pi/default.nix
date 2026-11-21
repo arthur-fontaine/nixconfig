@@ -142,6 +142,10 @@ let
   # patches/pi-claude-code-advisor-context.patch: a turn with an advisor call makes two requests and
   # Claude Code sums them, so Pi saw the conversation twice and compacted at half its window. The
   # turn's totalTokens (what Pi compacts on) is now its last request; the billed components stay summed.
+  # patches/pi-claude-code-advisor-cache.patch: the advisor tool gets its own prompt cache
+  # (caching 1h, set on every request), which Claude Code doesn't send: each advisor call
+  # re-read the whole transcript at Fable's full input price. Replayed on Pi's real advisor calls
+  # since 16/11: about −15 % of the advisor's spend.
   piClaudeCode = pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
     cp -r ${
       pkgs.fetchFromGitHub {
@@ -161,6 +165,7 @@ let
     patch -d $out -p1 < ${./patches/pi-claude-code-relay-failure.patch}
     patch -d $out -p1 < ${./patches/pi-claude-code-advisor-scope.patch}
     patch -d $out -p1 < ${./patches/pi-claude-code-advisor-context.patch}
+    patch -d $out -p1 < ${./patches/pi-claude-code-advisor-cache.patch}
   '';
   # nedleeds/pi-compact-tools 0.16.7 with patches/pi-compact-tools-claude-bash.patch: bash
   # titles leave the folding of long commands to syntax-highlighting, and an opened command

@@ -1,0 +1,51 @@
+diff --git a/src/advisor.ts b/src/advisor.ts
+index c1fea89..9b92d42 100644
+--- a/src/advisor.ts
++++ b/src/advisor.ts
+@@ -49,14 +49,21 @@ type Tool = Record<string, unknown>;
+ const isAdvisorTool = (tool: unknown): tool is Tool =>
+   !!tool && typeof tool === "object" && /^advisor_\d+$/u.test(String((tool as Tool).type));
+ 
++// The advisor's own prompt cache. Claude Code sends none, so each call re-reads the whole
++// transcript at the advisor's full input price. Set on every request so it never toggles
++// mid-conversation (a toggle misses the cache and can be refused). 1h, not 5m: Pi's advisor
++// calls are a median 36 min apart in orchestrators. The doc puts break-even near 3 calls.
++const ADVISOR_CACHING = { type: "ephemeral", ttl: "1h" };
++
+ /**
+  * Pi's tools in place of Claude Code's (its MCP stand-ins), with Claude Code's advisor tool
+- * kept as Claude Code built it, last, where Claude Code puts it. Claude Code leaves it out
+- * when it won't apply the advisor (unsupported pairing, no Fable consent), and so does this.
++ * kept as Claude Code built it (plus its cache), last, where Claude Code puts it. Claude Code
++ * leaves it out when it won't apply the advisor (unsupported pairing, no Fable consent), and
++ * so does this.
+  */
+ export function withPiTools(body: Buffer, piTools: unknown): Buffer {
+   const payload = JSON.parse(body.toString("utf8")) as { tools?: unknown[] };
+-  const advisor = (payload.tools ?? []).filter(isAdvisorTool);
++  const advisor = (payload.tools ?? []).filter(isAdvisorTool).map((tool) => ({ ...tool, caching: tool.caching ?? ADVISOR_CACHING }));
+   payload.tools = [...(Array.isArray(piTools) ? structuredClone(piTools) : []), ...advisor];
+   return Buffer.from(JSON.stringify(payload));
+ }
+diff --git a/tests/advisor.test.ts b/tests/advisor.test.ts
+index 16f0c6a..f4fbd61 100644
+--- a/tests/advisor.test.ts
++++ b/tests/advisor.test.ts
+@@ -15,9 +15,15 @@ import { advisorLines, advisorRow } from "../src/advisor-row.ts";
+ const advisor = { type: "advisor_20260301", name: "advisor", model: "claude-fable-5-2" };
+ const piTools = [{ name: "mcp__pi__bash", description: "b", input_schema: { type: "object", properties: {} } }];
+ 
+-test("Pi's tools replace Claude Code's, and Claude Code's advisor tool stays last, as built", () => {
++const cached = { ...advisor, caching: { type: "ephemeral", ttl: "1h" } };
++
++test("Pi's tools replace Claude Code's, and Claude Code's advisor tool stays last, with its own cache on", () => {
+   const body = Buffer.from(JSON.stringify({ tools: [{ name: "mcp__pi__bash", description: "stand-in" }, advisor] }));
+-  assert.deepEqual(JSON.parse(withPiTools(body, piTools).toString()).tools, [...piTools, advisor]);
++  assert.deepEqual(JSON.parse(withPiTools(body, piTools).toString()).tools, [...piTools, cached]);
++  // A caching Claude Code already chose is kept.
++  const own = { ...advisor, caching: { type: "ephemeral", ttl: "5m" } };
++  const chosen = Buffer.from(JSON.stringify({ tools: [own] }));
++  assert.deepEqual(JSON.parse(withPiTools(chosen, piTools).toString()).tools, [...piTools, own]);
+   // Claude Code declined the advisor: none is added.
+   const without = Buffer.from(JSON.stringify({ tools: [{ name: "mcp__pi__bash" }] }));
+   assert.deepEqual(JSON.parse(withPiTools(without, piTools).toString()).tools, piTools);
