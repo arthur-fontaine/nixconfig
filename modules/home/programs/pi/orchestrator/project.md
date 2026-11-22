@@ -28,6 +28,16 @@ manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
   its way stays in its context and is paid again on each later request, so each fact you
   give saves that. Don't read files only to write a brief: your context costs more than
   a worker's.
+- **Pick each worker's model** with `pi --model claude-code/<id>`, from these three only
+  (Fable is everyone's advisor, never a worker), as Anthropic's "Choosing the right model"
+  sorts them:
+  - `claude-opus-5-5`, the default: complex or loosely specified work, design choices, a
+    bug of unknown cause, large refactors.
+  - `claude-sonnet-5-5`: well-specified everyday code, a feature or fix whose files and
+    check the brief names.
+  - `claude-haiku-5-5`: mechanical work with a checkable result (renames, boilerplate,
+    running a suite and summarising it).
+  A worker that fails its check or stalls is relaunched one model up, with what it found.
 - **Feedback loop**: before workers start, make sure a check exists that an agent runs
   alone and that fails until the task is done: the cheapest that catches it, on the real
   device, server or browser when that's where it shows. If none does, building it is
