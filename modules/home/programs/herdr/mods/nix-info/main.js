@@ -271,6 +271,7 @@ export default class Info extends View {
       const text = r?.code === 0 ? r.stdout : "";
       if (!text) break;
       const bytes = Number(r.stderr);
+      this.stage = "feed";
       if (infoFeed(s, text, bytes > 0 ? bytes : infoUtf8Length(text))) changed = true;
       if (text.length < CHUNK_BYTES / 4) break;
     }
@@ -406,7 +407,7 @@ export default class Info extends View {
       if (file && (await this.read(file))) changed = true;
       // The session's figures are shown as soon as they are read, before usage and titles.
       let shown = false;
-      if (changed) { this.rev++; this.prepare(); cx.notify(); changed = false; shown = true; }
+      if (changed) { this.stage = "prepare"; this.rev++; this.prepare(); cx.notify(); changed = false; shown = true; }
       if (Date.now() - this.usageAt > USAGE_EVERY) { this.usageAt = Date.now(); await this.readUsage(); changed = true; }
       // A few keys per continuation; the view is redrawn once all are keyed. Another pane
       // selected stops it (the rest is keyed when this one shows again).
