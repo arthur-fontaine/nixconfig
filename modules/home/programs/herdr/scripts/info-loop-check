@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Does the Info panel keep following the selected Pi after a broken turn of its loop? On the
+# sandbox (scripts/sandbox up first), per fault (default: none throw hang spin watchdog+hang;
+# a+b injects both, watchdog stopping the timer watchdog so the sleeping one must restart the loop):
+#   - the panel reloaded (a fresh loop), shown on stand-in Pi tab A;
+#   - nix-info.fault:<fault>: one turn throws, awaits for ever, or runs past what Herdr allows;
+#   - tab B selected, then calls appended to B; tab A selected, then calls appended to A.
+# After each step nix-info.dump must show, within DEADLINE seconds: the selected tab's session,
+# its exact call count (model.js replaying the file) and a loop beat under a second old.
+#   info-loop-check [fault...]
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+S=$here/sandbox
+root=${HERDR_SANDBOX:-/tmp/herdr-sandbox}; root=$(cd "$root" && pwd -P)
+state=$root/home/data/nix-info/state.json
+work=$root/info-loop
+faults=("$@"); [ ${#faults[@]} -gt 0 ] || faults=(none throw hang spin watchdog+hang)
+# Switching tabs must show within about a second; after a fault the watchdog gets RECOVER first.
+DEADLINE=${DEADLINE:-2}
+RECOVER=${RECOVER:-6}
+mkdir -p "$work"
+session() { node "$here/info-loop-session" "$@"; }
+
+ls_() { "$S" app ls; }
+space=$(ls_ | jq -r '.spaces[] | select(.name == "info-loop") | .id' | head -1)
+[ -n "$space" ] || space=$("$S" do space.new --name info-loop --folder "$work" | jq -r .space)
+tabs() { ls_ | jq -c --arg s "$space" '.spaces[] | select(.id == $s) | .tabs'; }
+for name in pi-a pi-b; do
+  if [ -z "$(tabs | jq -r --arg n "$name" '.[] | select(.name == $n) | .id')" ]; then
+    "$S" do tab.new --name "$name" --space "$space" --folder "$work" --focus false \
+      --argv "$(jq -cn --arg p "$here/info-fake-pi" --arg t "π - loop-$name - info-loop" '[$p, $t, "idle"]')" >/dev/null
+  fi
+done
+sleep 1.5
+tab_of() { tabs | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'; }
+term_of() { tabs | jq -r --arg n "$1" '.[] | select(.name == $n) | .terminals[0].terminal'; }
+
+# The panel's state as of now: a dump asked after t0, never an older file.
+dump() {
+  local t0; t0=$(($(date +%s) * 1000))
+  "$S" do nix-info.dump >/dev/null
+  for _ in $(seq 20); do
+    if [ -f "$state" ] && [ "$(jq -r '.at // 0' "$state")" -ge "$t0" ]; then cat "$state"; return 0; fi
+    sleep 0.1
+  done
+  echo '{"error": "no dump"}'
+}
+
+fails=0
+# expect <label> <tab name> <session file> <seconds>
+expect() {
+  local label=$1 want_file=$3 secs=$4 want_calls got end
+  want_calls=$(session count "$want_file")
+  end=$(($(date +%s) + secs))
+  while :; do
+    got=$(dump)
+    if jq -e --arg f "$want_file" --argjson n "$want_calls" '.file == $f and .calls == $n and .beatAgo != null and .beatAgo < 1000' <<<"$got" >/dev/null; then
+      printf '  PASS %-28s %s, %s calls, beat %sms ago\n' "$label" "$(basename "$want_file")" "$want_calls" "$(jq -r .beatAgo <<<"$got")"
+      return 0
+    fi
+    [ "$(date +%s)" -lt "$end" ] || break
+    sleep 0.3
+  done
+  fails=$((fails + 1))
+  printf '  FAIL %-28s want %s, %s calls; panel: %s\n' "$label" "$(basename "$want_file")" "$want_calls" \
+    "$(jq -c '{file: (.file // "" | split("/") | last), calls, beatAgo, stage, gen, restarts, lastError: (.lastError.message // null), error}' <<<"$got")"
+}
+
+select_tab() { "$S" do tab.select --id "$(tab_of "$1")" >/dev/null; }
+
+for fault in "${faults[@]}"; do
+  echo "== $fault"
+  # Fresh sessions at fresh paths (the panel keeps what it read by path), and a fresh panel: the
+  # mod redeployed, so a loop a previous case broke doesn't carry over.
+  gen=$work/$fault-$(date +%s); mkdir -p "$gen"
+  session new "$gen/a.jsonl" 5; session new "$gen/b.jsonl" 9
+  hc label "$(term_of pi-a)" "pi.session=$gen/a.jsonl" >/dev/null
+  hc label "$(term_of pi-b)" "pi.session=$gen/b.jsonl" >/dev/null
+  "$S" sync >/dev/null
+  "$S" do layout.show --id panel >/dev/null
+  "$S" do layout.select --stack panel-body --child info >/dev/null
+  select_tab pi-a
+  sleep 2
+  expect "A before the fault" pi-a "$gen/a.jsonl" 5
+  wait=$DEADLINE
+  if [ "$fault" != none ]; then
+    for one in ${fault//+/ }; do "$S" do "nix-info.fault:$one" >/dev/null; done
+    sleep 1; wait=$RECOVER
+  fi
+  select_tab pi-b
+  expect "B selected" pi-b "$gen/b.jsonl" "$wait"
+  session append "$gen/b.jsonl" 3
+  expect "B grew" pi-b "$gen/b.jsonl" "$DEADLINE"
+  select_tab pi-a
+  expect "A selected again" pi-a "$gen/a.jsonl" "$DEADLINE"
+  session append "$gen/a.jsonl" 2
+  expect "A grew" pi-a "$gen/a.jsonl" "$DEADLINE"
+  jq -c '{gen, restarts, lastError, longest}' "$state" | sed 's/^/  state: /'
+done
+echo "failures: $fails"
+[ "$fails" -eq 0 ]

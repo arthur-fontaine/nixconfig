@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// Sessions for info-loop-check, never a real transcript: a few tool calls each, in Pi's shape.
+//   info-loop-session new <file> <calls>      a session with that many finished calls
+//   info-loop-session append <file> <calls>   that many more, whole lines
+//   info-loop-session count <file>            the calls the panel counts: model.js replaying the file
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { infoCounts, infoFeed, infoNewSession, infoTools } from "../mods/nix-info/model.js";
+
+const [cmd, file, n] = process.argv.slice(2);
+const line = (o) => JSON.stringify(o) + "\n";
+const calls = (count) => {
+  let out = "";
+  for (let i = 0; i < count; i++) {
+    const id = `call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at = Date.now();
+    out += line({ type: "message", timestamp: new Date(at).toISOString(), message: { role: "assistant", model: "claude-opus-5-5", timestamp: at,
+      usage: { input: 1, cacheRead: 100, cacheWrite: 10, output: 5 }, content: [{ type: "toolCall", id, name: "bash", arguments: { command: `echo ${i}` } }] } });
+    out += line({ type: "message", timestamp: new Date(at + 1).toISOString(), message: { role: "toolResult", toolCallId: id, timestamp: at + 1, content: [{ type: "text", text: String(i) }] } });
+  }
+  return out;
+};
+if (cmd === "new") writeFileSync(file, line({ type: "session", cwd: process.cwd(), timestamp: new Date().toISOString() }) + calls(Number(n)));
+else if (cmd === "append") appendFileSync(file, calls(Number(n)));
+else if (cmd === "count") {
+  const s = infoNewSession(file);
+  infoFeed(s, readFileSync(file, "utf8"));
+  console.log(infoCounts(infoTools(s)).calls);
+} else { console.error("info-loop-session new|append|count <file> [calls]"); process.exit(1); }
