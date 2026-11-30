@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Does the Info panel keep following the selected Pi after a broken turn of its loop? On the
-# sandbox (scripts/sandbox up first), per fault (default: none throw hang spin watchdog+hang;
-# a+b injects both, watchdog stopping the timer watchdog so the sleeping one must restart the loop):
+# sandbox (scripts/sandbox up first), per fault (default: none throw hang spin watchdog+hang reload;
+# a+b injects both, watchdog stopping the timer watchdog so the sleeping one must restart the loop,
+# reload redeploying the mod as a rebuild does):
 #   - the panel reloaded (a fresh loop), shown on stand-in Pi tab A;
 #   - nix-info.fault:<fault>: one turn throws, awaits for ever, or runs past what Herdr allows;
 #   - tab B selected, then calls appended to B; tab A selected, then calls appended to A.
 # After each step nix-info.dump must show, within DEADLINE seconds: the selected tab's session,
-# its exact call count (model.js replaying the file) and a loop beat under a second old.
+# its exact call count (model.js replaying the file), a loop beat under a second old and the usage
+# limits read in the last 7 s (they're read every 5).
 #   info-loop-check [fault...]
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -14,7 +16,7 @@ S=$here/sandbox
 root=${HERDR_SANDBOX:-/tmp/herdr-sandbox}; root=$(cd "$root" && pwd -P)
 state=$root/home/data/nix-info/state.json
 work=$root/info-loop
-faults=("$@"); [ ${#faults[@]} -gt 0 ] || faults=(none throw hang spin watchdog+hang)
+faults=("$@"); [ ${#faults[@]} -gt 0 ] || faults=(none throw hang spin watchdog+hang reload)
 # Switching tabs must show within about a second; after a fault the watchdog gets RECOVER first.
 DEADLINE=${DEADLINE:-2}
 RECOVER=${RECOVER:-6}
@@ -54,7 +56,7 @@ expect() {
   end=$(($(date +%s) + secs))
   while :; do
     got=$(dump)
-    if jq -e --arg f "$want_file" --argjson n "$want_calls" '.file == $f and .calls == $n and .beatAgo != null and .beatAgo < 1000' <<<"$got" >/dev/null; then
+    if jq -e --arg f "$want_file" --argjson n "$want_calls" '.file == $f and .calls == $n and .beatAgo != null and .beatAgo < 1000 and .usageAt != null and .at - .usageAt < 7000' <<<"$got" >/dev/null; then
       printf '  PASS %-28s %s, %s calls, beat %sms ago\n' "$label" "$(basename "$want_file")" "$want_calls" "$(jq -r .beatAgo <<<"$got")"
       return 0
     fi
@@ -63,7 +65,7 @@ expect() {
   done
   fails=$((fails + 1))
   printf '  FAIL %-28s want %s, %s calls; panel: %s\n' "$label" "$(basename "$want_file")" "$want_calls" \
-    "$(jq -c '{file: (.file // "" | split("/") | last), calls, beatAgo, stage, gen, restarts, lastError: (.lastError.message // null), error}' <<<"$got")"
+    "$(jq -c '{file: (.file // "" | split("/") | last), calls, beatAgo, usageAgo: (if .usageAt then .at - .usageAt else null end), stage, gen, restarts, lastError: (.lastError.message // null), error}' <<<"$got")"
 }
 
 select_tab() { "$S" do tab.select --id "$(tab_of "$1")" >/dev/null; }
@@ -84,7 +86,9 @@ for fault in "${faults[@]}"; do
   expect "A before the fault" pi-a "$gen/a.jsonl" 5
   wait=$DEADLINE
   if [ "$fault" != none ]; then
-    for one in ${fault//+/ }; do "$S" do "nix-info.fault:$one" >/dev/null; done
+    for one in ${fault//+/ }; do
+      if [ "$one" = reload ]; then "$S" sync >/dev/null; else "$S" do "nix-info.fault:$one" >/dev/null; fi
+    done
     sleep 1; wait=$RECOVER
   fi
   select_tab pi-b
