@@ -1254,3 +1254,18 @@ export function infoAge(msec) {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
+
+// The panel's loop is stuck when it hasn't beaten for `stall` ms, or, while it waits on a bounded
+// call, for that call's limit (`pendingUntil`). Herdr stops a continuation that runs past ~0.5 s and
+// the promises behind it never settle, so a stuck loop can only be seen from outside it.
+export function infoLoopStuck({ beatAt, pendingUntil = null, now, stall }) {
+  if (typeof beatAt !== "number") return false;
+  return now > Math.max(beatAt + stall, pendingUntil ?? 0);
+}
+
+// What the panel records of a failed turn or a restart (data/nix-info/last-error.json, the dump).
+export function infoLoopError(error, stage, at) {
+  const message = error instanceof Error ? error.message : String(error);
+  const stack = error instanceof Error && error.stack ? String(error.stack).split("\n").slice(0, 6).join("\n") : null;
+  return { at, iso: new Date(at).toISOString(), stage: stage ?? null, message, stack };
+}

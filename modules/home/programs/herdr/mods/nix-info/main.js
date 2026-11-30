@@ -9,7 +9,7 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } fr
 import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, setShared, notify, nextCommand, settings } from "herdr";
 import { readFile } from "fs/promises";
 import { openInEditor } from "../_lib/editor.js";
-import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount } from "./model.js";
+import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError } from "./model.js";
 import { tokenize } from "../nix-diff/syntax.js";
 import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
@@ -20,6 +20,11 @@ const HERDR = { spaces, panes, run, shared, setShared, notify };
 const TICK = 1000;
 const POLL = 100;
 const BOUND = 8000;
+// The loop beats on every await (POLL apart when idle): STALL without one, or past a bounded
+// call's own limit, and the watchdog starts another.
+const STALL = 3000;
+// Thrown into a loop the watchdog replaced, when it resumes: it ends there.
+const OLD = Symbol("replaced loop");
 // The disclosure cell (R2-5): 16 pt wide over a 10 pt column, 3 pt out on each side.
 const DISCLOSE = { w: 16, out: 3 };
 // The Calls list's › ends at least this far before the overlay scrollbar's thumb (R2-5).
@@ -34,7 +39,7 @@ const CHUNK_BYTES = 1024 * 1024;
 // From byte $2 on: whole lines, up to CHUNK_BYTES, their byte count on stderr; nothing while
 // the file ends mid-line.
 // nix-info.dump writes the panel's state here; fault:<throw|hang|spin> (sandbox homes only) breaks
-// one turn of the loop, for scripts/info-loop-check.
+// one turn of the loop, fault:watchdog stops the timer watchdog, for scripts/info-loop-check.
 const DATA = () => `${appHome()}/data/nix-info`;
 const FAULTS = () => /\/herdr-sandbox\//.test(appHome());
 // What a script reads back: written whole, then moved over the old file.
@@ -116,17 +121,24 @@ export default class Info extends View {
     this.area = 0; // height of the list + inspector area
     this.handle = cx.focus_handle();
     // nix-info.detail:<key>, .kind:<key>, .select:<id>, .all, .back: any state by key or script.
+    // kick: render() asking for a look at the loop (watch()), when both watchdogs are silent too.
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "dump") { await this.dump(); continue; }
-        if (c.startsWith("fault:") && FAULTS()) { this.fault = c.slice(6); continue; }
-        const view = Object.fromEntries(Object.keys(INFO_VIEW).map((k) => [k, this[k]]));
-        const next = infoViewCommand(view, c, this.ids);
-        if (next) { this.apply(next); cx.notify(); }
+        try {
+          if (c === "dump") { await this.dump(); continue; }
+          if (c === "kick") { this.watch(cx, "render"); continue; }
+          if (c === "fault:watchdog" && FAULTS()) { this.watchTask?.cancel(); continue; }
+          if (c.startsWith("fault:") && FAULTS()) { this.fault = c.slice(6); continue; }
+          const view = Object.fromEntries(Object.keys(INFO_VIEW).map((k) => [k, this[k]]));
+          const next = infoViewCommand(view, c, this.ids);
+          if (next) { this.apply(next); cx.notify(); }
+        } catch (e) { this.failed(cx, infoLoopError(e, `command ${c}`, Date.now())); }
       }
     });
     this.start(cx);
+    this.watchdog(cx);
+    this.sleeper(cx);
   }
 
   // What the panel shows and how its loop is doing, for scripts (nix-info.dump): data/nix-info/state.json.
@@ -136,7 +148,8 @@ export default class Info extends View {
       file: this.session?.file ?? null, offset: this.session?.offset ?? null, calls: this.derived()?.total ?? null,
       gen: this.gen ?? 0, beatAt: this.beatAt ?? null, beatAgo: this.beatAt ? now - this.beatAt : null, stage: this.stage ?? null,
       longest: this.longest ?? null, restarts: this.restarts ?? 0, lastError: this.lastError ?? null,
-      usageAt: this.usageAt || null, visible: visible(), window: window()?.visible ?? null };
+      usageAt: this.usageAt || null, visible: visible(), window: window()?.visible ?? null,
+      watched: this.watched ?? null, kickedAt: this.kickedAt ?? null };
   }
 
   async dump() {
@@ -154,12 +167,18 @@ export default class Info extends View {
 
   resume(stage) {
     this.beatAt = this.ranFrom = Date.now();
+    this.pendingUntil = null;
     this.stage = `after ${stage}`;
   }
 
+  // A loop the watchdog replaced while it waited ends here, before it changes anything.
   async wait(stage, promise) {
+    const gen = this.gen;
     this.park(stage);
-    try { return await promise; } finally { this.resume(stage); }
+    let value;
+    try { value = await promise; } finally { if (gen === this.gen) this.resume(stage); }
+    if (gen !== this.gen) throw OLD;
+    return value;
   }
 
   // A broken turn on demand (nix-info.fault:<kind>, sandbox only): an error, an await that never
@@ -228,7 +247,7 @@ export default class Info extends View {
       + ' [ -z "$2" ] && { echo "$f"; break; };'
       + ` n=$(grep -o '"type":"session_info"[^}]*"name":"[^"]*"' "$f" | tail -1 | sed 's/.*"name":"//; s/"$//');`
       + ' [ "$n" = "$2" ] && { echo "$f"; break; }; done';
-    const r = await this.bounded(exec("sh", ["-c", script, "sh", dir, name]), "exec:resolve");
+    const r = await this.bounded(exec("sh", ["-c", script, "sh", dir, name], { timeout: BOUND }), "exec:resolve");
     const file = r?.stdout?.trim() || null;
     if (file) this.resolved.set(key, file);
     return file;
@@ -247,7 +266,7 @@ export default class Info extends View {
     const s = this.session;
     let changed = false;
     for (let i = 0; i < 16; i++) {
-      const r = await this.bounded(exec("sh", ["-c", CHUNK, "sh", file, String(s.offset + 1)]), "exec:chunk");
+      const r = await this.bounded(exec("sh", ["-c", CHUNK, "sh", file, String(s.offset + 1)], { timeout: BOUND }), "exec:chunk");
       if (this.session !== s) return false;
       const text = r?.code === 0 ? r.stdout : "";
       if (!text) break;
@@ -262,7 +281,7 @@ export default class Info extends View {
   // has no stat, hence the process.
   async readTitles() {
     const file = `${home()}/.pi/agent/bash-titles.json`;
-    const r = await this.bounded(exec("stat", ["-f", "%m %z", file]), "exec:titles-stat");
+    const r = await this.bounded(exec("stat", ["-f", "%m %z", file], { timeout: BOUND }), "exec:titles-stat");
     const stamp = r?.code === 0 ? r.stdout.trim() : null;
     if (stamp === this.titlesStamp) return;
     this.titlesStamp = stamp;
@@ -272,7 +291,7 @@ export default class Info extends View {
 
   async readUsage() {
     // A fixture usage file (nix-info.usage:) lives in /tmp, which Herdr's fs can't read (home only).
-    const text = this.usageFile ? (await this.bounded(exec("cat", [this.usageFile]), "exec:usage"))?.stdout ?? null
+    const text = this.usageFile ? (await this.bounded(exec("cat", [this.usageFile], { timeout: BOUND }), "exec:usage"))?.stdout ?? null
       : await this.bounded(readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8"), "read:usage");
     try { this.usageRecord = text ? JSON.parse(text) : null; } catch { this.usageRecord = null; }
     if (this.session && infoNeedsTitles(this.session)) await this.readTitles();
@@ -284,66 +303,128 @@ export default class Info extends View {
     }
   }
 
-  // One loop for the view's life, spawned in init() with init's cx: every await runs under
-  // cx.spawn, so it ends with the view (a promise outliving it crashes Herdr's runtime). Spawned
-  // from render() through a kept cx, it stopped at its first await on a fresh view until some
-  // command came: the panel stayed on "Loading session…".
+  // The loop, spawned in init() with init's cx, again by the watchdog with its timer's cx (both
+  // run; spawned from render() through a kept cx, it stopped at its first await on a fresh view).
+  // Herdr stops a continuation that runs past ~0.5 s: nothing in the loop sees it, its promises
+  // never settle, and the panel showed the same session for days. So each turn's error is caught
+  // and recorded, every await beats, and watch() starts a fresh loop when the beats stop; the old
+  // one, if it ever resumes, finds another generation and ends (wait() throws OLD).
   start(cx) {
-    cx.spawn(async (cx) => {
+    const gen = (this.gen = (this.gen ?? 0) + 1);
+    this.loopTask?.cancel();
+    Object.assign(this, { wake: null, pendingUntil: null, beatAt: Date.now(), ranFrom: Date.now(), stage: "start" });
+    this.loopTask = cx.spawn(async (cx) => {
       // An exec or readFile Herdr never settles (seen when the mod reloads as tabs are relabelled)
       // would stop this loop for good: each gives up after BOUND, as if it had failed, and the
-      // next tick tries again. A late result is dropped.
-      // A stage names the await for the dump; the dump's own write passes none.
+      // next tick tries again. A late result is dropped. A stage names the await for the dump and
+      // the watchdog; the dump's own write passes none.
       this.bounded = (promise, stage) => {
         const race = Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => cx.timer.after(BOUND, () => r(null)))]);
-        return stage ? this.wait(stage, race) : race;
+        if (!stage) return race;
+        this.pendingUntil = Date.now() + BOUND + STALL;
+        return this.wait(stage, race);
       };
-      let readAt = 0;
+      this.readAt = 0;
       this.usageAt = 0;
       for (;;) {
-        // The selection is checked every POLL (memory only), the file read every TICK or
-        // as soon as another pane is selected.
-        if (this.scrollTo != null && this.detail === "calls") { this.scroll.scroll_to_item(this.scrollTo, this.scrollTo ? "center" : "top"); this.scrollTo = null; cx.notify(); }
-        const p = visible() ? selectedPane() : undefined;
-        const moved = p !== undefined && (p?.pane !== this.pane?.pane || p?.status !== this.pane?.status);
-        if (p !== undefined && (moved || Date.now() - readAt >= TICK)) {
-          readAt = Date.now();
-          if (this.fault) { const kind = this.fault; this.fault = null; await this.injectFault(kind); }
-          let changed = moved;
-          // Filter, selection and Show all stay with the tab, until another one is shown (D10).
-          if (p && p.tab !== this.viewTab) { if (this.viewTab !== undefined) Object.assign(this, { ...INFO_VIEW, fill: this.fill, context: this.context }); this.viewTab = p.tab; }
-          this.pane = p;
-          const file = p ? await this.fileOf(p) : null;
-          if (p?.cwd && !this.roots.has(p.cwd)) {
-            const r = await this.bounded(exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.cwd }), "exec:git-root");
-            this.roots.set(p.cwd, r?.code === 0 ? r.stdout.trim() : p.cwd);
-          }
-          if (!file && this.session) { this.session = null; changed = true; }
-          if (file && (await this.read(file))) changed = true;
-          // The session's figures are shown as soon as they are read, before usage and titles.
-          let shown = false;
-          if (changed) { this.rev++; this.prepare(); cx.notify(); changed = false; shown = true; }
-          if (Date.now() - this.usageAt > USAGE_EVERY) { this.usageAt = Date.now(); await this.readUsage(); changed = true; }
-          // A few keys per continuation; the view is redrawn once all are keyed. Another pane
-          // selected stops it (the rest is keyed when this one shows again).
-          for (const s = this.session; this.titles && s && this.session === s && selectedPane()?.pane === p?.pane && infoKeyTitles(s, KEYS_AT_ONCE);) {
-            changed = true;
-            await this.wait("keying", new Promise((r) => cx.timer.after(1, r)));
-          }
-          // The Edited files view's git figures, every few seconds while it shows.
-          if (this.detail === "files" && this.session && (!this.git || this.git.key !== this.session.file || Date.now() - this.git.at > 5000)) { await this.loadGit(); changed = true; }
-          // What render() shows from the session is derived here, not in render() (see derive()).
-          if (changed) this.rev++;
-          this.prepare();
-          // Running calls' elapsed time ticks.
-          if (changed || shown || (this.session && this.pane?.status === "working")) cx.notify();
+        try { await this.turn(cx); }
+        catch (e) {
+          if (e === OLD || gen !== this.gen) return;
+          this.failed(cx, infoLoopError(e, this.stage, Date.now()));
         }
-        // A running call's elapsed time shows tenths, so its row is redrawn every POLL, not every TICK.
-        else if (p !== undefined && this.session && this.pane?.status === "working" && this.derived()?.running?.some((c) => typeof c.ranFrom === "number")) cx.notify();
-        await this.wait("poll", new Promise((r) => { this.wake = r; cx.timer.after(POLL, r); }));
+        try { await this.wait("poll", new Promise((r) => { this.wake = r; cx.timer.after(POLL, r); })); }
+        catch { return; }
         this.wake = null;
       }
     });
+  }
+
+  // Two watchdogs on two primitives, a timer every second and a task sleeping a second between
+  // looks, each starting the other again when it falls silent; render() asks too (nix-info.kick),
+  // though Herdr renders the panel only when something it shows changes. A loop that stopped
+  // beating is replaced.
+  watch(cx, from) {
+    const now = Date.now();
+    this.watched = { ...this.watched, [from]: now };
+    if (from !== "timer" && now - (this.watched.timer ?? 0) > STALL) this.watchdog(cx);
+    if (from !== "sleep" && now - (this.watched.sleep ?? 0) > STALL) this.sleeper(cx);
+    if (!infoLoopStuck({ beatAt: this.beatAt, pendingUntil: this.pendingUntil, now, stall: STALL })) return;
+    const silent = ((now - this.beatAt) / 1000).toFixed(1);
+    const error = infoLoopError(`the loop stopped beating ${silent}s ago (${this.stage}); restarted by ${from}`, this.stage, now);
+    this.restarts = (this.restarts ?? 0) + 1;
+    // A stopped turn may have fed part of a chunk without moving the offset: read from the start.
+    Object.assign(this, { session: null, memo: null, kept: new Map() });
+    this.start(cx);
+    this.failed(cx, error);
+  }
+
+  watchdog(cx) {
+    this.watchTask?.cancel();
+    this.watched = { ...this.watched, timer: Date.now() };
+    this.watchTask = cx.timer.every(1000, (cx) => this.watch(cx, "timer"));
+  }
+
+  sleeper(cx) {
+    const gen = (this.sleepGen = (this.sleepGen ?? 0) + 1);
+    this.sleepTask?.cancel();
+    this.watched = { ...this.watched, sleep: Date.now() };
+    this.sleepTask = cx.spawn(async (cx) => {
+      while (gen === this.sleepGen) {
+        await cx.sleep(1000);
+        if (gen === this.sleepGen) this.watch(cx, "sleep");
+      }
+    });
+  }
+
+  // The last error, kept for the dump and in data/nix-info/last-error.json (not awaited by the loop:
+  // the file is for people and scripts, the panel goes on).
+  failed(cx, error) {
+    this.lastError = error;
+    if (checking()) return;
+    cx.spawn(async () => { await this.bounded(exec("sh", ["-c", WRITE, "sh", `${DATA()}/last-error.json`, JSON.stringify(error)], { timeout: BOUND })); });
+  }
+
+  // One turn: the selection is checked every POLL (memory only), the file read every TICK or as
+  // soon as another pane is selected.
+  async turn(cx) {
+    if (this.scrollTo != null && this.detail === "calls") { this.scroll.scroll_to_item(this.scrollTo, this.scrollTo ? "center" : "top"); this.scrollTo = null; cx.notify(); }
+    const p = visible() ? selectedPane() : undefined;
+    const moved = p !== undefined && (p?.pane !== this.pane?.pane || p?.status !== this.pane?.status);
+    if (p !== undefined && (moved || Date.now() - this.readAt >= TICK)) {
+      this.readAt = Date.now();
+      if (this.fault) { const kind = this.fault; this.fault = null; await this.injectFault(kind); }
+      let changed = moved;
+      // Filter, selection and Show all stay with the tab, until another one is shown (D10).
+      if (p && p.tab !== this.viewTab) { if (this.viewTab !== undefined) Object.assign(this, { ...INFO_VIEW, fill: this.fill, context: this.context }); this.viewTab = p.tab; }
+      this.pane = p;
+      const file = p ? await this.fileOf(p) : null;
+      if (p?.cwd && !this.roots.has(p.cwd)) {
+        const r = await this.bounded(exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.cwd, timeout: BOUND }), "exec:git-root");
+        this.roots.set(p.cwd, r?.code === 0 ? r.stdout.trim() : p.cwd);
+      }
+      if (!file && this.session) { this.session = null; changed = true; }
+      if (file && (await this.read(file))) changed = true;
+      // The session's figures are shown as soon as they are read, before usage and titles.
+      let shown = false;
+      if (changed) { this.rev++; this.prepare(); cx.notify(); changed = false; shown = true; }
+      if (Date.now() - this.usageAt > USAGE_EVERY) { this.usageAt = Date.now(); await this.readUsage(); changed = true; }
+      // A few keys per continuation; the view is redrawn once all are keyed. Another pane
+      // selected stops it (the rest is keyed when this one shows again).
+      for (const s = this.session; this.titles && s && this.session === s && selectedPane()?.pane === p?.pane && infoKeyTitles(s, KEYS_AT_ONCE);) {
+        changed = true;
+        await this.wait("keying", new Promise((r) => cx.timer.after(1, r)));
+      }
+      // The Edited files view's git figures, every few seconds while it shows.
+      if (this.detail === "files" && this.session && (!this.git || this.git.key !== this.session.file || Date.now() - this.git.at > 5000)) { await this.loadGit(); changed = true; }
+      // What render() shows from the session is derived here, not in render() (see derive()).
+      if (changed) this.rev++;
+      this.stage = "prepare";
+      this.prepare();
+      // Running calls' elapsed time ticks.
+      if (changed || shown || (this.session && this.pane?.status === "working")) cx.notify();
+    }
+    // A running call's elapsed time shows tenths, so its row is redrawn every POLL, not every TICK.
+    else if (p !== undefined && this.session && this.pane?.status === "working" && this.derived()?.running?.some((c) => typeof c.ranFrom === "number")) cx.notify();
   }
 
   // ---- pieces --------------------------------------------------------------------------
@@ -582,7 +663,7 @@ export default class Info extends View {
   async loadGit() {
     const s = this.session, root = this.root();
     const key = s.file;
-    const git = (...a) => this.bounded(exec("git", a, { cwd: root }), "exec:git");
+    const git = (...a) => this.bounded(exec("git", a, { cwd: root, timeout: BOUND }), "exec:git");
     const out = (r) => (r?.code === 0 ? r.stdout : "");
     let files = {}, exact = false;
     const base = s.started ? out(await git("rev-list", "-1", `--before=${new Date(s.started).toISOString()}`, "HEAD")).trim() : "";
@@ -592,7 +673,7 @@ export default class Info extends View {
       const edited = new Set(infoEdited(s, root).files.map((f) => f.rel));
       const lines = {};
       for (const p of untracked.filter((p) => edited.has(p)).slice(0, 50)) {
-        const r = await this.bounded(exec("wc", ["-l", p], { cwd: root }), "exec:wc");
+        const r = await this.bounded(exec("wc", ["-l", p], { cwd: root, timeout: BOUND }), "exec:wc");
         if (r?.code === 0) lines[p] = Number(r.stdout.trim().split(/\s+/)[0]) || 0;
       }
       files = infoGitFiles(out(await git("diff", "--numstat", base)), out(await git("diff", "--name-status", base)), untracked, lines);
@@ -899,6 +980,10 @@ export default class Info extends View {
     // Herdr renders the view when focus or tabs change: a new pane is read now, not at the
     // next tick (up to a second later).
     if (this.wake && visible() && selectedPane()?.pane !== this.pane?.pane) this.wake();
+    // The loop and its watchdog both silent (a reload can strand both): a command, whose loop
+    // runs watch() with its own cx. At most once per STALL.
+    const now0 = Date.now(), seen = Math.max(this.watched?.timer ?? now0, this.watched?.sleep ?? now0);
+    if (now0 - seen > STALL && now0 - (this.kickedAt ?? 0) > STALL) { this.kickedAt = now0; run("nix-info.kick"); }
     // The view outlives layout edits, so a changed props.detail is taken here.
     const asked = props()?.detail ?? null;
     if (asked !== this.asked) { this.asked = asked; this.detail = asked; }
