@@ -6,7 +6,7 @@
 // a selected call opens below the list with its arguments, result and timing.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, layout, theme, run, props, shared, setShared, notify, nextCommand, settings } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, setShared, notify, nextCommand, settings } from "herdr";
 import { readFile } from "fs/promises";
 import { openInEditor } from "../_lib/editor.js";
 import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount } from "./model.js";
@@ -33,6 +33,12 @@ const KEYS_AT_ONCE = 8;
 const CHUNK_BYTES = 1024 * 1024;
 // From byte $2 on: whole lines, up to CHUNK_BYTES, their byte count on stderr; nothing while
 // the file ends mid-line.
+// nix-info.dump writes the panel's state here; fault:<throw|hang|spin> (sandbox homes only) breaks
+// one turn of the loop, for scripts/info-loop-check.
+const DATA = () => `${appHome()}/data/nix-info`;
+const FAULTS = () => /\/herdr-sandbox\//.test(appHome());
+// What a script reads back: written whole, then moved over the old file.
+const WRITE = 'mkdir -p "$(dirname "$1")" && printf %s "$2" >"$1.tmp" && mv "$1.tmp" "$1"';
 const CHUNK = `[ "$(tail -c 1 "$1" | od -An -tx1 | tr -d ' ')" = "0a" ] || exit 0
 tail -c +"$2" "$1" | LC_ALL=C awk -v max=${CHUNK_BYTES} '{ print; n += length($0) + 1; if (n >= max) exit } END { printf "%d", n > "/dev/stderr" }'`;
 
@@ -112,12 +118,56 @@ export default class Info extends View {
     // nix-info.detail:<key>, .kind:<key>, .select:<id>, .all, .back: any state by key or script.
     cx.spawn(async (cx) => {
       for (;;) {
+        const c = await nextCommand();
+        if (c === "dump") { await this.dump(); continue; }
+        if (c.startsWith("fault:") && FAULTS()) { this.fault = c.slice(6); continue; }
         const view = Object.fromEntries(Object.keys(INFO_VIEW).map((k) => [k, this[k]]));
-        const next = infoViewCommand(view, await nextCommand(), this.ids);
+        const next = infoViewCommand(view, c, this.ids);
         if (next) { this.apply(next); cx.notify(); }
       }
     });
     this.start(cx);
+  }
+
+  // What the panel shows and how its loop is doing, for scripts (nix-info.dump): data/nix-info/state.json.
+  dumpState() {
+    const p = this.pane, now = Date.now();
+    return { at: now, pane: p ? { pane: p.pane, tab: p.tab, terminal: p.terminal, title: p.title, status: p.status } : null,
+      file: this.session?.file ?? null, offset: this.session?.offset ?? null, calls: this.derived()?.total ?? null,
+      gen: this.gen ?? 0, beatAt: this.beatAt ?? null, beatAgo: this.beatAt ? now - this.beatAt : null, stage: this.stage ?? null,
+      longest: this.longest ?? null, restarts: this.restarts ?? 0, lastError: this.lastError ?? null,
+      usageAt: this.usageAt || null, visible: visible(), window: window()?.visible ?? null };
+  }
+
+  async dump() {
+    if (checking()) return;
+    await this.bounded(exec("sh", ["-c", WRITE, "sh", `${DATA()}/state.json`, JSON.stringify(this.dumpState())], { timeout: BOUND }));
+  }
+
+  // Every await of the loop goes through here: the stage it waits on, then the one it runs, and
+  // the longest stretch it ran without awaiting (Herdr stops a continuation after ~0.5 s).
+  park(stage) {
+    const now = Date.now(), ms = now - (this.ranFrom ?? now);
+    if (ms > (this.longest?.ms ?? -1)) this.longest = { ms, stage: this.stage, at: now };
+    this.stage = `awaiting ${stage}`;
+  }
+
+  resume(stage) {
+    this.beatAt = this.ranFrom = Date.now();
+    this.stage = `after ${stage}`;
+  }
+
+  async wait(stage, promise) {
+    this.park(stage);
+    try { return await promise; } finally { this.resume(stage); }
+  }
+
+  // A broken turn on demand (nix-info.fault:<kind>, sandbox only): an error, an await that never
+  // settles, or a stretch Herdr interrupts.
+  async injectFault(kind) {
+    if (kind === "throw") throw new Error("nix-info.fault:throw");
+    if (kind === "hang") await this.wait("fault:hang", new Promise(() => {}));
+    if (kind === "spin") { this.stage = "fault:spin"; for (const t = Date.now(); Date.now() - t < 1500;); }
   }
 
   view() { return Object.fromEntries(Object.keys(INFO_VIEW).map((k) => [k, this[k]])); }
@@ -178,7 +228,7 @@ export default class Info extends View {
       + ' [ -z "$2" ] && { echo "$f"; break; };'
       + ` n=$(grep -o '"type":"session_info"[^}]*"name":"[^"]*"' "$f" | tail -1 | sed 's/.*"name":"//; s/"$//');`
       + ' [ "$n" = "$2" ] && { echo "$f"; break; }; done';
-    const r = await this.bounded(exec("sh", ["-c", script, "sh", dir, name]));
+    const r = await this.bounded(exec("sh", ["-c", script, "sh", dir, name]), "exec:resolve");
     const file = r?.stdout?.trim() || null;
     if (file) this.resolved.set(key, file);
     return file;
@@ -197,7 +247,7 @@ export default class Info extends View {
     const s = this.session;
     let changed = false;
     for (let i = 0; i < 16; i++) {
-      const r = await this.bounded(exec("sh", ["-c", CHUNK, "sh", file, String(s.offset + 1)]));
+      const r = await this.bounded(exec("sh", ["-c", CHUNK, "sh", file, String(s.offset + 1)]), "exec:chunk");
       if (this.session !== s) return false;
       const text = r?.code === 0 ? r.stdout : "";
       if (!text) break;
@@ -212,22 +262,22 @@ export default class Info extends View {
   // has no stat, hence the process.
   async readTitles() {
     const file = `${home()}/.pi/agent/bash-titles.json`;
-    const r = await this.bounded(exec("stat", ["-f", "%m %z", file]));
+    const r = await this.bounded(exec("stat", ["-f", "%m %z", file]), "exec:titles-stat");
     const stamp = r?.code === 0 ? r.stdout.trim() : null;
     if (stamp === this.titlesStamp) return;
     this.titlesStamp = stamp;
-    const text = stamp ? await this.bounded(readFile(file, "utf8")) : null;
+    const text = stamp ? await this.bounded(readFile(file, "utf8"), "read:titles") : null;
     try { this.titles = text ? JSON.parse(text) : null; } catch { this.titles = null; }
   }
 
   async readUsage() {
     // A fixture usage file (nix-info.usage:) lives in /tmp, which Herdr's fs can't read (home only).
-    const text = this.usageFile ? (await this.bounded(exec("cat", [this.usageFile])))?.stdout ?? null
-      : await this.bounded(readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8"));
+    const text = this.usageFile ? (await this.bounded(exec("cat", [this.usageFile]), "exec:usage"))?.stdout ?? null
+      : await this.bounded(readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8"), "read:usage");
     try { this.usageRecord = text ? JSON.parse(text) : null; } catch { this.usageRecord = null; }
     if (this.session && infoNeedsTitles(this.session)) await this.readTitles();
     if (!Object.keys(this.windows).length) {
-      const store = await this.bounded(readFile(`${home()}/.pi/agent/models-store.json`, "utf8"));
+      const store = await this.bounded(readFile(`${home()}/.pi/agent/models-store.json`, "utf8"), "read:models");
       try {
         for (const provider of Object.values(JSON.parse(store ?? "{}"))) for (const m of provider?.models ?? []) if (m.contextWindow) this.windows[m.id] = m.contextWindow;
       } catch {}
@@ -243,7 +293,11 @@ export default class Info extends View {
       // An exec or readFile Herdr never settles (seen when the mod reloads as tabs are relabelled)
       // would stop this loop for good: each gives up after BOUND, as if it had failed, and the
       // next tick tries again. A late result is dropped.
-      this.bounded = (promise) => Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => cx.timer.after(BOUND, () => r(null)))]);
+      // A stage names the await for the dump; the dump's own write passes none.
+      this.bounded = (promise, stage) => {
+        const race = Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => cx.timer.after(BOUND, () => r(null)))]);
+        return stage ? this.wait(stage, race) : race;
+      };
       let readAt = 0;
       this.usageAt = 0;
       for (;;) {
@@ -254,13 +308,14 @@ export default class Info extends View {
         const moved = p !== undefined && (p?.pane !== this.pane?.pane || p?.status !== this.pane?.status);
         if (p !== undefined && (moved || Date.now() - readAt >= TICK)) {
           readAt = Date.now();
+          if (this.fault) { const kind = this.fault; this.fault = null; await this.injectFault(kind); }
           let changed = moved;
           // Filter, selection and Show all stay with the tab, until another one is shown (D10).
           if (p && p.tab !== this.viewTab) { if (this.viewTab !== undefined) Object.assign(this, { ...INFO_VIEW, fill: this.fill, context: this.context }); this.viewTab = p.tab; }
           this.pane = p;
           const file = p ? await this.fileOf(p) : null;
           if (p?.cwd && !this.roots.has(p.cwd)) {
-            const r = await this.bounded(exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.cwd }));
+            const r = await this.bounded(exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.cwd }), "exec:git-root");
             this.roots.set(p.cwd, r?.code === 0 ? r.stdout.trim() : p.cwd);
           }
           if (!file && this.session) { this.session = null; changed = true; }
@@ -273,7 +328,7 @@ export default class Info extends View {
           // selected stops it (the rest is keyed when this one shows again).
           for (const s = this.session; this.titles && s && this.session === s && selectedPane()?.pane === p?.pane && infoKeyTitles(s, KEYS_AT_ONCE);) {
             changed = true;
-            await new Promise((r) => cx.timer.after(1, r));
+            await this.wait("keying", new Promise((r) => cx.timer.after(1, r)));
           }
           // The Edited files view's git figures, every few seconds while it shows.
           if (this.detail === "files" && this.session && (!this.git || this.git.key !== this.session.file || Date.now() - this.git.at > 5000)) { await this.loadGit(); changed = true; }
@@ -285,7 +340,7 @@ export default class Info extends View {
         }
         // A running call's elapsed time shows tenths, so its row is redrawn every POLL, not every TICK.
         else if (p !== undefined && this.session && this.pane?.status === "working" && this.derived()?.running?.some((c) => typeof c.ranFrom === "number")) cx.notify();
-        await new Promise((r) => { this.wake = r; cx.timer.after(POLL, r); });
+        await this.wait("poll", new Promise((r) => { this.wake = r; cx.timer.after(POLL, r); }));
         this.wake = null;
       }
     });
@@ -527,7 +582,7 @@ export default class Info extends View {
   async loadGit() {
     const s = this.session, root = this.root();
     const key = s.file;
-    const git = (...a) => this.bounded(exec("git", a, { cwd: root }));
+    const git = (...a) => this.bounded(exec("git", a, { cwd: root }), "exec:git");
     const out = (r) => (r?.code === 0 ? r.stdout : "");
     let files = {}, exact = false;
     const base = s.started ? out(await git("rev-list", "-1", `--before=${new Date(s.started).toISOString()}`, "HEAD")).trim() : "";
@@ -537,7 +592,7 @@ export default class Info extends View {
       const edited = new Set(infoEdited(s, root).files.map((f) => f.rel));
       const lines = {};
       for (const p of untracked.filter((p) => edited.has(p)).slice(0, 50)) {
-        const r = await this.bounded(exec("wc", ["-l", p], { cwd: root }));
+        const r = await this.bounded(exec("wc", ["-l", p], { cwd: root }), "exec:wc");
         if (r?.code === 0) lines[p] = Number(r.stdout.trim().split(/\s+/)[0]) || 0;
       }
       files = infoGitFiles(out(await git("diff", "--numstat", base)), out(await git("diff", "--name-status", base)), untracked, lines);
