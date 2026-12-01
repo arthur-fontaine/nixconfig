@@ -1,0 +1,61 @@
+# The pi-claude-code package Pi loads (default.nix's settings.packages), in its own file so
+# tests/advisor-live-row can build exactly this derivation, patches applied, without a rebuild.
+{ pkgs }:
+# earendil-works/pi-claude-code with patches/pi-claude-code-caller-cache.patch: a caller's own
+# prompt-cache breakpoints on user blocks reach the API (auto-mode places them where Claude
+# Code's classifier does), and a model asked for by full id ("claude-sonnet-5") isn't routed
+# through Claude Code's "sonnet" alias, which now means Sonnet 5.5; a spawn that lands while
+# Claude Code's updater rewrites its binary (ENOEXEC) is tried again; a rewritten request keeps
+# at most the API's four cache breakpoints. With patches/pi-claude-code-status-cache.patch,
+# Pi's startup no longer waits for six `claude auth status` (seconds each): they share
+# one, and the last logged-in answer is kept in ~/.pi/agent/cache. With
+# patches/pi-claude-code-keep-thinking.patch, the signed thinking of earlier turns reaches
+# the API again: Claude Code dropped it from every replayed turn, so the model re-planned
+# from scratch at each tool round (the looping chats). With
+# patches/pi-claude-code-thinking-summary.patch, the thinking comes summarized (the API's
+# default is now omitted, an empty text) for thinking-rows to show. With
+# patches/pi-claude-code-raw-tool-results.patch, tool results go out as Pi has them: Claude Code
+# trimmed the newest one and the next request replayed it untrimmed, which voided the prompt
+# cache from it on (from the system prompt on, past the API's 20-block lookback). With
+# patches/pi-claude-code-advisor.patch, the advisorModel setting reaches Claude Code, which
+# attaches Anthropic's server-side advisor tool to the main request, as it does for itself,
+# rather than Pi calling Fable on its own: the advisor's reads then count as Claude Code's do,
+# toward the plan's weekly limit, while Fable's own weekly limit and usage credits stayed at 0
+# (tests/advisor-check, tests/claude-usage). Pi's tools no longer replace Claude Code's
+# advisor tool, and the advisor's blocks are replayed on later turns. Its transcript row is drawn
+# in the tool rows' column and opens like one (click, Ctrl+O) on the advice, or says it's
+# encrypted (Fable's is). With
+# patches/pi-claude-code-relay-failure.patch, a 200 stream that breaks mid-answer says who broke
+# it (the upstream's reset, or Claude Code hanging up) where it only said "relay failure Error",
+# and reads "stream was interrupted", which Pi's retry pattern knows: Pi retries the turn rather
+# than ending it. A cut turn returns no message, so its half-sent tool call never runs; a
+# 4xx, refusal or usage limit stays as retryable as it was. A relay whose Claude Code hung up
+# mid-stream stops there rather than waiting forever for it to drain. With
+# patches/pi-claude-code-advisor-scope.patch, the advisor goes only where Claude Code puts it:
+# on an agent loop's turns (the session's own, a subagent's), not on side requests (auto-mode's
+# classifier, titles, summaries), which all carried it and could each call Fable. An Advisor
+# row is added only for a call made by that session's turn, once per call. No runtime dependencies:
+# its imports are Pi's own packages.
+# patches/pi-claude-code-advisor-context.patch: a turn with an advisor call makes two requests and
+# Claude Code sums them, so Pi saw the conversation twice and compacted at half its window. The
+# turn's totalTokens (what Pi compacts on) is now its last request; the billed components stay summed.
+pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
+  cp -r ${
+    pkgs.fetchFromGitHub {
+      owner = "earendil-works";
+      repo = "pi-claude-code";
+      rev = "70abb65186592ca788b29b3db22c3160d629c41f";
+      hash = "sha256-9BHTz/IRf8jZczVYoXtypepBDmWJ9+5id6hwZUdeSV0=";
+    }
+  } $out
+  chmod -R u+w $out
+  patch -d $out -p1 < ${./patches/pi-claude-code-caller-cache.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-status-cache.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-keep-thinking.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-thinking-summary.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-raw-tool-results.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-relay-failure.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-scope.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-context.patch}
+''
