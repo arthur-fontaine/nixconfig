@@ -1,6 +1,7 @@
 // Client for Claude Code's Remote Control service, playing the worker side that
 // `claude --remote-control` plays. Reverse-engineered from Claude Code 2.1.314;
 // the endpoints are private and can change without notice.
+// No parameter properties: Node imports this file as is (type stripping) in tests.
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
@@ -60,13 +61,13 @@ export async function loadCredentials(): Promise<Credentials> {
 }
 
 export class HttpError extends Error {
-	constructor(
-		readonly status: number,
-		readonly body: unknown,
-		what: string,
-	) {
+	readonly status: number;
+	readonly body: unknown;
+	constructor(status: number, body: unknown, what: string) {
 		const message = (body as any)?.error?.message;
 		super(`${what} failed (${status})${message ? `: ${message}` : ""}`);
+		this.status = status;
+		this.body = body;
 	}
 }
 
@@ -189,10 +190,12 @@ export interface InboundEvent {
 }
 
 export class Worker {
-	constructor(
-		readonly sessionId: string,
-		public grant: WorkerGrant,
-	) {}
+	readonly sessionId: string;
+	grant: WorkerGrant;
+	constructor(sessionId: string, grant: WorkerGrant) {
+		this.sessionId = sessionId;
+		this.grant = grant;
+	}
 
 	private call(method: string, suffix: string, body: unknown, what: string) {
 		return request(method, `${this.grant.baseUrl}${suffix}`, headers(this.grant.jwt), body, what);
