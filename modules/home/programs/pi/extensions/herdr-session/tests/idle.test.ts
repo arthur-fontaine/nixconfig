@@ -40,7 +40,7 @@ test("with no Pi running, each idle tick moves the usage's 'at'", async () => {
 	const { d } = deps(now, () => Response.json(BODY));
 	assert.equal(await tick(d, sources), "written");
 	assert.equal(usage().at, now.t);
-	now.t += 60_000;
+	now.t += INTERVAL; // the launchd agent's StartInterval
 	assert.equal(await tick(d, sources), "written");
 	assert.equal(usage().at, now.t);
 	assert.equal(usage().fiveHour.utilization, 0.42);

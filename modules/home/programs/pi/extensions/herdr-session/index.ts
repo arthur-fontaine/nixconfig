@@ -1,7 +1,8 @@
 // What Herdr's Info panel reads about a Pi session: the terminal is labelled with its
 // session file (hc label <terminal> pi.session=<file>), and the Claude usage is kept in
 // ~/.pi/agent/claude-usage.json, account-wide: from each response, and asked of the
-// account every 20 s between them (poll.ts), so it moves while no agent works. Each window
+// account at most every 10 min between them (poll.ts); the launchd agent running idle.ts
+// asks the same way while no Pi runs. Each window
 // also carries an estimate of the tokens left, fitted from its history (estimate.ts).
 import { execFile } from "node:child_process";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";

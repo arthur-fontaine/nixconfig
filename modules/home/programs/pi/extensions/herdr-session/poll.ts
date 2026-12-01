@@ -1,7 +1,8 @@
 // Claude usage asked of the account itself, so Herdr's panel moves while no agent works.
-// Every Pi session ticks, but the sessions share one claim per interval: the attempt file
-// says when the account was last asked, and a lock (created exclusively) lets only one
-// session ask at a time. A response written by a turn counts as fresh usage too.
+// Every Pi session ticks, and so does the idle agent (idle.ts), but they share one claim per
+// interval: the attempt file says when the account was last asked and until when it must not
+// be, and a lock (created exclusively) lets only one process ask at a time. A response written
+// by a turn counts as fresh usage, and the responses' headers stay the main source.
 import { execFile } from "node:child_process";
 import { unlinkSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -12,9 +13,13 @@ import { withEstimate } from "./estimate.ts";
 import { appendSample } from "./history.ts";
 import type { Window } from "./usage.ts";
 
-// The endpoint 429s after a short burst (anthropics/claude-code#31637); failures back off below.
-export const INTERVAL = 20_000;
-const MAX_BACKOFF = 15 * 60_000;
+// The endpoint's limit is per login, shared with Claude Code's own /usage, and a 429 locks it
+// for about an hour, longer if asked again meanwhile (anthropics/claude-code#31637,
+// pingdotgg/t3code#40044 and #37053; observed, not documented). So: rarely, and a 429 is
+// waited out in full.
+export const INTERVAL = 10 * 60_000;
+const MAX_BACKOFF = 3 * 60 * 60_000;
+const LOCKOUT = 60 * 60_000;
 const ENDPOINT = "https://api.anthropic.com/api/oauth/usage";
 
 export type UsageRecord = {
@@ -27,7 +32,7 @@ export type UsageRecord = {
 
 // `reason` says why the last attempt failed (no-token, http-<status>, no-windows, error), for
 // whoever reads the file; never anything of the credentials.
-type Attempt = { at: number; failures: number; reason?: string };
+type Attempt = { at: number; failures: number; reason?: string; until?: number };
 
 export type Deps = {
 	dir: string;
@@ -56,12 +61,25 @@ export function waitAfter(attempt: Attempt | null) {
 	return Math.min(INTERVAL * 2 ** Math.min(attempt.failures, 10), MAX_BACKOFF);
 }
 
+// Until when a 429 holds: its Retry-After (seconds or a date), else an hour doubled for each
+// failure in a row, up to the cap.
+export function lockoutUntil(retryAfter: string | null, failures: number, now: number) {
+	if (retryAfter) {
+		const seconds = Number(retryAfter);
+		const until = Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(retryAfter);
+		if (!Number.isNaN(until) && until > now) return until;
+	}
+	return now + Math.min(LOCKOUT * 2 ** Math.min(failures - 1, 10), MAX_BACKOFF);
+}
+
 export function due(dir: string, now: number) {
 	const f = files(dir);
 	const usage = readJson<Partial<UsageRecord>>(f.usage);
 	if (usage?.at && now - usage.at < INTERVAL) return false;
 	const attempt = readJson<Attempt>(f.attempt);
-	return !attempt || now - attempt.at >= waitAfter(attempt);
+	if (!attempt) return true;
+	if (typeof attempt.until === "number") return now >= attempt.until;
+	return now - attempt.at >= waitAfter(attempt);
 }
 
 
@@ -93,15 +111,17 @@ export function recordOf(body: unknown, previous: Partial<UsageRecord> | null, n
 	};
 }
 
-async function ask(deps: Deps, previous: Partial<UsageRecord> | null): Promise<UsageRecord | string> {
+type Failure = { reason: string; retryAfter?: string | null };
+
+async function ask(deps: Deps, previous: Partial<UsageRecord> | null): Promise<UsageRecord | Failure> {
 	const token = await deps.token();
-	if (!token) return "no-token";
+	if (!token) return { reason: "no-token" };
 	const response = await deps.fetch(ENDPOINT, {
 		headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "pi-herdr-session" },
 		signal: AbortSignal.timeout(15_000),
 	});
-	if (!response.ok) return `http-${response.status}`;
-	return recordOf(await response.json(), previous, deps.now()) ?? "no-windows";
+	if (!response.ok) return { reason: `http-${response.status}`, retryAfter: response.headers.get("retry-after") };
+	return recordOf(await response.json(), previous, deps.now()) ?? { reason: "no-windows" };
 }
 
 // One tick: asks the account if no session has lately, and says whether it did.
@@ -112,10 +132,13 @@ export async function poll(deps: Deps): Promise<"skipped" | "written" | "failed"
 		// Another session may have written between the check and the claim.
 		if (!due(deps.dir, deps.now())) return "skipped";
 		const previous = readJson<Partial<UsageRecord>>(f.usage);
-		const record = await ask(deps, previous).catch(() => "error");
-		if (typeof record === "string") {
+		const record = await ask(deps, previous).catch((): Failure => ({ reason: "error" }));
+		if ("reason" in record) {
 			const failures = (readJson<Attempt>(f.attempt)?.failures ?? 0) + 1;
-			writeAtomic(f.attempt, { at: deps.now(), failures, reason: record });
+			const now = deps.now();
+			const attempt: Attempt = { at: now, failures, reason: record.reason };
+			if (record.reason === "http-429") attempt.until = lockoutUntil(record.retryAfter ?? null, failures, now);
+			writeAtomic(f.attempt, attempt);
 			return "failed";
 		}
 		writeAtomic(f.attempt, { at: deps.now(), failures: 0 });

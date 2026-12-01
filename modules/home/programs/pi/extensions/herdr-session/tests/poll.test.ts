@@ -80,23 +80,73 @@ test("a lock left by a dead session is taken over once stale, not before", async
 	assert.equal(await poll(d), "written");
 });
 
-test("failures back off and leave the last usage alone", async () => {
+const attemptFile = () => JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8"));
+const MIN = 60_000;
+
+test("asks at most every 10 minutes, and not at all while responses keep the usage fresh", async () => {
+	assert.equal(INTERVAL, 10 * MIN);
 	const now = { t: 1_000_000 };
-	let ok = false;
-	const { d, calls } = deps(now, () => (ok ? Response.json(BODY) : new Response("no", { status: 429 })));
+	const file = path.join(dir, "claude-usage.json");
+	const { d, calls } = deps(now, () => Response.json(BODY));
+	for (let m = 0; m < 60; m++) {
+		now.t = 1_000_000 + m * MIN;
+		writeFileSync(file, JSON.stringify({ at: now.t - 30_000, fiveHour: { utilization: 0.1 }, sevenDay: null }));
+		assert.equal(await poll(d), "skipped");
+	}
+	assert.equal(calls.length, 0);
+});
+
+test("a 429 without Retry-After waits an hour, then doubles up to 3 hours, shared through the attempt file", async () => {
+	const now = { t: 1_000_000 };
+	let status = 429;
+	const { d, calls } = deps(now, () => (status === 200 ? Response.json(BODY) : new Response("no", { status })));
 	assert.equal(await poll(d), "failed");
-	assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8")), { at: 1_000_000, failures: 1, reason: "http-429" });
-	now.t += INTERVAL;
-	assert.equal(await poll(d), "skipped"); // waits 2 intervals after one failure
-	now.t += INTERVAL;
+	assert.deepEqual(attemptFile(), { at: 1_000_000, failures: 1, reason: "http-429", until: 1_000_000 + 60 * MIN });
+	now.t += 60 * MIN - 1;
+	assert.equal(await poll(d), "skipped");
+	now.t += 1;
 	assert.equal(await poll(d), "failed");
-	now.t += 2 * INTERVAL;
-	assert.equal(await poll(d), "skipped"); // 4 intervals after two
-	now.t += 2 * INTERVAL;
-	ok = true;
+	assert.equal(attemptFile().until, now.t + 120 * MIN);
+	now.t += 120 * MIN;
+	assert.equal(await poll(d), "failed");
+	assert.equal(attemptFile().until, now.t + 180 * MIN);
+	now.t += 180 * MIN;
+	assert.equal(await poll(d), "failed");
+	assert.equal(attemptFile().until, now.t + 180 * MIN); // capped
+	now.t += 180 * MIN;
+	status = 200;
 	assert.equal(await poll(d), "written");
-	assert.equal(calls.length, 3);
-	assert.equal(waitAfter({ at: 0, failures: 30 }), 15 * 60_000);
+	assert.deepEqual(attemptFile(), { at: now.t, failures: 0 });
+	assert.equal(calls.length, 5);
+});
+
+test("a 429's Retry-After is honoured, in seconds or as a date", async () => {
+	const now = { t: Date.parse("2026-12-01T12:00:00Z") };
+	let retry = "5400";
+	const { d, calls } = deps(now, () => new Response("no", { status: 429, headers: { "retry-after": retry } }));
+	assert.equal(await poll(d), "failed");
+	assert.equal(attemptFile().until, now.t + 5400_000);
+	now.t += 5400_000 - 1;
+	assert.equal(await poll(d), "skipped");
+	now.t += 1;
+	retry = "Mon, 01 Dec 2026 15:00:00 GMT";
+	assert.equal(await poll(d), "failed");
+	assert.equal(attemptFile().until, Date.parse("2026-12-01T15:00:00Z"));
+	assert.equal(calls.length, 2);
+});
+
+test("other failures back off from the interval, doubling up to 3 hours, and leave the last usage alone", async () => {
+	const now = { t: 1_000_000 };
+	const { d, calls } = deps(now, () => new Response("no", { status: 503 }));
+	assert.equal(await poll(d), "failed");
+	assert.deepEqual(attemptFile(), { at: 1_000_000, failures: 1, reason: "http-503" });
+	now.t += 2 * INTERVAL - 1;
+	assert.equal(await poll(d), "skipped");
+	now.t += 1;
+	assert.equal(await poll(d), "failed");
+	assert.equal(calls.length, 2);
+	assert.equal(waitAfter({ at: 0, failures: 1 }), 2 * INTERVAL);
+	assert.equal(waitAfter({ at: 0, failures: 30 }), 180 * MIN);
 });
 
 test("no token, no request", async () => {
@@ -104,7 +154,7 @@ test("no token, no request", async () => {
 	const { d, calls } = deps(now, () => Response.json(BODY));
 	d.token = async () => null;
 	assert.equal(await poll(d), "failed");
-	assert.equal(JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8")).reason, "no-token");
+	assert.equal(attemptFile().reason, "no-token");
 	assert.equal(calls.length, 0);
 });
 
