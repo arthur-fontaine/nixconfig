@@ -319,7 +319,7 @@ index c372cd7..5dab68a 100644
    const main = rowsFor("main");
    const again = rowsFor("main"); // a second instance for the session, as after a reload
 diff --git a/tests/advisor.test.ts b/tests/advisor.test.ts
-index 16f0c6a..459770a 100644
+index 16f0c6a..9360c4a 100644
 --- a/tests/advisor.test.ts
 +++ b/tests/advisor.test.ts
 @@ -4,6 +4,7 @@ import {
@@ -330,7 +330,7 @@ index 16f0c6a..459770a 100644
    historyHasAdvisor,
    onAdvisor,
    setAdvisorSource,
-@@ -103,20 +104,53 @@ test("the advisor row lines up with tool rows: Pi's outputPad, then compact-tool
+@@ -103,20 +104,78 @@ test("the advisor row lines up with tool rows: Pi's outputPad, then compact-tool
    assert.deepEqual(advisorLines({ label: "Opus", outcome: { kind: "reviewed", text: "x" } }, true, plain, 80, 0), ["⦁ Advisor (Opus) reviewed the conversation", "  ⎿  x"]);
  });
  
@@ -364,6 +364,31 @@ index 16f0c6a..459770a 100644
 +    assert.equal(advisorRow(end, false, plain), undefined);
 +  } finally {
 +    off();
++  }
++});
++
++test("a running row pulses with compact-tools' shared dot, and lets it go once finished", () => {
++  const key = Symbol.for("pi-compact-tools.running-dot");
++  const shared = globalThis as Record<symbol, unknown>;
++  const calls: string[] = [];
++  shared[key] = {
++    paint: (_theme: unknown, id: string) => (calls.push(`paint ${id}`), "◉"),
++    stop: (id: string) => void calls.push(`stop ${id}`),
++  };
++  const id = "srvtoolu_pulse";
++  const off = onAdvisor(advisorRows({ sessionId: () => "s", label: () => "Fable", setWorking() {}, start() {}, append() {} }));
++  try {
++    advisorBlock({ type: "server_tool_use", id, name: "advisor", input: {} } as never, "s");
++    const row = advisorRow({ id: "e-pulse", data: { id, label: "Fable", startedAt: Date.now() } }, false, plain)!;
++    assert.equal(row.render(80)[0], " ◉ Advisor (Fable) reviewing the conversation…");
++    advisorBlock({ type: "advisor_tool_result", tool_use_id: id, content: { type: "advisor_redacted_result", encrypted_content: "x" } } as never, "s");
++    assert.equal(row.render(80)[0], " ⦁ Advisor (Fable) reviewed the conversation");
++    row.render(80);
++    // Painted while running, stopped once: compact-tools stops asking Pi for frames for it.
++    assert.deepEqual(calls, [`paint advisor-row:${id}`, `stop advisor-row:${id}`]);
++  } finally {
++    off();
++    delete shared[key];
 +  }
 +});
 +
