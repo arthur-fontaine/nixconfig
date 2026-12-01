@@ -50,6 +50,23 @@ ADVISOR=$advisor python3 - "$work" "$status" <<'EOF'
 import json, os, sys
 work, status = sys.argv[1], int(sys.argv[2])
 root = os.path.join(work, "requests")
+def event_times(d):
+    """ms since the request went out at which each SSE event had fully arrived (record-upstream's response-times)."""
+    path = os.path.join(d, "response-times")
+    if not os.path.exists(path):
+        return []
+    chunks = [tuple(map(int, line.split())) for line in open(path) if line.strip()]
+    raw = open(os.path.join(d, "response-body"), "rb").read()
+    times, received, at, i = [], 0, 0, 0
+    for frame in raw.split(b"\n\n"):
+        at += len(frame) + 2
+        while i < len(chunks) and received < min(at, len(raw)):
+            received += chunks[i][1]
+            i += 1
+        if any(line.startswith(b"data:") for line in frame.splitlines()):
+            times.append(chunks[i - 1][0] if i else 0)
+    return times
+
 requests = []
 for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
     d = os.path.join(root, name)
@@ -60,7 +77,7 @@ for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
     response = json.load(open(os.path.join(d, "response.json"))) if os.path.exists(os.path.join(d, "response.json")) else {}
     raw = open(os.path.join(d, "response-body"), errors="replace").read() if os.path.exists(os.path.join(d, "response-body")) else ""
     events = [json.loads(line[5:]) for line in raw.splitlines() if line.startswith("data:")]
-    requests.append({"name": name, "meta": meta, "body": body, "status": response.get("status"), "headers": response.get("headers", {}), "events": events})
+    requests.append({"name": name, "meta": meta, "body": body, "status": response.get("status"), "headers": response.get("headers", {}), "events": events, "times": event_times(d)})
 
 failures = []
 def check(ok, what):
@@ -80,6 +97,12 @@ if requests:
     check("advisor-tool-2026-03-01" in first["meta"]["headers"].get("anthropic-beta", ""), "turn 1 request carries the advisor-tool-2026-03-01 beta")
     results = [e["content_block"] for e in first["events"] if e.get("type") == "content_block_start" and e["content_block"].get("type") == "advisor_tool_result"]
     check(first["status"] == 200 and bool(results), f"turn 1 response (HTTP {first['status']}) includes an advisor_tool_result")
+    # The live row hangs on the server_tool_use block: it must reach Pi while the advisor still reads.
+    starts = [(i, e["content_block"].get("type")) for i, e in enumerate(first["events"]) if e.get("type") == "content_block_start"]
+    use_at = next((first["times"][i] for i, t in starts if t == "server_tool_use" and i < len(first["times"])), None)
+    result_at = next((first["times"][i] for i, t in starts if t == "advisor_tool_result" and i < len(first["times"])), None)
+    if use_at is not None and result_at is not None:
+        check(result_at - use_at >= 1000, f"the advisor's server_tool_use reached Pi {(result_at - use_at) / 1000:.1f}s before its result (at {use_at / 1000:.1f}s, result at {result_at / 1000:.1f}s)")
     for e in first["events"]:
         if e.get("type") == "message_delta":
             for it in e.get("usage", {}).get("iterations", []):
