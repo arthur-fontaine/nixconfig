@@ -11,6 +11,12 @@ reset in epoch seconds). Two writers:
 - each response through the `claude-code` provider (its rate-limit headers), and
 - `poll.ts`, which asks Anthropic's OAuth usage endpoint every 20 s, one session at a time.
 
+`idle.ts` runs one such tick outside Pi (`node idle.ts`, `PI_CODING_AGENT_DIR` honoured),
+for a scheduler while no session runs; it skips whenever the usage is fresh or the shared
+backoff holds. `claude-usage.poll.json` records the last failure's `reason` (`http-429`,
+`no-token`, …). The endpoint rate-limits each access token after a few asks
+(anthropics/claude-code#31637), so a 429 can last until Claude Code renews the token.
+
 ## Tokens left
 
 Each window also carries `tokensLeft` and the `estimate` behind it:
