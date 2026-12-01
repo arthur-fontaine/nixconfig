@@ -1200,12 +1200,13 @@ export function infoPace(resetsAt, length, now = Date.now()) {
 }
 
 // ~/.pi/agent/claude-usage.json (herdr-session's) as the panel reads it. Utilization is 0–1;
-// stale when the file is older than 10 minutes. Each window has its pace, how far usage
+// stale when the file is older than 25 minutes: more than two of the 10-minute asks missed
+// (herdr-session's poll.ts, also run while idle by a launchd agent). Each window has its pace, how far usage
 // is ahead of it (negative: under it). herdr-session's tokens-left estimate isn't read: the
 // panel doesn't show it (round 3).
 export function infoUsage(record, now = Date.now()) {
   if (!record || (!record.fiveHour && !record.sevenDay)) return null;
-  const stale = now - (record.at ?? 0) > 10 * 60 * 1000;
+  const stale = now - (record.at ?? 0) > 25 * 60 * 1000;
   const window = (w, length) => {
     if (!w || typeof w.utilization !== "number") return null;
     const resetsAt = typeof w.resetsAt === "number" ? w.resetsAt * 1000 : null;

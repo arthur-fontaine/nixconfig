@@ -97,7 +97,9 @@ test("usage: ratios, reset times, staleness", () => {
   assert.equal(u.fiveHour.ratio, 0.91);
   assert.equal(u.fiveHour.resetsAt, 1_793_707_800_000);
   assert.equal(u.sevenDay.resetsAt, null);
-  assert.equal(infoUsage({ at: now - 11 * 60000, fiveHour: { utilization: 0.1 } }, now).stale, true);
+  // Asked every 10 min while idle: stale once more than two asks were missed.
+  assert.equal(infoUsage({ at: now - 20 * 60000, fiveHour: { utilization: 0.1 } }, now).stale, false);
+  assert.equal(infoUsage({ at: now - 26 * 60000, fiveHour: { utilization: 0.1 } }, now).stale, true);
   assert.equal(infoUsage(null), null);
 });
 
