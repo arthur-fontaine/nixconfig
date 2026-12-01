@@ -71,6 +71,27 @@ export class HttpError extends Error {
 	}
 }
 
+// Accounts that require Trusted Devices refuse a Mac whose device token is missing or revoked.
+export function untrustedDevice(e: unknown): boolean {
+	if (!(e instanceof HttpError) || e.status !== 403) return false;
+	const error = (e.body as any)?.error;
+	return error?.resource === "untrusted_device" || /trusted device/i.test(String(error?.message ?? ""));
+}
+
+// Enrolling is left to Claude Code: it registers a device on the account, and the service
+// accepts it only right after a sign-in. Claude Code skips it on a sign-in that already
+// holds a token, so a refused token needs a logout first.
+function withDeviceHint<T>(creds: Credentials, promise: Promise<T>): Promise<T> {
+	return promise.catch((e) => {
+		if (untrustedDevice(e)) {
+			e.message += creds.trustedDeviceToken
+				? ". The service refused this Mac's Trusted Devices token (revoked or expired): run `claude auth logout`, then `claude auth login`, to enroll it again."
+				: ". Claude Code's login holds no Trusted Devices token for this Mac: run `claude auth login` to sign in again, which enrolls it.";
+		}
+		throw e;
+	});
+}
+
 /** The headers Claude Code sends to its private endpoints (also the browser extension's bridge). */
 export function headers(bearer: string, trustedDeviceToken?: string): Record<string, string> {
 	return {
@@ -105,12 +126,15 @@ export interface CodeSession {
 }
 
 export async function createSession(creds: Credentials, title: string, cwd: string, model?: string): Promise<CodeSession> {
-	const data = await request(
-		"POST",
-		`${API}/v1/code/sessions`,
-		headers(creds.accessToken, creds.trustedDeviceToken),
-		{ title, bridge: {}, tags: ["remote-control-repl"], config: { cwd, ...(model && { model }) } },
-		"Creating the session",
+	const data = await withDeviceHint(
+		creds,
+		request(
+			"POST",
+			`${API}/v1/code/sessions`,
+			headers(creds.accessToken, creds.trustedDeviceToken),
+			{ title, bridge: {}, tags: ["remote-control-repl"], config: { cwd, ...(model && { model }) } },
+			"Creating the session",
+		),
 	);
 	const id = data?.session?.id;
 	if (typeof id !== "string" || !id.startsWith("cse_")) throw new Error("Creating the session returned no session id");
@@ -172,7 +196,10 @@ export interface WorkerGrant {
 
 // Orgs with Trusted Devices refuse this call without the device token Claude Code enrolled.
 export async function bridge(creds: Credentials, id: string): Promise<WorkerGrant> {
-	const data = await request("POST", `${API}/v1/code/sessions/${id}/bridge`, headers(creds.accessToken, creds.trustedDeviceToken), {}, "Attaching to the session");
+	const data = await withDeviceHint(
+		creds,
+		request("POST", `${API}/v1/code/sessions/${id}/bridge`, headers(creds.accessToken, creds.trustedDeviceToken), {}, "Attaching to the session"),
+	);
 	const epoch = Number(data.worker_epoch);
 	if (typeof data.worker_jwt !== "string" || !Number.isSafeInteger(epoch)) throw new Error("Attaching returned no worker token");
 	return {

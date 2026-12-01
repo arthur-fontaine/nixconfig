@@ -20,6 +20,7 @@ import {
 	loadCredentials,
 	MAX_UPLOAD_BYTES,
 	renameSession,
+	untrustedDevice,
 	uploadFile,
 	Worker,
 } from "./api.ts";
@@ -243,6 +244,8 @@ class RemoteControl {
 			await this.attach(creds);
 		} catch (e) {
 			debug(`reattach ${saved.sessionId} failed: ${e instanceof Error ? e.message : e}`);
+			// A new session would be refused too, and left open: archiving is refused the same way.
+			if (untrustedDevice(e)) throw e;
 			return undefined;
 		}
 		this.lastSequenceNum = saved.sequenceNum ?? 0;
@@ -561,7 +564,7 @@ class RemoteControl {
 				}
 			} catch (e) {
 				if (this.stopped.signal.aborted) return;
-				if (e instanceof HttpError && (e.status === 401 || e.status === 409)) await this.regrant().catch(() => {});
+				if (e instanceof HttpError && (e.status === 401 || e.status === 409)) await this.regrant().catch((e) => this.offline(e));
 			}
 			if (this.stopped.signal.aborted) return;
 			await sleep(backoff);
@@ -912,7 +915,7 @@ class RemoteControl {
 				this.setStatus("on");
 			} catch (e) {
 				this.setStatus("offline");
-				if (e instanceof HttpError && (e.status === 401 || e.status === 409)) await this.regrant().catch(() => {});
+				if (e instanceof HttpError && (e.status === 401 || e.status === 409)) await this.regrant().catch((e) => this.offline(e));
 			}
 			if (!this.stopped.signal.aborted) this.scheduleHeartbeat(next);
 		}, seconds * 1000);
@@ -921,7 +924,7 @@ class RemoteControl {
 	private scheduleRegrant() {
 		clearTimeout(this.regrantTimer);
 		const inMs = Math.max(60_000, this.worker.grant.expiresAt - Date.now() - 10 * 60_000);
-		this.regrantTimer = setTimeout(() => void this.regrant().catch(() => this.setStatus("offline")), inMs);
+		this.regrantTimer = setTimeout(() => void this.regrant().catch((e) => this.offline(e)), inMs);
 	}
 
 	private regranting?: Promise<void>;
@@ -943,8 +946,19 @@ class RemoteControl {
 		return this.regranting;
 	}
 
+	// A failed renewal won't mend by itself (an expired login, a refused device): say why, once.
+	private offlineReason?: string;
+	private offline(e: unknown) {
+		this.setStatus("offline");
+		const reason = e instanceof Error ? e.message : String(e);
+		debug(`offline: ${reason}`);
+		if (reason !== this.offlineReason && this.ctx.hasUI && !this.stopped.signal.aborted) this.ctx.ui.notify(`Remote Control offline: ${reason}`, "warning");
+		this.offlineReason = reason;
+	}
+
 	// "offline": posting events, a heartbeat or a token renewal failed.
 	private setStatus(state: "on" | "offline" | undefined) {
+		if (state === "on") this.offlineReason = undefined;
 		if (!this.ctx.hasUI) return;
 		const text = state && `remote control ${state}`;
 		this.ctx.ui.setStatus(STATUS_KEY, text && this.ctx.mode === "tui" ? this.ctx.ui.theme.fg(state === "on" ? "dim" : "warning", text) : text);

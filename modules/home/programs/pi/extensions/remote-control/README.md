@@ -15,6 +15,22 @@ It signs in with Claude Code's login (macOS Keychain item
 Trusted Devices token orgs that enforce it need. It never refreshes that
 login: when it has expired, start `claude` once.
 
+With Trusted Devices required (`require_trusted_devices` in
+`~/.claude/policy-limits.json`), the service refuses `/bridge` and `/archive` with
+403 `untrusted_device` ("elevated session requires a trusted device") when the
+login has no device token, or one it revoked. Claude Code enrolls the Mac
+(`POST /api/auth/trusted_devices`, stored as `trustedDeviceToken` next to the login)
+only within minutes of a sign-in, and drops a token the service refuses. So:
+
+- no token: `claude auth login` enrolls the Mac;
+- a refused token: `claude auth logout`, then `claude auth login` (a sign-in that
+  still holds a token skips enrolling).
+
+The extension never enrolls by itself, since that registers a device on the account. A
+refused start says which of the two applies. A refused token renewal mid-session turns
+the footer to `remote control offline` and says why once. Resuming then doesn't open a
+new session, which would be refused and left open the same way.
+
 ## Protocol
 
 Private and undocumented, reverse-engineered from Claude Code 2.1.314. The
@@ -162,5 +178,9 @@ events, not a shared module.
   other modes; only auto mode's prompts ask (see above).
 - Other control requests (side questions, MCP servers the app pushes, …) get an error.
 - A Pi killed without its normal shutdown leaves its session open until it times out.
+- `node tests/live-smoke.ts` runs the protocol against the real service with Claude
+  Code's login (create, attach, worker state, heartbeat, an event read back, archive). It
+  keeps sessions it couldn't archive in `~/.cache/pi-remote-control/smoke-pending.json`
+  and archives them on its next run.
 - `PI_REMOTE_CONTROL_DEBUG=<file>` logs the bridge's lifecycle. `PI_REMOTE_CONTROL_API=<url>`
   sends everything to a local fake of the service instead, without reading the login.
