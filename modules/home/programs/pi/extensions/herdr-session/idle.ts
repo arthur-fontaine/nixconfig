@@ -21,10 +21,13 @@ export async function tick(deps: Deps, sources?: Sources) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	const dir = agentDir();
 	const result = await tick({ dir, now: Date.now, token: () => claudeToken(), fetch });
-	// Only failures are logged, so a tick a minute doesn't grow the log while all is well.
+	// Only failures are logged, so the ticks don't grow the log while all is well. No token
+	// (the keychain unreadable from here, or Claude Code's login expired) isn't an error of
+	// this process: it exits cleanly and the next tick tries again after the backoff.
 	if (result === "failed") {
-		const attempt = readJson<{ failures?: number; reason?: string }>(path.join(dir, "claude-usage.poll.json"));
-		console.error(`${new Date().toISOString()} failed: ${attempt?.reason ?? "?"} (${attempt?.failures ?? "?"} in a row)`);
-		process.exitCode = 1;
+		const attempt = readJson<{ failures?: number; reason?: string; until?: number }>(path.join(dir, "claude-usage.poll.json"));
+		const until = attempt?.until ? `, waiting until ${new Date(attempt.until).toISOString()}` : "";
+		console.error(`${new Date().toISOString()} failed: ${attempt?.reason ?? "?"} (${attempt?.failures ?? "?"} in a row${until})`);
+		if (attempt?.reason !== "no-token") process.exitCode = 1;
 	} else if (process.stdout.isTTY) console.log(result);
 }

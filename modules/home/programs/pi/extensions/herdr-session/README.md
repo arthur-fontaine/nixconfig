@@ -8,14 +8,25 @@ and the Claude subscription's usage in `~/.pi/agent/claude-usage.json`.
 `claude-usage.json` holds the latest utilization of the 5-hour and weekly windows (0–1,
 reset in epoch seconds). Two writers:
 
-- each response through the `claude-code` provider (its rate-limit headers), and
-- `poll.ts`, which asks Anthropic's OAuth usage endpoint every 20 s, one session at a time.
+- each response through the `claude-code` provider (its rate-limit headers), the main
+  source, and
+- `poll.ts`, which asks Anthropic's OAuth usage endpoint when the file is older than 10
+  minutes, one process at a time: the Pi sessions, and the `pi-claude-usage` launchd agent
+  (`../../default.nix`), which runs `idle.ts` every 10 minutes so the figures move while no
+  Pi runs.
 
-`idle.ts` runs one such tick outside Pi (`node idle.ts`, `PI_CODING_AGENT_DIR` honoured),
-for a scheduler while no session runs; it skips whenever the usage is fresh or the shared
-backoff holds. `claude-usage.poll.json` records the last failure's `reason` (`http-429`,
-`no-token`, …). The endpoint rate-limits each access token after a few asks
-(anthropics/claude-code#31637), so a 429 can last until Claude Code renews the token.
+The endpoint's limit is per login and shared with Claude Code's own `/usage`. After a 429,
+asking again during the lockout (about an hour) extends it (anthropics/claude-code#31637,
+pingdotgg/t3code#40044 and #37053; observed, not documented). So
+`claude-usage.poll.json` holds the last attempt for every process: `failures` in a row, the
+last failure's `reason` (`http-429`, `no-token`, `http-<status>`, `no-windows`, `error`)
+and, after a 429, `until` (its `Retry-After`, else one hour doubled per failure in a row,
+up to 3 hours). No process asks before `until`. Other failures wait 20 minutes, doubling up
+to 3 hours.
+
+`idle.ts` (`node idle.ts`, `PI_CODING_AGENT_DIR` honoured) logs failures only, to
+`~/Library/Logs/pi-claude-usage.log`. `no-token` (keychain unreadable, or the login
+expired) exits 0, other failures exit 1.
 
 ## Tokens left
 

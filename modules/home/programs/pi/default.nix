@@ -393,6 +393,19 @@ in
     repo = "modules/home/programs/pi/default.nix (mcpServers)";
   };
 
+  # Herdr's usage limits keep moving while no Pi runs: one poll tick every 10 min, sharing
+  # the sessions' claim and 429 lockout through ~/.pi/agent/claude-usage.poll.json, so it asks
+  # only when the usage is stale and no wait is pending (extensions/herdr-session/README.md).
+  launchd.agents.pi-claude-usage = {
+    enable = true;
+    config = {
+      ProgramArguments = [ "${pkgs.nodejs_24}/bin/node" "${./extensions/herdr-session}/idle.ts" ];
+      StartInterval = 600;
+      RunAtLoad = true;
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/pi-claude-usage.log";
+    };
+  };
+
   # `with-lease <name> <command>`: runs the command once no other agent holds <name> (a
   # physical device, say), so parallel workers take turns. mkdir is atomic; the lease goes
   # when the command ends, and one left by a crash goes after 30 minutes without refresh.
