@@ -46,7 +46,10 @@ keeps them in place. Absent or empty keeps the defaults.
 
 Environment: `CLAUDE_CODE_AUTO_MODE_MODEL` picks another `claude-code` model
 (same variable as Claude Code); `PI_AUTO_MODE_DEBUG=/path/file.jsonl` logs
-every fast path and verdict (stage, severity, timing, raw API error).
+every fast path and verdict (stage, severity, timing, raw API error). Failed checks
+(too long, unavailable, refusal, unparseable) are always appended, with their raw
+error, to `~/.pi/agent/auto-mode/failures.jsonl` (rotated to `.1` past 256 KB), so a
+prompt such as "too long for auto mode's check" can be traced afterwards.
 
 ## Features: Claude Code → Pi
 

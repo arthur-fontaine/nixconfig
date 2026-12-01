@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { type Block, classify, type Complete, type Stop, type Verdict } from "./classifier.ts";
 import { allowed, blocked, type Denials, fresh, limitPrompt, overLimit } from "./denials.ts";
+import { recordFailure } from "./failures.ts";
 import { fastPath } from "./fastpath.ts";
 import * as msg from "./messages.ts";
 import { destroysWork, parsePorcelain } from "./meta.ts";
@@ -31,6 +32,7 @@ const DEFAULT_MODEL = "claude-sonnet-5[1m]";
 // Claude Code's classifier caches for an hour (auto_mode is in tengu_prompt_cache_1h_config).
 const CACHE = { type: "ephemeral", ttl: "1h" } as const;
 type Usage = { read: number; write: number; input: number; output: number };
+const FAILURES = new Set<Verdict["kind"]>(["too_long", "unavailable", "refusal", "parse_failure"]);
 
 const run = promisify(execFile);
 
@@ -225,7 +227,9 @@ export default function (pi: ExtensionAPI) {
 		const started = Date.now();
 		try {
 			outcome = await judge(event, input, ctx);
-			debug({ tool: event.toolName, toolCallId: event.toolCallId, ms: Date.now() - started, model: outcome.model, verdict: outcome.verdict, usage: outcome.usage });
+			const record = { tool: event.toolName, toolCallId: event.toolCallId, ms: Date.now() - started, model: outcome.model, verdict: outcome.verdict, usage: outcome.usage };
+			debug(record);
+			if (FAILURES.has(outcome.verdict.kind)) recordFailure(path.join(getAgentDir(), "auto-mode", "failures.jsonl"), { session: ctx.sessionManager.getSessionId(), ...record });
 		} finally {
 			checking--;
 			render(ctx);
