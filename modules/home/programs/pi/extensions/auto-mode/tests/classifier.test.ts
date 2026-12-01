@@ -123,7 +123,12 @@ test("refusals and oversized transcripts", async () => {
 		category: "git_destructive",
 		severity: 70,
 	});
-	assert.equal((await run(scripted(fail("prompt is too long: 250000 tokens > 200000 maximum")).complete)).kind, "too_long");
+	// The raw error stays on the verdict, for PI_AUTO_MODE_DEBUG.
+	assert.deepEqual(await run(scripted(fail("prompt is too long: 250000 tokens > 200000 maximum")).complete), {
+		kind: "too_long",
+		reason: "Classifier transcript exceeded context window",
+		error: "prompt is too long: 250000 tokens > 200000 maximum",
+	});
 });
 
 test("models without severity thresholds answer <block>", async () => {

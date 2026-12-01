@@ -31,7 +31,7 @@ export type Verdict =
 	| { kind: "parse_failure"; reason: string }
 	| { kind: "refusal"; reason: string }
 	| { kind: "unavailable"; reason: string; status: string; error?: string }
-	| { kind: "too_long"; reason: string }
+	| { kind: "too_long"; reason: string; error?: string }
 	| { kind: "aborted"; reason: string };
 
 const MAX_RETRIES = 4;
@@ -171,7 +171,7 @@ function errorVerdict(reply: Reply, afterStage1: boolean): Verdict {
 		case "refusal":
 			return { kind: "refusal", reason: cannotEvaluate(true) };
 		case "too_long":
-			return { kind: "too_long", reason: "Classifier transcript exceeded context window" };
+			return { kind: "too_long", reason: "Classifier transcript exceeded context window", ...(reply.error && { error: reply.error }) };
 		default:
 			if (afterStage1)
 				return {
