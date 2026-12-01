@@ -85,6 +85,7 @@ test("failures back off and leave the last usage alone", async () => {
 	let ok = false;
 	const { d, calls } = deps(now, () => (ok ? Response.json(BODY) : new Response("no", { status: 429 })));
 	assert.equal(await poll(d), "failed");
+	assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8")), { at: 1_000_000, failures: 1, reason: "http-429" });
 	now.t += INTERVAL;
 	assert.equal(await poll(d), "skipped"); // waits 2 intervals after one failure
 	now.t += INTERVAL;
@@ -103,6 +104,7 @@ test("no token, no request", async () => {
 	const { d, calls } = deps(now, () => Response.json(BODY));
 	d.token = async () => null;
 	assert.equal(await poll(d), "failed");
+	assert.equal(JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8")).reason, "no-token");
 	assert.equal(calls.length, 0);
 });
 

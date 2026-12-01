@@ -25,7 +25,9 @@ export type UsageRecord = {
 	usingOverage: boolean;
 };
 
-type Attempt = { at: number; failures: number };
+// `reason` says why the last attempt failed (no-token, http-<status>, no-windows, error), for
+// whoever reads the file; never anything of the credentials.
+type Attempt = { at: number; failures: number; reason?: string };
 
 export type Deps = {
 	dir: string;
@@ -91,15 +93,15 @@ export function recordOf(body: unknown, previous: Partial<UsageRecord> | null, n
 	};
 }
 
-async function ask(deps: Deps, previous: Partial<UsageRecord> | null) {
+async function ask(deps: Deps, previous: Partial<UsageRecord> | null): Promise<UsageRecord | string> {
 	const token = await deps.token();
-	if (!token) return null;
+	if (!token) return "no-token";
 	const response = await deps.fetch(ENDPOINT, {
 		headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "pi-herdr-session" },
 		signal: AbortSignal.timeout(15_000),
 	});
-	if (!response.ok) return null;
-	return recordOf(await response.json(), previous, deps.now());
+	if (!response.ok) return `http-${response.status}`;
+	return recordOf(await response.json(), previous, deps.now()) ?? "no-windows";
 }
 
 // One tick: asks the account if no session has lately, and says whether it did.
@@ -110,10 +112,13 @@ export async function poll(deps: Deps): Promise<"skipped" | "written" | "failed"
 		// Another session may have written between the check and the claim.
 		if (!due(deps.dir, deps.now())) return "skipped";
 		const previous = readJson<Partial<UsageRecord>>(f.usage);
-		const record = await ask(deps, previous).catch(() => null);
-		const failures = record ? 0 : (readJson<Attempt>(f.attempt)?.failures ?? 0) + 1;
-		writeAtomic(f.attempt, { at: deps.now(), failures });
-		if (!record) return "failed";
+		const record = await ask(deps, previous).catch(() => "error");
+		if (typeof record === "string") {
+			const failures = (readJson<Attempt>(f.attempt)?.failures ?? 0) + 1;
+			writeAtomic(f.attempt, { at: deps.now(), failures, reason: record });
+			return "failed";
+		}
+		writeAtomic(f.attempt, { at: deps.now(), failures: 0 });
 		writeUsage(deps.dir, record);
 		return "written";
 	} finally {
