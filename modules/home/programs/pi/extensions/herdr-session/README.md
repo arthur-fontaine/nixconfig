@@ -20,8 +20,10 @@ asking again during the lockout (about an hour) extends it (anthropics/claude-co
 pingdotgg/t3code#40044 and #37053; observed, not documented). So
 `claude-usage.poll.json` holds the last attempt for every process: `failures` in a row, the
 last failure's `reason` (`http-429`, `no-token`, `http-<status>`, `no-windows`, `error`)
-and, after a 429, `until` (its `Retry-After`, else one hour doubled per failure in a row,
-up to 3 hours). No process asks before `until`. Other failures wait 20 minutes, doubling up
+and, after a 429, `until` (its `Retry-After` but never under 10 minutes, else one hour
+doubled per failure in a row, up to 3 hours). No process asks before `until`. The 10
+minutes allow a minute of slack, so the agent's tick 600 s after an ask that took a few
+seconds still asks. Other failures wait 20 minutes, doubling up
 to 3 hours.
 
 `idle.ts` (`node idle.ts`, `PI_CODING_AGENT_DIR` honoured) logs failures only, to

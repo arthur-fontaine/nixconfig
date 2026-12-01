@@ -46,6 +46,26 @@ test("with no Pi running, each idle tick moves the usage's 'at'", async () => {
 	assert.equal(usage().fiveHour.utilization, 0.42);
 });
 
+test("a launchd tick every INTERVAL asks every time, though the last ask's fetch took a while", async () => {
+	const now = { t: 1_000_000 };
+	const calls: number[] = [];
+	const d: Deps = {
+		dir,
+		now: () => now.t,
+		token: async () => "tok",
+		fetch: (async () => {
+			calls.push(now.t);
+			now.t += 3000; // the keychain and the request take a few seconds
+			return Response.json(BODY);
+		}) as typeof fetch,
+	};
+	for (let i = 0; i < 4; i++) {
+		now.t = 1_000_000 + i * INTERVAL;
+		assert.equal(await tick(d, sources), "written");
+	}
+	assert.equal(calls.length, 4);
+});
+
 test("while Pi polls or answers, the idle tick doesn't ask", async () => {
 	const now = { t: 1_000_000 };
 	const pi = deps(now, () => Response.json(BODY));

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { type Deps, INTERVAL, poll, recordOf, tokenOf, waitAfter } from "../poll.ts";
+import { type Deps, INTERVAL, poll, recordOf, SLACK, tokenOf, waitAfter } from "../poll.ts";
 
 const BODY = {
 	five_hour: { utilization: 42, resets_at: "2026-11-06T15:00:00+00:00" },
@@ -49,7 +49,7 @@ test("many sessions ticking ask the account once per interval", async () => {
 	const { d, calls } = deps(now, () => Response.json(BODY));
 	const results = await Promise.all([poll(d), poll(d), poll(d), poll(d)]);
 	assert.equal(results.filter((r) => r === "written").length, 1);
-	now.t += INTERVAL - 1;
+	now.t += INTERVAL - SLACK - 1;
 	assert.equal(await poll(d), "skipped");
 	now.t += 1;
 	assert.equal(await poll(d), "written");
@@ -132,7 +132,11 @@ test("a 429's Retry-After is honoured, in seconds or as a date", async () => {
 	retry = "Mon, 01 Dec 2026 15:00:00 GMT";
 	assert.equal(await poll(d), "failed");
 	assert.equal(attemptFile().until, Date.parse("2026-12-01T15:00:00Z"));
-	assert.equal(calls.length, 2);
+	now.t = Date.parse("2026-12-01T15:00:00Z");
+	retry = "5"; // never sooner than the interval
+	assert.equal(await poll(d), "failed");
+	assert.equal(attemptFile().until, now.t + INTERVAL);
+	assert.equal(calls.length, 3);
 });
 
 test("other failures back off from the interval, doubling up to 3 hours, and leave the last usage alone", async () => {
@@ -140,7 +144,7 @@ test("other failures back off from the interval, doubling up to 3 hours, and lea
 	const { d, calls } = deps(now, () => new Response("no", { status: 503 }));
 	assert.equal(await poll(d), "failed");
 	assert.deepEqual(attemptFile(), { at: 1_000_000, failures: 1, reason: "http-503" });
-	now.t += 2 * INTERVAL - 1;
+	now.t += 2 * INTERVAL - SLACK - 1;
 	assert.equal(await poll(d), "skipped");
 	now.t += 1;
 	assert.equal(await poll(d), "failed");

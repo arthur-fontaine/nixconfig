@@ -20,6 +20,9 @@ import type { Window } from "./usage.ts";
 export const INTERVAL = 10 * 60_000;
 const MAX_BACKOFF = 3 * 60 * 60_000;
 const LOCKOUT = 60 * 60_000;
+// The file is stamped after the keychain and the request, so the launchd agent's next tick,
+// one interval after this one started, finds it a few seconds short of the interval.
+export const SLACK = 60_000;
 const ENDPOINT = "https://api.anthropic.com/api/oauth/usage";
 
 export type UsageRecord = {
@@ -67,7 +70,7 @@ export function lockoutUntil(retryAfter: string | null, failures: number, now: n
 	if (retryAfter) {
 		const seconds = Number(retryAfter);
 		const until = Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(retryAfter);
-		if (!Number.isNaN(until) && until > now) return until;
+		if (!Number.isNaN(until)) return Math.max(until, now + INTERVAL);
 	}
 	return now + Math.min(LOCKOUT * 2 ** Math.min(failures - 1, 10), MAX_BACKOFF);
 }
@@ -75,11 +78,11 @@ export function lockoutUntil(retryAfter: string | null, failures: number, now: n
 export function due(dir: string, now: number) {
 	const f = files(dir);
 	const usage = readJson<Partial<UsageRecord>>(f.usage);
-	if (usage?.at && now - usage.at < INTERVAL) return false;
+	if (usage?.at && now - usage.at < INTERVAL - SLACK) return false;
 	const attempt = readJson<Attempt>(f.attempt);
 	if (!attempt) return true;
 	if (typeof attempt.until === "number") return now >= attempt.until;
-	return now - attempt.at >= waitAfter(attempt);
+	return now - attempt.at >= waitAfter(attempt) - SLACK;
 }
 
 
