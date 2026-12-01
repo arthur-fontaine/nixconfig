@@ -31,6 +31,7 @@ work=$(mktemp -d /tmp/advisor-live-row.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cp -R "$pkg/." "$work/pkg"
 chmod -R u+w "$work/pkg"
+rm -rf "$work/pkg/node_modules"
 mkdir -p "$work/pkg/node_modules/@earendil-works"
 for dep in "$pi_dir"/node_modules/@earendil-works/*; do ln -s "$dep" "$work/pkg/node_modules/@earendil-works/"; done
 ln -s "$pi_dir" "$work/pkg/node_modules/@earendil-works/pi-coding-agent"

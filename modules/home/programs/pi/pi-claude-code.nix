@@ -39,6 +39,11 @@
 # patches/pi-claude-code-advisor-context.patch: a turn with an advisor call makes two requests and
 # Claude Code sums them, so Pi saw the conversation twice and compacted at half its window. The
 # turn's totalTokens (what Pi compacts on) is now its last request; the billed components stay summed.
+# patches/pi-claude-code-advisor-live-row.patch: the Advisor row is drawn as soon as the advisor
+# starts reading (its server_tool_use streams seconds to minutes before its result, with nothing
+# else on screen meanwhile), running with compact-tools' dot and the time so far, and turns into
+# the finished row in place; a call cut off reads "interrupted" once its turn ends
+# (tests/advisor-live-row replays a recorded Fable stream through it).
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
@@ -58,4 +63,5 @@ pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   patch -d $out -p1 < ${./patches/pi-claude-code-relay-failure.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-scope.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-context.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-live-row.patch}
 ''

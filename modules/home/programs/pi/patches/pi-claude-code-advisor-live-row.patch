@@ -1,0 +1,390 @@
+diff --git a/src/advisor-row.ts b/src/advisor-row.ts
+index 72b46df..84a3522 100644
+--- a/src/advisor-row.ts
++++ b/src/advisor-row.ts
+@@ -2,17 +2,31 @@
+  * The advisor's row in Pi's transcript: one line, as Claude Code's, which opens on what the
+  * advisor said as a tool row opens on its output: a click toggles this row, Ctrl+O (Pi's
+  * app.tools.expand) sets every row. Encrypted guidance can't be shown; the row says so.
++ *
++ * The row is drawn as soon as the advisor starts reading, as a running tool row is, and turns into
++ * the finished one in place. A call makes two entries, as entries can't change: one as it starts
++ * (startedAt, no outcome) and one with its outcome. Only one is drawn: the first, in the process
++ * that saw the call live; the second everywhere else (a resumed session).
+  */
+ import { MouseRegion, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+-import type { AdvisorOutcome } from "./advisor.ts";
++import { liveAdvisorCall, type AdvisorOutcome } from "./advisor.ts";
+ 
+ export const ADVISOR_ENTRY = "claude-code-advisor";
+ 
+ export interface AdvisorEntryData {
++  /** The advisor call (its server_tool_use id). */
++  id?: string;
+   label?: string;
++  /** On the entry made as the call started. */
++  startedAt?: number;
+   outcome?: AdvisorOutcome;
+ }
+ 
++/** How a call's row reads: its outcome, or still reading since startedAt, or cut off. */
++export interface AdvisorRowState extends AdvisorEntryData {
++  interrupted?: boolean;
++}
++
+ interface Paint {
+   fg(color: string, text: string): string;
+   bold?(text: string): string;
+@@ -29,18 +43,43 @@ const fade = (theme: Paint, line: string) =>
+ const RAIL = "  ⎿  ";
+ const BODY = "     ";
+ 
++/** "12s", "2m 5s": as thinking-rows times a thinking row. */
++function elapsed(ms: number): string {
++  const s = Math.floor(ms / 1000);
++  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ""}`;
++}
++
+ /**
+  * The row's lines at a width: the title, and when open the advice under "⎿", indented. `pad` is
+- * Pi's outputPad, which it gives tool and thinking rows but not an extension's own entry.
++ * Pi's outputPad, which it gives tool and thinking rows but not an extension's own entry. While
++ * the advisor reads, `dot` is the running dot (compact-tools' pulse) and the time it has taken
++ * so far follows, from a second on.
+  */
+-export function advisorLines(data: AdvisorEntryData, expanded: boolean, theme: Paint, width = 80, pad = 1): string[] {
++export function advisorLines(
++  data: AdvisorRowState,
++  expanded: boolean,
++  theme: Paint,
++  width = 80,
++  pad = 1,
++  dot = theme.fg("muted", "⦁"),
++  now = Date.now(),
++): string[] {
+   const { label, outcome } = data;
+   const failed = outcome?.kind === "unavailable";
+-  const detail = failed ? ` unavailable (${outcome.errorCode})` : ` (${label ?? "?"}) reviewed the conversation`;
++  const running = !outcome && !data.interrupted;
++  const took = running && data.startedAt !== undefined && now - data.startedAt >= 1000 ? ` ${elapsed(now - data.startedAt)}` : "";
++  const detail = failed
++    ? ` unavailable (${outcome.errorCode})`
++    : outcome
++      ? ` (${label ?? "?"}) reviewed the conversation`
++      : data.interrupted
++        ? ` (${label ?? "?"}) interrupted`
++        : ` (${label ?? "?"}) reviewing the conversation…${took}`;
+   const indent = " ".repeat(pad);
+   // As compact-tools paints a finished tool row and thinking-rows a thinking one.
+   const bold = theme.bold ?? ((text: string) => text);
+-  const head = `${indent}${theme.fg(failed ? "error" : "success", "⦁")} ${theme.fg("toolTitle", bold("Advisor"))}${theme.fg("toolOutput", detail)}`;
++  const mark = running ? dot : theme.fg(failed || data.interrupted ? "error" : "success", "⦁");
++  const head = `${indent}${mark} ${theme.fg("toolTitle", bold("Advisor"))}${theme.fg("toolOutput", detail)}`;
+   if (!expanded || outcome?.kind !== "reviewed") return [fade(theme, head)];
+   const body = "text" in outcome ? outcome.text.trim() : "";
+   const lines = body
+@@ -54,12 +93,41 @@ export function advisorLines(data: AdvisorEntryData, expanded: boolean, theme: P
+ // the row anew on Ctrl+O and on theme or width changes, and only Ctrl+O should undo a click.
+ const clicked = new Map<string, { under: boolean; open: boolean }>();
+ 
+-export function advisorRow(entry: { id: string; data?: unknown }, expanded: boolean, theme: Paint, pad = 1): Component {
++// compact-tools' running tool dot, shared on globalThis (patches/pi-compact-tools-shared-pulse.patch):
++// drawing it keeps Pi redrawing, which is also what moves the time on.
++type Pulse = { paint(theme: unknown, id: string): string; stop(id: string): void };
++const pulse = () => (globalThis as Record<symbol, Pulse | undefined>)[Symbol.for("pi-compact-tools.running-dot")];
++
++/** The entry's row, or undefined when the call's other entry is the one drawn. */
++export function advisorRow(entry: { id: string; data?: unknown }, expanded: boolean, theme: Paint, pad = 1): Component | undefined {
+   const data = (entry.data ?? {}) as AdvisorEntryData;
++  const call = data.id ? liveAdvisorCall(data.id) : undefined;
++  if (!data.outcome && data.startedAt !== undefined) {
++    // Not seen live in this process (a resumed session): the outcome's entry is the row.
++    if (!call) return undefined;
++    call.drawn = true;
++  } else if (call?.drawn) {
++    return undefined;
++  }
+   const choice = clicked.get(entry.id);
+   if (choice && choice.under !== expanded) clicked.delete(entry.id);
+   let open = clicked.get(entry.id)?.open ?? expanded;
+-  const view: Component = { render: (width) => advisorLines(data, open, theme, width, pad), invalidate() {} };
++  const pulseId = `advisor-row:${data.id}`;
++  let pulsing = false;
++  const view: Component = {
++    render: (width) => {
++      const state: AdvisorRowState = data.outcome ? data : { ...data, outcome: call?.outcome, interrupted: call?.interrupted };
++      const running = !state.outcome && !state.interrupted;
++      const shared = running ? pulse() : undefined;
++      if (shared) pulsing = true;
++      else if (pulsing) {
++        pulse()?.stop(pulseId);
++        pulsing = false;
++      }
++      return advisorLines(state, open, theme, width, pad, shared ? shared.paint(theme, pulseId) : undefined);
++    },
++    invalidate() {},
++  };
+   return new MouseRegion(view, (event) => {
+     if (event.type !== "click" || event.button !== "left") return undefined;
+     open = !open;
+diff --git a/src/advisor.ts b/src/advisor.ts
+index c1fea89..dc76117 100644
+--- a/src/advisor.ts
++++ b/src/advisor.ts
+@@ -125,11 +125,45 @@ export function advisorBlock(block: NativeContentBlock, sessionId?: string): boo
+ // a subagent's) shares the listeners, and a block can be streamed to more than one of them.
+ const shown = new Set<string>();
+ 
++/**
++ * An advisor call seen starting in this process. Its row is drawn from the start, while the
++ * advisor reads (seconds to minutes, with nothing else streaming), and turns into the finished
++ * row in place. On globalThis, as a reloaded instance of this module must find the calls the
++ * rows already on screen were drawn for.
++ */
++export interface LiveAdvisorCall {
++  sessionId: string;
++  outcome?: AdvisorOutcome;
++  /** The turn ended without the call's result (Esc, a broken stream). */
++  interrupted?: boolean;
++  /** Its running row was drawn: the finished row is that one, not a second. */
++  drawn?: boolean;
++}
++const LIVE = Symbol.for("pi-claude-code.advisor-calls");
++const live: Map<string, LiveAdvisorCall> = ((globalThis as Record<symbol, Map<string, LiveAdvisorCall> | undefined>)[LIVE] ??= new Map());
++
++export function liveAdvisorCall(id: string): LiveAdvisorCall | undefined {
++  return live.get(id);
++}
++
++/** The session's calls still reading when its turn ended: they won't finish. True if there were. */
++export function settleAdvisorCalls(sessionId: string | undefined): boolean {
++  let settled = false;
++  for (const call of live.values()) {
++    if (call.sessionId !== sessionId || call.outcome || call.interrupted) continue;
++    call.interrupted = true;
++    settled = true;
++  }
++  return settled;
++}
++
+ export interface AdvisorRowSink {
+   /** The session this extension instance writes to. */
+   sessionId(): string | undefined;
+   label(): string;
+   setWorking(text?: string): void;
++  /** The call's running row, as soon as the advisor starts reading. */
++  start(data: { id: string; label: string; startedAt: number }): void;
+   append(data: { id: string; label: string; outcome: AdvisorOutcome }): void;
+ }
+ 
+@@ -144,9 +178,15 @@ export function advisorRows(sink: AdvisorRowSink): (event: AdvisorEvent) => void
+     const label = sink.label();
+     if (event.phase === "start") {
+       sink.setWorking(`Advising (${label})…`);
++      if (live.has(event.id)) return;
++      live.set(event.id, { sessionId: event.sessionId });
++      if (live.size > 1_000) live.delete(live.keys().next().value!);
++      sink.start({ id: event.id, label, startedAt: Date.now() });
+       return;
+     }
+     sink.setWorking();
++    const call = live.get(event.id);
++    if (call) call.outcome = event.outcome;
+     if (shown.has(event.id)) return;
+     shown.add(event.id);
+     if (shown.size > 1_000) shown.delete(shown.values().next().value!);
+diff --git a/src/index.ts b/src/index.ts
+index 0342079..b0b015c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,5 +1,5 @@
+ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+-import { advisorLabel, advisorModel, advisorRows, onAdvisor, setAdvisorSource } from "./advisor.ts";
++import { advisorLabel, advisorModel, advisorRows, onAdvisor, setAdvisorSource, settleAdvisorCalls } from "./advisor.ts";
+ import { ADVISOR_ENTRY, advisorRow } from "./advisor-row.ts";
+ import { getClaudeStatus } from "./claude-cli.ts";
+ import { claudeCodeEnv, createClaudeCodeProvider } from "./provider.ts";
+@@ -24,9 +24,19 @@ export default function claudeCodeExtension(pi: ExtensionAPI): void {
+       sessionId: () => sessionId,
+       label: () => advisorLabel(advisorModel() ?? "advisor"),
+       setWorking: (text) => ui?.setWorkingMessage(text),
++      start: (data) => pi.appendEntry(ADVISOR_ENTRY, data),
+       append: (data) => pi.appendEntry(ADVISOR_ENTRY, data),
+     }),
+   );
++  // A call whose result never came (Esc, a broken stream, a retried turn) ends with its message:
++  // its row stops running, and so does the "Advising" line.
++  const settle = () => {
++    if (settleAdvisorCalls(sessionId)) ui?.setWorkingMessage();
++  };
++  pi.on("message_end", (event) => {
++    if (event.message.role === "assistant") settle();
++  });
++  pi.on("agent_end", () => settle());
+   // Pi binds a new instance of this extension to the next session; this one stops writing rows.
+   pi.on("session_shutdown", () => stopRows());
+   // In the column of the tool and thinking rows, which Pi pads by its outputPad setting (0 or 1).
+diff --git a/src/stream.ts b/src/stream.ts
+index 572c267..0c5de40 100644
+--- a/src/stream.ts
++++ b/src/stream.ts
+@@ -169,7 +169,7 @@ function nativeContent(content: NativeContentBlock[], toolNames: Set<string>): A
+   return converted;
+ }
+ 
+-class EventTranslator {
++export class EventTranslator {
+   private readonly nativeToContent = new Map<number, number>();
+   private sawContentEvent = false;
+ 
+diff --git a/tests/advisor-scope.test.ts b/tests/advisor-scope.test.ts
+index c372cd7..5dab68a 100644
+--- a/tests/advisor-scope.test.ts
++++ b/tests/advisor-scope.test.ts
+@@ -1,6 +1,15 @@
+ import assert from "node:assert/strict";
+ import test from "node:test";
+-import { advisorBlock, advisorFor, advisorRows, onAdvisor, setAdvisorSource, type AdvisorEvent } from "../src/advisor.ts";
++import {
++  advisorBlock,
++  advisorFor,
++  advisorRows,
++  liveAdvisorCall,
++  onAdvisor,
++  setAdvisorSource,
++  settleAdvisorCalls,
++  type AdvisorEvent,
++} from "../src/advisor.ts";
+ 
+ const use = (id: string) => ({ type: "server_tool_use", id, name: "advisor", input: {} }) as never;
+ const result = (id: string) =>
+@@ -24,14 +33,19 @@ test("only an agent loop's own request carries the advisor, not a side request",
+ 
+ function rowsFor(session: string) {
+   const appended: unknown[] = [];
++  const started: Array<{ id: string; label: string }> = [];
+   const working: Array<string | undefined> = [];
+   const listener = advisorRows({
+     sessionId: () => session,
+     label: () => "Fable",
+     setWorking: (text) => working.push(text),
++    start: ({ id, label, startedAt }) => {
++      assert.equal(typeof startedAt, "number");
++      started.push({ id, label });
++    },
+     append: (data) => appended.push(data),
+   });
+-  return { appended, working, listener };
++  return { appended, started, working, listener };
+ }
+ 
+ test("an advisor call adds one row, in the session whose turn made it", () => {
+@@ -46,8 +60,11 @@ test("an advisor call adds one row, in the session whose turn made it", () => {
+   } finally {
+     offs.forEach((off) => off());
+   }
++  // The running row as the call starts, then its outcome.
++  assert.deepEqual(main.started, [{ id: "srvtoolu_main", label: "Fable" }]);
+   assert.deepEqual(main.appended, [{ id: "srvtoolu_main", label: "Fable", outcome: { kind: "reviewed", encrypted: true } }]);
+   assert.deepEqual(main.working, ["Advising (Fable)…", undefined]);
++  assert.deepEqual(sub.started, [{ id: "srvtoolu_sub", label: "Fable" }]);
+   assert.deepEqual(sub.appended, [{ id: "srvtoolu_sub", label: "Fable", outcome: { kind: "reviewed", encrypted: true } }]);
+ });
+ 
+@@ -61,9 +78,26 @@ test("an advisor block from a request of no session adds no row", () => {
+     off();
+   }
+   assert.deepEqual(main.appended, []);
++  assert.deepEqual(main.started, []);
+   assert.deepEqual(main.working, []);
+ });
+ 
++test("a call still reading when its session's turn ends is settled as interrupted, not another session's", () => {
++  const main = rowsFor("main");
++  const off = onAdvisor(main.listener);
++  try {
++    advisorBlock(use("srvtoolu_cut"), "main");
++  } finally {
++    off();
++  }
++  assert.equal(settleAdvisorCalls("other"), false);
++  assert.equal(liveAdvisorCall("srvtoolu_cut")?.interrupted, undefined);
++  assert.equal(settleAdvisorCalls("main"), true);
++  assert.equal(liveAdvisorCall("srvtoolu_cut")?.interrupted, true);
++  // Settled once: nothing left to settle.
++  assert.equal(settleAdvisorCalls("main"), false);
++});
++
+ test("the same advisor call seen twice is one row", () => {
+   const main = rowsFor("main");
+   const again = rowsFor("main"); // a second instance for the session, as after a reload
+diff --git a/tests/advisor.test.ts b/tests/advisor.test.ts
+index 16f0c6a..459770a 100644
+--- a/tests/advisor.test.ts
++++ b/tests/advisor.test.ts
+@@ -4,6 +4,7 @@ import {
+   advisorBlock,
+   advisorLabel,
+   advisorModel,
++  advisorRows,
+   historyHasAdvisor,
+   onAdvisor,
+   setAdvisorSource,
+@@ -103,20 +104,53 @@ test("the advisor row lines up with tool rows: Pi's outputPad, then compact-tool
+   assert.deepEqual(advisorLines({ label: "Opus", outcome: { kind: "reviewed", text: "x" } }, true, plain, 80, 0), ["⦁ Advisor (Opus) reviewed the conversation", "  ⎿  x"]);
+ });
+ 
++test("while the advisor reads, the row runs: its dot, then the time so far from a second on", () => {
++  const reading = { id: "s", label: "Fable", startedAt: 10_000 };
++  assert.deepEqual(advisorLines(reading, false, plain, 80, 1, undefined, 10_400), [" ⦁ Advisor (Fable) reviewing the conversation…"]);
++  assert.deepEqual(advisorLines(reading, true, plain, 80, 1, "◉", 22_900), [" ◉ Advisor (Fable) reviewing the conversation… 12s"]);
++  assert.deepEqual(advisorLines(reading, false, plain, 80, 1, undefined, 135_000), [" ⦁ Advisor (Fable) reviewing the conversation… 2m 5s"]);
++  const tags = { fg: (color: string, text: string) => `<${color}>${text}</>`, bold: (text: string) => text };
++  // No pulse: a muted dot, as a running tool row without compact-tools.
++  assert.match(advisorLines(reading, false, tags, 80, 1, undefined, 10_000)[0]!, /^ <muted>⦁<\/>/u);
++  assert.deepEqual(advisorLines({ ...reading, interrupted: true }, true, plain), [" ⦁ Advisor (Fable) interrupted"]);
++  assert.match(advisorLines({ ...reading, interrupted: true }, false, tags)[0]!, /^ <error>⦁<\/>/u);
++});
++
++test("a call's two entries draw one row: the running one live, the outcome's once resumed", () => {
++  const id = "srvtoolu_rows";
++  const start = { id: "e-start", data: { id, label: "Fable", startedAt: Date.now() } };
++  const end = { id: "e-end", data: { id, label: "Fable", outcome: { kind: "reviewed", encrypted: true } } };
++  // Not seen live (a resumed session): the start entry is no row, the outcome's is.
++  assert.equal(advisorRow(start, false, plain), undefined);
++  assert.equal(advisorRow(end, false, plain)?.render(80)[0], " ⦁ Advisor (Fable) reviewed the conversation");
++  // Seen live: the start entry runs, then reads as finished; the outcome's entry is no row.
++  const off = onAdvisor(advisorRows({ sessionId: () => "s", label: () => "Fable", setWorking() {}, start() {}, append() {} }));
++  try {
++    advisorBlock({ type: "server_tool_use", id, name: "advisor", input: {} } as never, "s");
++    const row = advisorRow(start, false, plain)!;
++    assert.match(row.render(80)[0]!, /reviewing the conversation…/u);
++    advisorBlock({ type: "advisor_tool_result", tool_use_id: id, content: { type: "advisor_redacted_result", encrypted_content: "x" } } as never, "s");
++    assert.equal(row.render(80)[0], " ⦁ Advisor (Fable) reviewed the conversation");
++    assert.equal(advisorRow(end, false, plain), undefined);
++  } finally {
++    off();
++  }
++});
++
+ test("a click toggles the row, and Ctrl+O sets it again", () => {
+   const entry = { id: "e1", data: { label: "Fable", outcome: { kind: "reviewed", text: "Advice." } } };
+   const click = { type: "click", button: "left" } as never;
+   const lines = (row: { render(width: number): string[] }) => row.render(80).map((line) => line.trimEnd()).filter(Boolean);
+-  let row = advisorRow(entry, false, plain);
++  let row = advisorRow(entry, false, plain)!;
+   assert.equal(lines(row).length, 1);
+   assert.deepEqual(row.handleMouse?.(click), { handled: true });
+   assert.equal(lines(row).length, 2);
+   // Drawn again (a resize) under the same Ctrl+O state: the click holds.
+-  row = advisorRow(entry, false, plain);
++  row = advisorRow(entry, false, plain)!;
+   assert.equal(lines(row).length, 2);
+   // Ctrl+O opens every row, then closes every row, this one included.
+-  assert.equal(lines(advisorRow(entry, true, plain)).length, 2);
+-  assert.equal(lines(advisorRow(entry, false, plain)).length, 1);
++  assert.equal(lines(advisorRow(entry, true, plain)!).length, 2);
++  assert.equal(lines(advisorRow(entry, false, plain)!).length, 1);
+ });
+ 
+ test("the advisor row is painted as a tool row: its dot, title and details, faded as tool rows are", () => {
