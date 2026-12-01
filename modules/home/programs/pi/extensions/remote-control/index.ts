@@ -244,8 +244,10 @@ class RemoteControl {
 			await this.attach(creds);
 		} catch (e) {
 			debug(`reattach ${saved.sessionId} failed: ${e instanceof Error ? e.message : e}`);
-			// A new session would be refused too, and left open: archiving is refused the same way.
-			if (untrustedDevice(e)) throw e;
+			// Without a device token a new session would be refused too, and left open (archiving
+			// is refused the same way). With one, the old session may predate Trusted Devices,
+			// which the service refuses for good on an enrolled Mac too: a new one connects.
+			if (untrustedDevice(e) && !creds.trustedDeviceToken) throw e;
 			return undefined;
 		}
 		this.lastSequenceNum = saved.sequenceNum ?? 0;

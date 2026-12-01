@@ -28,8 +28,11 @@ only within minutes of a sign-in, and drops a token the service refuses. So:
 
 The extension never enrolls by itself, since that registers a device on the account. A
 refused start says which of the two applies. A refused token renewal mid-session turns
-the footer to `remote control offline` and says why once. Resuming then doesn't open a
-new session, which would be refused and left open the same way.
+the footer to `remote control offline` and says why once. Resuming without a token
+doesn't open a new session, which would be refused and left open the same way; with one,
+a refused old session (one from before Trusted Devices was required stays refused, as in
+[claude-code#100526](https://github.com/anthropics/claude-code/issues/100526)) gives way
+to a new session.
 
 ## Protocol
 
