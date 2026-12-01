@@ -19,12 +19,14 @@ With Trusted Devices required (`require_trusted_devices` in
 `~/.claude/policy-limits.json`), the service refuses `/bridge` and `/archive` with
 403 `untrusted_device` ("elevated session requires a trusted device") when the
 login has no device token, or one it revoked. Claude Code enrolls the Mac
-(`POST /api/auth/trusted_devices`, stored as `trustedDeviceToken` next to the login)
-only within minutes of a sign-in, and drops a token the service refuses. So:
+(`POST /api/auth/trusted_devices`, stored as `trustedDeviceToken` next to the login,
+in the Keychain item) on its first Remote Control after a sign-in, not at the sign-in
+itself, and only while that sign-in is recent (2.1.322, checked 2026-12-01). So:
 
-- no token: `claude auth login` enrolls the Mac;
-- a refused token: `claude auth logout`, then `claude auth login` (a sign-in that
-  still holds a token skips enrolling).
+- no token: start `claude` and run `/remote-control` once (after `claude auth login`
+  if the sign-in is old);
+- a refused token: `claude auth logout` and `claude auth login`, then `claude` and
+  `/remote-control` once (Claude Code keeps a token it holds).
 
 The extension never enrolls by itself, since that registers a device on the account. A
 refused start says which of the two applies. A refused token renewal mid-session turns
