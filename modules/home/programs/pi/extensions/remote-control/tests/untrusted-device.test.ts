@@ -37,7 +37,7 @@ test("a 403 untrusted_device without a device token says to let Claude Code enro
 test("a 403 untrusted_device with a device token says the token was refused", async () => {
 	await assert.rejects(api.bridge({ accessToken: "t", trustedDeviceToken: "d" }, "cse_test"), (e: Error) => {
 		assert.match(e.message, /refused this Mac's Trusted Devices token/);
-		assert.match(e.message, /claude auth logout` and `claude auth login`, then start `claude` and run \/remote-control once/);
+		assert.match(e.message, /start `claude` and run \/remote-control once/);
 		return true;
 	});
 });

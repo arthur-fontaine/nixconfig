@@ -20,13 +20,11 @@ With Trusted Devices required (`require_trusted_devices` in
 403 `untrusted_device` ("elevated session requires a trusted device") when the
 login has no device token, or one it revoked. Claude Code enrolls the Mac
 (`POST /api/auth/trusted_devices`, stored as `trustedDeviceToken` next to the login,
-in the Keychain item) on its first Remote Control after a sign-in, not at the sign-in
-itself, and only while that sign-in is recent (2.1.322, checked 2026-12-01). So:
-
-- no token: start `claude` and run `/remote-control` once (after `claude auth login`
-  if the sign-in is old);
-- a refused token: `claude auth logout` and `claude auth login`, then `claude` and
-  `/remote-control` once (Claude Code keeps a token it holds).
+in the Keychain item) only while the sign-in is recent. On 2.1.322 (2026-12-01),
+`claude auth login` left no token, and Claude Code's own `/remote-control` then enrolled
+the Mac ("Not enrolled, attempting lazy enrollment"); it also re-enrolls after the
+service refuses its token. So, with no token or a refused one: start `claude` and run
+`/remote-control` once; if that fails, `claude auth login` first, then again.
 
 The extension never enrolls by itself, since that registers a device on the account. A
 refused start says which of the two applies. A refused token renewal mid-session turns

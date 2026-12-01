@@ -78,15 +78,15 @@ export function untrustedDevice(e: unknown): boolean {
 	return error?.resource === "untrusted_device" || /trusted device/i.test(String(error?.message ?? ""));
 }
 
-// Enrolling is left to Claude Code: it registers a device on the account. Claude Code 2.1.322
-// enrolls on its first Remote Control after a sign-in (not at the sign-in itself), and the
-// service accepts it only while that sign-in is recent. It keeps a token it holds, so a
-// refused token needs a logout first.
+// Enrolling is left to Claude Code: it registers a device on the account. On 2.1.322 (seen
+// 2026-12-01) `claude auth login` left no token, and Claude Code's own /remote-control then
+// enrolled the Mac; it also re-enrolls after the service refuses its token. The service
+// accepts an enrollment only while the sign-in is recent.
 function withDeviceHint<T>(creds: Credentials, promise: Promise<T>): Promise<T> {
 	return promise.catch((e) => {
 		if (untrustedDevice(e)) {
 			e.message += creds.trustedDeviceToken
-				? ". The service refused this Mac's Trusted Devices token (revoked or expired): run `claude auth logout` and `claude auth login`, then start `claude` and run /remote-control once, so Claude Code enrolls the Mac again."
+				? ". The service refused this Mac's Trusted Devices token (revoked or expired): start `claude` and run /remote-control once, so Claude Code enrolls the Mac again (if that fails, run `claude auth login` first, then try again within a few minutes)."
 				: ". Claude Code's login holds no Trusted Devices token for this Mac: start `claude` and run /remote-control once, so Claude Code enrolls it (if that fails, run `claude auth login` first, then try again within a few minutes).";
 		}
 		throw e;
