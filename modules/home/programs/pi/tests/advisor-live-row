@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Replays a recorded Fable advisor stream through pi-claude-code as rebuild builds it (patches
+# applied by Nix) and checks the transcript's Advisor row: drawn as soon as the advisor starts
+# reading, then the one finished row; also the package's own advisor tests. No network, no Pi
+# session, no API cost (advisor-check is the live one and records new fixtures).
+#
+#   advisor-live-row [pi-claude-code package]   default: built from pi-claude-code.nix
+#
+# Pi's own packages (pi-ai, pi-tui, ...) come from the installed pi; PI_DIR overrides where.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../../../.." && pwd)
+pkg=${1:-$(nix build --no-link --print-out-paths --impure --expr "
+  let pkgs = (builtins.getFlake \"path:$repo\").inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
+  in import $here/../pi-claude-code.nix { inherit pkgs; }")}
+
+pi_dir=${PI_DIR:-}
+if [ -z "$pi_dir" ]; then
+  entry=$(readlink -f "$(command -v pi)")
+  # Homebrew's pi is a shell wrapper that execs the real one.
+  inner=$(sed -n 's/.*exec "\([^"]*\)".*/\1/p' "$entry" | head -1)
+  [ -n "$inner" ] && entry=$(readlink -f "$inner")
+  pi_dir=$(dirname "$entry")
+  until [ -f "$pi_dir/package.json" ] && grep -q '"name": *"@earendil-works/pi-coding-agent"' "$pi_dir/package.json"; do
+    [ "$pi_dir" != / ] || { echo "advisor-live-row: can't find Pi's package from $(command -v pi); set PI_DIR" >&2; exit 1; }
+    pi_dir=$(dirname "$pi_dir")
+  done
+fi
+
+work=$(mktemp -d /tmp/advisor-live-row.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+cp -R "$pkg/." "$work/pkg"
+chmod -R u+w "$work/pkg"
+mkdir -p "$work/pkg/node_modules/@earendil-works"
+for dep in "$pi_dir"/node_modules/@earendil-works/*; do ln -s "$dep" "$work/pkg/node_modules/@earendil-works/"; done
+ln -s "$pi_dir" "$work/pkg/node_modules/@earendil-works/pi-coding-agent"
+echo "package: $pkg"
+echo "pi:      $pi_dir"
+cd "$work/pkg"
+ADVISOR_PKG="$work/pkg" node --experimental-transform-types --no-warnings --test "$here/advisor-live-row.test.ts" tests/advisor*.test.ts
