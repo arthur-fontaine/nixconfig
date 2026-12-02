@@ -597,6 +597,7 @@ class RemoteControl {
 	private async handle(event: InboundEvent) {
 		const payload = event.payload;
 		if (payload?.type === "user") {
+			debug(`inbound user ${event.event_id} priority=${payload.priority ?? "none"} run=${this.run ? "on" : "off"} idle=${this.ctx.isIdle()}`);
 			let content = fromClaudeContent(payload.message?.content);
 			const attachments = Array.isArray(payload.file_attachments) ? payload.file_attachments : [];
 			const slash = attachments.length === 0 ? /^\/(\S+)\s*([\s\S]*)$/.exec(textOf(content).trim()) : null;
