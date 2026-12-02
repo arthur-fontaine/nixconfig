@@ -186,24 +186,31 @@ export function contextWindow(model: string): number {
 	return /\[1m\]$/i.test(model) ? 1_000_000 : 200_000;
 }
 
-// Chars left for the history once the system prompt, the leading messages, the action and
-// the stage suffix (`fixedChars`) and the reply are counted, with a margin.
-export function transcriptBudget(model: string, fixedChars: number): number {
-	const tokens = contextWindow(model) * (1 - MARGIN) - OUTPUT_TOKENS;
-	return Math.max(0, Math.floor(tokens * CHARS_PER_TOKEN - fixedChars));
+// `chars`: what is left for the history once the system prompt, the leading messages, the
+// action and the stage suffix (`fixedChars`) and the reply are counted, with a margin.
+// `step`: how far the cut moves at a time, from the window alone, so an action a little
+// longer than the last one leaves the cut where it was.
+export interface Budget {
+	chars: number;
+	step: number;
+}
+
+export function transcriptBudget(model: string, fixedChars: number): Budget {
+	const window = contextWindow(model);
+	const tokens = window * (1 - MARGIN) - OUTPUT_TOKENS;
+	return { chars: Math.max(0, Math.floor(tokens * CHARS_PER_TOKEN - fixedChars)), step: (window * CHARS_PER_TOKEN) / 8 };
 }
 
 export const OMITTED = line("omitted", "earlier transcript lines, trimmed for length");
 
 // The newest lines that fit the budget, compaction summaries always kept, the cut marked.
-// The cut moves in steps of a quarter of the budget: between two steps the same lines
-// stay, so the next check reads the history's prefix from the prompt cache.
-export function trimmed(lines: HistoryLine[], budget: number): HistoryLine[] {
-	const size = (ls: HistoryLine[]) => ls.reduce((n, l) => n + l.text.length, 0);
-	const total = size(lines);
-	if (total <= budget) return lines;
-	const step = Math.max(1, Math.floor(budget / 4));
-	const drop = Math.ceil((total + OMITTED.length - budget) / step) * step;
+// The cut moves in steps: between two steps the same lines stay, so the next check reads
+// the history's prefix from the prompt cache.
+export function trimmed(lines: HistoryLine[], budget: Budget): HistoryLine[] {
+	const total = lines.reduce((n, l) => n + l.text.length, 0);
+	if (total <= budget.chars) return lines;
+	const step = Math.max(1, budget.step);
+	const drop = Math.ceil((total + OMITTED.length - budget.chars) / step) * step;
 	const out: HistoryLine[] = [];
 	let dropped = 0;
 	for (const l of lines) {
@@ -217,7 +224,12 @@ export function trimmed(lines: HistoryLine[], budget: number): HistoryLine[] {
 }
 
 // The history blocks of the request for `pending`, from the session as it is now.
-export function requestHistory(session: Session, pending: Pending, classified: ReadonlySet<string>, budget = Infinity): string[] {
+export function requestHistory(
+	session: Session,
+	pending: Pending,
+	classified: ReadonlySet<string>,
+	budget: Budget = { chars: Infinity, step: 1 },
+): string[] {
 	return blocks(trimmed(history(contextEntries(session.getBranch()), pending), budget), classified);
 }
 

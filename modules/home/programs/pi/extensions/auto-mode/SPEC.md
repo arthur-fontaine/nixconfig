@@ -252,7 +252,7 @@ from the summary on):
   appended to the history as context.
 - No size cap: the history is the main loop's conversation (`zrt` is called
   with `e0t(ee.messages, …)`), so after a compaction it starts at the
-  summary; `Math.round(chars/4)` only sizes the stage-1 timeout (`xwn`). A
+  summary (inferred: the boundary cut itself was not traced); `Math.round(chars/4)` only sizes the stage-1 timeout (`xwn`). A
   request the API finds too long becomes *transcript too long* (§3). The
   only trimming is of a sub-agent's inherited verified user turns,
   `{"omitted":"earlier verified user turns, trimmed for length"}`.
