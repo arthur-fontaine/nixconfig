@@ -142,16 +142,20 @@ short address right after passes. The extension has no length limit of its own,
 so the limit is the service's (by elimination: the HTTP status wasn't seen). Web
 apps that keep their state in the URL get there: Google Cloud's Log Analytics adds
 `queryHandle` and a `chartConfig` describing the result's columns once a query
-has run. The Log Analytics tab of 2026-12-02 has 8,139 then 10,075 characters in
-its back/forward list; that day's refusals started right after a query ran in it,
-and stopped only in a new tab. A short
-address that stays put passes for good (6.5 minutes of waits and screenshots
-measured, past the cache).
+has run. On 2026-12-02 the second Log Analytics tab's back/forward list ends
+with 256 characters (the address the 18:45:29 result reported) then 10,076; the
+next call, at 18:45:44, was refused, as every call after it (the first tab's list
+ends at 10,075). That the tab was over the limit at that moment is inferred: the
+list has no times. A short
+address that stays put kept passing for 6.5 minutes of waits and screenshots,
+past the cache.
 
 **While a tab is on such a page,** the extension refuses the calls on that tab,
-`navigate` and `tabs_close_mcp` included, and the calls that name no tab
-(`tabs_context_mcp`, `tabs_create_mcp`) when it's the session's first tab: those
-resolve to it. A call on another tab of the session still passes. All work again
+`navigate` included (`tabs_close_mcp` too, measured on a one-tab group), and the
+calls that name no tab (`tabs_context_mcp`, `tabs_create_mcp`) when it's the
+session's first tab: those resolve to it. A call on another tab of the session
+still passes, unlike a failed check for want of login or network, which fails
+on every tab. All work again
 as soon as the address is short.
 
 **"Waiting for permission request…"** is the extension's own permission window
