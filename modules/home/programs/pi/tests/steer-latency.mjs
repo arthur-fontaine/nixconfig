@@ -1,8 +1,9 @@
 // When a steer reaches the model. Pi runs in RPC mode against a loopback stand-in for the
 // Anthropic API that answers the first request with a scripted tool call and every later one with
-// "ok"; a steer goes in while the call runs, and the check times it from then to the first request
-// that carries it. No network, no API cost, no Pi session or setting of yours: a temp agent dir,
-// session dir and cwd, and no extension but early-steer (when it exists).
+// "ok"; a steer goes in while the call runs, and the check times it from then, and from the end of
+// the calls, to the first request that carries it. No network, no API cost, no Pi session or
+// setting of yours: a temp agent dir, session dir and cwd, and no extension but codemode (and
+// remote-control for its scenarios).
 //
 //   node modules/home/programs/pi/tests/steer-latency.mjs
 //
@@ -16,63 +17,48 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const extension = path.join(here, "../extensions/early-steer/index.ts");
 const steeringMode = /steeringMode = "([^"]+)"/.exec(fs.readFileSync(path.join(here, "../default.nix"), "utf8"))?.[1] ?? "one-at-a-time";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const codemode = (code) => [{ name: "codemode", input: { code } }];
+const tenSleeps = codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";');
+// As in Claude Code: a steer waits for the tool calls of the response (a codemode script being
+// one call, run whole), then goes in the very next request: request 2, under a second after the
+// last call ended.
+const rightAfter = (r, text) => r.firstRequest.get(text) === 1 && r.afterCalls.get(text) < 1000;
 const scenarios = [
 	{
-		name: "codemode, ten bash sleep 3, steer at 5 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
+		name: "codemode, 30 s script (ten bash sleep 3), steer at 5 s",
+		calls: tenSleeps,
 		send: [{ at: 5000, type: "steer", text: "STEER-A" }],
-		// Claude Code would see it after the call running then (sleep 3): about 6 s.
-		check: (r) => r.latency.get("STEER-A") <= 10_000 && r.noted.get("STEER-A"),
-		expect: "steer within 10 s, with the note on the calls not run",
+		check: (r) => r.nested === 10 && rightAfter(r, "STEER-A"),
+		expect: "the script runs whole; the steer at about 30 s, in the next request",
 	},
 	{
-		name: "codemode that catches each failure, ten bash sleep 3, steer at 5 s",
-		calls: codemode('let ran = 0;\nfor (let i = 0; i < 10; i++) {\n  try { await tools.bash({ command: "sleep 3" }); ran++; } catch {}\n}\nreturn "done, " + ran + " ran";'),
-		send: [{ at: 5000, type: "steer", text: "STEER-F" }],
-		// The script reports success: only the note tells the model calls were skipped.
-		check: (r) => r.latency.get("STEER-F") <= 10_000 && r.noted.get("STEER-F"),
-		expect: "steer within 10 s, with the note on the calls not run",
-	},
-	{
-		name: "codemode, ten bash sleep 3, two steers at 5 s and 6 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
+		name: "codemode, 30 s script, two steers at 5 s and 6 s",
+		calls: tenSleeps,
 		send: [
 			{ at: 5000, type: "steer", text: "STEER-B1" },
 			{ at: 6000, type: "steer", text: "STEER-B2" },
 		],
-		// Claude Code drains every queued message at once: both in one request.
-		check: (r) => r.latency.get("STEER-B1") <= 10_000 && r.firstRequest.get("STEER-B1") === r.firstRequest.get("STEER-B2"),
-		expect: "both within 10 s, in the same request",
-	},
-	{
-		name: "steer while the model is slow to start answering (request 2 waits 5 s), then a script",
-		calls: codemode('return "first";'),
-		// The answer to request 2, sent once it has waited: a script the steer must cut.
-		then: { holdMs: 5000, calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";') },
-		send: [{ at: 2000, from: "request 2", type: "steer", text: "STEER-G" }],
-		check: (r) => r.latency.get("STEER-G") <= 10_000 && r.noted.get("STEER-G"),
-		expect: "steer within 10 s, cutting the script that answer starts",
-	},
-	{
-		name: "codemode, ten bash sleep 3, follow-up at 5 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
-		send: [{ at: 5000, type: "follow_up", text: "FOLLOW-C" }],
-		// A follow-up waits for the run: the script must not be cut.
-		check: (r) => r.nested === 10 && r.blocked === 0,
-		expect: "all 10 calls run",
+		// Claude Code takes every queued message at once: both in one request (steeringMode all).
+		check: (r) => rightAfter(r, "STEER-B1") && rightAfter(r, "STEER-B2"),
+		expect: "both in the next request",
 	},
 	{
 		name: "codemode, one bash sleep 30, steer at 5 s",
 		calls: codemode('await tools.bash({ command: "sleep 30" });\nreturn "done";'),
 		send: [{ at: 5000, type: "steer", text: "STEER-D" }],
-		// The call running holds it, as in Claude Code (which backgrounds a sleep for a person's
-		// message only behind flags): informational.
-		expect: "informational: about 25 s, after the running call",
+		check: (r) => rightAfter(r, "STEER-D"),
+		expect: "the steer at about 30 s, in the next request",
+	},
+	{
+		name: "codemode, 30 s script, follow-up at 5 s",
+		calls: tenSleeps,
+		send: [{ at: 5000, type: "follow_up", text: "FOLLOW-C" }],
+		// A follow-up waits for the run: after the model's answer to the script, not with it.
+		check: (r) => r.nested === 10 && r.firstRequest.get("FOLLOW-C") === 2,
+		expect: "the follow-up once the run ends (request 3)",
 	},
 	{
 		name: "two parallel bash sleep 15 (no codemode), steer at 5 s",
@@ -82,37 +68,38 @@ const scenarios = [
 		],
 		tools: "bash",
 		send: [{ at: 5000, type: "steer", text: "STEER-E" }],
-		// Claude Code waits for the whole batch too: informational.
-		expect: "informational: about 10 s, after the batch",
+		// Claude Code waits for the whole batch too, then sends the message with its results.
+		check: (r) => rightAfter(r, "STEER-E"),
+		expect: "the steer when the batch ends (about 15 s), in the next request",
 	},
 	// Remote Control, against a local fake of the service (remote-control's PI_REMOTE_CONTROL_API).
 	{
 		name: "Remote Control from the start, app message marked later at 5 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
+		calls: tenSleeps,
 		remoteControl: "flag",
-		// The apps mark a message typed during a run `later` (c9a72e66, from the iOS app).
+		// The apps mark a message typed during a run `later` (c9a72e66, from the iOS app): it steers.
 		send: [{ at: 5000, type: "remote", text: "RC-LATER", priority: "later" }],
-		check: (r) => r.latency.get("RC-LATER") <= 10_000,
-		expect: "steer within 10 s",
+		check: (r) => rightAfter(r, "RC-LATER"),
+		expect: "steers: in the next request after the script",
 	},
 	{
 		name: "Remote Control from the start, app message without priority at 5 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
+		calls: tenSleeps,
 		remoteControl: "flag",
 		send: [{ at: 5000, type: "remote", text: "RC-NEXT" }],
-		check: (r) => r.latency.get("RC-NEXT") <= 10_000,
-		expect: "steer within 10 s",
+		check: (r) => rightAfter(r, "RC-NEXT"),
+		expect: "steers: in the next request after the script",
 	},
 	{
 		name: "Remote Control started mid-run (/remote-control at 1 s), app message without priority at 5 s",
-		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
+		calls: tenSleeps,
 		remoteControl: "command",
 		send: [
 			{ at: 1000, type: "prompt", text: "/remote-control" },
 			{ at: 5000, type: "remote", text: "RC-MIDRUN" },
 		],
-		check: (r) => r.latency.get("RC-MIDRUN") <= 10_000,
-		expect: "steer within 10 s",
+		check: (r) => rightAfter(r, "RC-MIDRUN"),
+		expect: "steers: in the next request after the script",
 	},
 ];
 
@@ -165,13 +152,7 @@ const server = http.createServer(async (req, res) => {
 	if (req.url.startsWith("/v1/code/")) return remoteRoute(req, res, body);
 	if (!current) return res.writeHead(503).end();
 	current.requests.push({ at: performance.now(), body });
-	const n = current.requests.length;
-	const then = current.scenario.then;
-	if (n === 2 && then) {
-		await sleep(then.holdMs);
-		return sse(res, then.calls);
-	}
-	sse(res, n === 1 ? current.scenario.calls : [{ text: "ok" }]);
+	sse(res, current.requests.length === 1 ? current.scenario.calls : [{ text: "ok" }]);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
@@ -204,7 +185,6 @@ async function run(scenario) {
 	current = { scenario, requests: [] };
 	const cwd = fs.mkdtempSync(path.join(tmp, "cwd-"));
 	const args = ["--mode", "rpc", "--agent-dir", agents[scenario.tools ?? "codemode"], "--session-dir", path.join(tmp, "sessions"), "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-mcp", "--offline", "-e", "builtin:codemode"];
-	if (fs.existsSync(extension)) args.push("-e", extension);
 	const env = { ...process.env, PI_OFFLINE: "1" };
 	const debugLog = path.join(tmp, "remote-control-" + Math.random().toString(36).slice(2) + ".log");
 	if (scenario.remoteControl) {
@@ -215,7 +195,8 @@ async function run(scenario) {
 	const pi = spawn("pi", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
 	let stderr = "";
 	pi.stderr.on("data", (d) => (stderr += d));
-	const result = { latency: new Map(), firstRequest: new Map(), noted: new Map(), nested: 0, blocked: 0, sentAt: new Map() };
+	// callsEndedAt: when the last of the model's tool calls ended (a parallel batch's last one).
+	const result = { latency: new Map(), firstRequest: new Map(), afterCalls: new Map(), nested: 0, sentAt: new Map(), callsEndedAt: 0 };
 	let started;
 	const startedP = new Promise((r) => (started = r));
 	// Runs started and settled: a message held for the end of the run starts another.
@@ -234,9 +215,11 @@ async function run(scenario) {
 				continue;
 			}
 			if (ev.type === "tool_execution_start" && !ev.parentToolCallId) started();
-			if (ev.type === "tool_execution_end" && !ev.parentToolCallId) result.toolResult = JSON.stringify(ev.result?.content ?? ev.result ?? "").slice(0, 600);
+			if (ev.type === "tool_execution_end" && !ev.parentToolCallId) {
+				result.toolResult = JSON.stringify(ev.result?.content ?? ev.result ?? "").slice(0, 600);
+				if (current.requests.length < 2) result.callsEndedAt = performance.now();
+			}
 			if (ev.type === "tool_execution_start" && ev.parentToolCallId) result.nested++;
-			if (ev.type === "tool_execution_end" && ev.parentToolCallId && ev.isError && /message from the user/i.test(JSON.stringify(ev.result ?? ""))) result.blocked++;
 			if (ev.type === "agent_start") runs.started++;
 			if (ev.type === "agent_settled") runs.settled++;
 			runs.lastEvent = performance.now();
@@ -245,12 +228,8 @@ async function run(scenario) {
 	const send = (o) => pi.stdin.write(JSON.stringify(o) + "\n");
 	send({ type: "prompt", message: "Run the scenario." });
 	await Promise.race([startedP, sleep(30_000).then(() => { throw new Error("no tool call started: " + stderr.slice(-2000)); })]);
-	let t0 = performance.now();
+	const t0 = performance.now();
 	for (const s of scenario.send) {
-		if (s.from === "request 2") {
-			while (current.requests.length < 2) await sleep(20);
-			t0 = current.requests[1].at;
-		}
 		await sleep(Math.max(0, t0 + s.at - performance.now()));
 		result.sentAt.set(s.text, performance.now());
 		if (s.type === "remote") {
@@ -265,24 +244,23 @@ async function run(scenario) {
 	for (const s of scenario.send.filter((s) => s.type !== "prompt")) {
 		const i = current.requests.findIndex((r) => r.body.includes(s.text));
 		result.firstRequest.set(s.text, i);
-		// early-steer's line on the script's result: "[N nested calls were not run: …]".
-		result.noted.set(s.text, i >= 0 && /nested calls? (was|were) not run/.test(current.requests[i].body));
+		result.afterCalls.set(s.text, i < 0 ? Infinity : current.requests[i].at - result.callsEndedAt);
 		result.latency.set(s.text, i < 0 ? Infinity : current.requests[i].at - result.sentAt.get(s.text));
 	}
 	return result;
 }
 
 let failed = false;
-console.log("steeringMode: " + steeringMode + "; early-steer: " + (fs.existsSync(extension) ? "loaded" : "absent"));
+console.log("steeringMode: " + steeringMode);
 for (const scenario of scenarios.filter((s) => !process.env.ONLY || s.name.includes(process.env.ONLY))) {
 	const r = await run(scenario);
 	const seen = scenario.send
 		.filter((s) => s.type !== "prompt")
-		.map((s) => s.text + " " + (r.latency.get(s.text) === Infinity ? "never" : (r.latency.get(s.text) / 1000).toFixed(1) + " s") + " (request " + (r.firstRequest.get(s.text) + 1) + (r.noted.get(s.text) ? ", with the note" : "") + ")")
+		.map((s) => s.text + " " + (r.latency.get(s.text) === Infinity ? "never" : (r.latency.get(s.text) / 1000).toFixed(1) + " s") + " (request " + (r.firstRequest.get(s.text) + 1) + ", " + (r.afterCalls.get(s.text) / 1000).toFixed(2) + " s after the calls ended)")
 		.join(", ");
 	const ok = scenario.check ? scenario.check(r) : undefined;
 	if (ok === false) failed = true;
-	console.log((ok === undefined ? "info " : ok ? "ok   " : "FAIL ") + " " + scenario.name + ": " + seen + "; nested calls " + r.nested + ", blocked " + r.blocked + " [" + scenario.expect + "]");
+	console.log((ok === undefined ? "info " : ok ? "ok   " : "FAIL ") + " " + scenario.name + ": " + seen + "; nested calls " + r.nested + " [" + scenario.expect + "]");
 	if (r.notes) console.log("      " + r.notes);
 	for (const line of r.debug ?? []) console.log("      remote-control: " + line);
 	if (scenario.calls[0].name === "codemode" && r.nested === 0) console.log("      the script ran no call: " + r.toolResult);
