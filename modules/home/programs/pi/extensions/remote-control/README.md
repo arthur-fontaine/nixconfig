@@ -112,7 +112,8 @@ Tested from the Claude iOS app:
   once the current tool calls end, or before the next call of a running codemode script
   (extensions/early-steer). That includes the ones the apps mark `later` (all of those
   typed during a run), which Claude Code keeps for the end of the turn: Pi takes them at
-  once, so the apps' cancel no longer catches them. A message that comes with no run going
+  once, so the apps' cancel no longer catches them. One that comes during a compaction
+  (Pi refuses every prompt during a manual one) steers once it ends. A message that comes with no run going
   (a prompt waiting before a turn) waits above Pi's editor as `Waiting (Claude app): …`;
   the app's Send now on it joins it to the run instead of stopping it.
 - With `PI_REMOTE_CONTROL_DEBUG` set, each message from the apps logs its priority and
