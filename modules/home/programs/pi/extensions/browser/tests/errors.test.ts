@@ -31,8 +31,9 @@ test("the safety-category block says why, that retrying won't help, and what to 
 	assert.match(message, /8,192 characters/);
 	assert.match(message, /tab 7 \(console\.cloud\.google\.com\)/);
 	assert.match(message, /retry/i);
-	assert.match(message, /navigate and tabs_close_mcp included/);
-	assert.match(message, /another tab of this session still work/);
+	assert.match(message, /navigate included/);
+	assert.match(message, /another tab of this session still works/);
+	assert.match(message, /calls on every tab fail/);
 	assert.match(message, /ask the person/i);
 	assert.match(message, /signed in/);
 });

@@ -16,9 +16,9 @@ function explainSafetyBlock(message: string, where: ErrorContext = {}): string {
 	const tab = where.tabId !== undefined ? `tab ${where.tabId}${where.host ? ` (${where.host})` : ""}` : "the session's tab";
 	return `${message}
 
-Pi: before each call, Claude in Chrome checks the address of the page open in ${tab} with Anthropic's service, and refuses the call when the check fails. Retrying won't help while that page stays open: calls on that tab are refused, navigate and tabs_close_mcp included, and so are the calls that name no tab (tabs_context_mcp, tabs_create_mcp) when it is this session's first tab. Calls on another tab of this session still work. Two causes:
-- The page's address is longer than 8,192 characters, which the check never passes: web apps that keep their state in the address get there (Google Cloud's Log Analytics once a query has run). Ask the person to open a shorter address in that tab (the same page without its query state) or to close it; calls work again at once.
-- The extension can't get the check done, whatever the address: ask the person to check that the Claude in Chrome side panel is signed in, and that nothing (an ad blocker, a VPN, a firewall) blocks api.anthropic.com.`;
+Pi: before each call, Claude in Chrome checks the address of the page open in ${tab} with Anthropic's service, and refuses the call when the check fails. Retrying won't help. Two causes:
+- The page's address is longer than 8,192 characters, which the check never passes: web apps that keep their state in the address get there (Google Cloud's Log Analytics once a query has run). Calls on that tab are then refused, navigate included, and so are the calls that name no tab (tabs_context_mcp, tabs_create_mcp) when it is this session's first tab; a call on another tab of this session still works. Ask the person to open a shorter address in that tab (the same page without its query state) or to close it; calls work again at once.
+- The extension can't get the check done, whatever the address: then calls on every tab fail. Ask the person to check that the Claude in Chrome side panel is signed in, and that nothing (an ad blocker, a VPN, a firewall) blocks api.anthropic.com.`;
 }
 
 export function asToolError(error: unknown, where?: ErrorContext): Error {
