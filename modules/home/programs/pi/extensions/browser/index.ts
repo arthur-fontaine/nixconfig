@@ -9,8 +9,8 @@ import { convertToPng, type ExtensionAPI } from "@earendil-works/pi-coding-agent
 import { getCapabilities, getCellDimensions, getImageDimensions, renderImage, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { loadCredentials } from "../remote-control/api.ts";
 import { BridgeWsClient, claudeAccountUuid, type Extension } from "./bridge.ts";
-import { callBrowserTool, type PiContent, type TabInfo, ToolError, tabsIn, toPiContent } from "./calls.ts";
-import { BrowserNotConnectedError, DisconnectedMidCallError, ToolTimeoutError } from "./client.ts";
+import { callBrowserTool, type PiContent, type TabInfo, tabsIn, toPiContent } from "./calls.ts";
+import { asToolError } from "./errors.ts";
 import { allocateKittyId, kittyDelete } from "../image-view/kitty.ts";
 import { decodePng, showsGlow } from "./glow.ts";
 import { compositeOverImages, OverlayState, VideoOverlay } from "./overlay.ts";
@@ -369,13 +369,4 @@ export default function browser(pi: ExtensionAPI, deps: { client?: Client } = {}
 		client?.close();
 		client = deps.client;
 	});
-}
-
-function asToolError(error: unknown): Error {
-	if (error instanceof ToolError || error instanceof BrowserNotConnectedError) return error;
-	if (error instanceof ToolTimeoutError)
-		return new ToolError(`${error.message}. The page or the browser may be unresponsive, or waiting for the person. Try a lighter operation (e.g. get_page_text instead of a screenshot), or ask the person to check the browser.`);
-	if (error instanceof DisconnectedMidCallError)
-		return new ToolError(`${error.message}. The extension may have restarted; check the page's state (e.g. get_page_text) before repeating an action, then retry.`);
-	return error instanceof Error ? error : new Error(String(error));
 }
