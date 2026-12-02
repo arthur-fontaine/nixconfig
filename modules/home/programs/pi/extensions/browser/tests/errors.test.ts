@@ -31,7 +31,8 @@ test("the safety-category block says why, that retrying won't help, and what to 
 	assert.match(message, /8,192 characters/);
 	assert.match(message, /tab 7 \(console\.cloud\.google\.com\)/);
 	assert.match(message, /retry/i);
-	assert.match(message, /tabs_context_mcp, navigate, tabs_create_mcp and tabs_close_mcp/);
+	assert.match(message, /navigate and tabs_close_mcp included/);
+	assert.match(message, /another tab of this session still work/);
 	assert.match(message, /ask the person/i);
 	assert.match(message, /signed in/);
 });
@@ -39,7 +40,13 @@ test("the safety-category block says why, that retrying won't help, and what to 
 test("a call that names no tab still gets the explanation", async () => {
 	const message = await failure("tabs_context_mcp", {});
 	assert.match(message, /8,192 characters/);
-	assert.match(message, /this session's tab/);
+	assert.match(message, /the session's tab/);
+});
+
+test("a batch's step refused the same way is explained too", () => {
+	const message = asToolError(new ToolError(`actions[0] (computer:wait) failed: ${GENERIC} (1 prior result discarded; 2 not run)`)).message;
+	assert.ok(message.startsWith("actions[0] (computer:wait) failed: "), "the extension's text comes first");
+	assert.match(message, /8,192 characters/);
 });
 
 test("other errors are left as they are", () => {

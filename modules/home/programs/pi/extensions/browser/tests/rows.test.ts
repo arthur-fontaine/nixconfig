@@ -242,6 +242,24 @@ test("only the session's own tabs are shown: a tab the extension doesn't list is
 	await emit("session_shutdown", {}, ctxFor(ui));
 });
 
+test("a call the extension's site check refuses names the tab and its host in the explanation", async () => {
+	const { pi, tools } = fakePi();
+	const fake = fakeClient();
+	const ok = fake.client.callTool.bind(fake.client);
+	fake.client.callTool = async (tool: string, args: Record<string, unknown>, options?: { signal?: AbortSignal }) =>
+		tool === "browser_batch"
+			? ({ result: { content: [{ type: "text", text: "actions[0] (computer:wait) failed: Could not verify this site's safety category. Blocking as a precaution — try again in a moment. (1 prior result discarded; 2 not run)" }], is_error: true } } as never)
+			: ok(tool, args, options);
+	browser(pi as never, { client: fake.client as never });
+	await tools.get("mcp__claude-in-chrome__navigate").execute("tb1", { url: "http://127.0.0.1:8917/page.html", tabId: TAB }, undefined, undefined, { hasUI: false });
+	const batch = tools.get("mcp__claude-in-chrome__browser_batch");
+	const error = await batch
+		.execute("tb2", { actions: [{ name: "computer", input: { action: "wait", duration: 10, tabId: TAB } }] }, undefined, undefined, { hasUI: false })
+		.then(() => assert.fail("the batch should fail"), (e: Error) => e);
+	assert.match(error.message, new RegExp(`tab ${TAB} \\(127\\.0\\.0\\.1:8917\\)`));
+	assert.match(error.message, /8,192 characters/);
+});
+
 test("tab titles and URLs come from the results' tab context", () => {
 	const tabs = tabsIn([{ type: "text", text: tabContext }]);
 	assert.deepEqual(tabs.get(TAB), { title: "k22 motion test", url: "http://127.0.0.1:8917/page.html" });
