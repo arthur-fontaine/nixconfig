@@ -222,6 +222,9 @@ class RemoteControl {
 		this.backfill(resumed?.mirrored);
 		this.scheduleHeartbeat(20);
 		this.scheduleRegrant();
+		// Started mid-run (/remote-control runs at once): no agent_start comes for this run, and
+		// without one its messages from the apps would wait for its end instead of steering it.
+		if (!this.ctx.isIdle()) this.runStarted();
 		void this.readLoop();
 		this.setStatus("on");
 		// Renamed while the session was being created, or since the session was left.
