@@ -29,6 +29,7 @@ function host() {
 		result: (id: string, parent?: string) =>
 			emit("tool_result", { toolCallId: id, ...(parent && { parentToolCallId: parent }), toolName: "codemode", input: {}, content: [{ type: "text", text: "Script failed" }], isError: true }),
 		settle: () => emit("agent_settled", {}),
+		respond: () => emit("message_start", { message: { role: "assistant", content: [] } }),
 	};
 }
 
@@ -83,6 +84,15 @@ test("a steer an input handler took (never queued) cuts nothing", () => {
 	const pi = host();
 	pi.steer();
 	pi.queue.pending = 0;
+	assert.equal(pi.nested("c/1", "c"), undefined);
+});
+
+test("a steer that never queued stops counting once the model answers, even beside a follow-up", () => {
+	const pi = host();
+	pi.steer();
+	pi.queue.pending = 0; // intercom took it
+	pi.followUp();
+	pi.respond();
 	assert.equal(pi.nested("c/1", "c"), undefined);
 });
 

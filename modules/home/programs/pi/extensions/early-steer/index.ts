@@ -17,9 +17,10 @@ export default function (pi: ExtensionAPI) {
 		if (event.streamingBehavior === "steer") watch.queued();
 	});
 
-	// Pi hands queued steers to the model as user messages.
+	// Pi hands queued steers to the model as user messages, then the model answers.
 	pi.on("message_start", (event) => {
 		if (event.message.role === "user") watch.delivered();
+		else if (event.message.role === "assistant") watch.responding();
 	});
 
 	pi.on("agent_settled", () => watch.reset());

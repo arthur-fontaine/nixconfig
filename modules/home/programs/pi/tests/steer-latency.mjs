@@ -27,8 +27,16 @@ const scenarios = [
 		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
 		send: [{ at: 5000, type: "steer", text: "STEER-A" }],
 		// Claude Code would see it after the call running then (sleep 3): about 6 s.
-		check: (r) => r.latency.get("STEER-A") <= 10_000,
-		expect: "steer within 10 s",
+		check: (r) => r.latency.get("STEER-A") <= 10_000 && r.noted.get("STEER-A"),
+		expect: "steer within 10 s, with the note on the calls not run",
+	},
+	{
+		name: "codemode that catches each failure, ten bash sleep 3, steer at 5 s",
+		calls: codemode('let ran = 0;\nfor (let i = 0; i < 10; i++) {\n  try { await tools.bash({ command: "sleep 3" }); ran++; } catch {}\n}\nreturn "done, " + ran + " ran";'),
+		send: [{ at: 5000, type: "steer", text: "STEER-F" }],
+		// The script reports success: only the note tells the model calls were skipped.
+		check: (r) => r.latency.get("STEER-F") <= 10_000 && r.noted.get("STEER-F"),
+		expect: "steer within 10 s, with the note on the calls not run",
 	},
 	{
 		name: "codemode, ten bash sleep 3, two steers at 5 s and 6 s",
@@ -192,7 +200,7 @@ async function run(scenario) {
 	const pi = spawn("pi", args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
 	let stderr = "";
 	pi.stderr.on("data", (d) => (stderr += d));
-	const result = { latency: new Map(), firstRequest: new Map(), nested: 0, blocked: 0, sentAt: new Map() };
+	const result = { latency: new Map(), firstRequest: new Map(), noted: new Map(), nested: 0, blocked: 0, sentAt: new Map() };
 	let started;
 	const startedP = new Promise((r) => (started = r));
 	// Runs started and settled: a message held for the end of the run starts another.
@@ -238,6 +246,8 @@ async function run(scenario) {
 	for (const s of scenario.send.filter((s) => s.type !== "prompt")) {
 		const i = current.requests.findIndex((r) => r.body.includes(s.text));
 		result.firstRequest.set(s.text, i);
+		// early-steer's line on the script's result: "[N nested calls were not run: …]".
+		result.noted.set(s.text, i >= 0 && /nested calls? (was|were) not run/.test(current.requests[i].body));
 		result.latency.set(s.text, i < 0 ? Infinity : current.requests[i].at - result.sentAt.get(s.text));
 	}
 	return result;
@@ -247,7 +257,10 @@ let failed = false;
 console.log("steeringMode: " + steeringMode + "; early-steer: " + (fs.existsSync(extension) ? "loaded" : "absent"));
 for (const scenario of scenarios.filter((s) => !process.env.ONLY || s.name.includes(process.env.ONLY))) {
 	const r = await run(scenario);
-	const seen = scenario.send.filter((s) => s.type !== "prompt").map((s) => s.text + " " + (r.latency.get(s.text) === Infinity ? "never" : (r.latency.get(s.text) / 1000).toFixed(1) + " s") + " (request " + (r.firstRequest.get(s.text) + 1) + ")").join(", ");
+	const seen = scenario.send
+		.filter((s) => s.type !== "prompt")
+		.map((s) => s.text + " " + (r.latency.get(s.text) === Infinity ? "never" : (r.latency.get(s.text) / 1000).toFixed(1) + " s") + " (request " + (r.firstRequest.get(s.text) + 1) + (r.noted.get(s.text) ? ", with the note" : "") + ")")
+		.join(", ");
 	const ok = scenario.check ? scenario.check(r) : undefined;
 	if (ok === false) failed = true;
 	console.log((ok === undefined ? "info " : ok ? "ok   " : "FAIL ") + " " + scenario.name + ": " + seen + "; nested calls " + r.nested + ", blocked " + r.blocked + " [" + scenario.expect + "]");

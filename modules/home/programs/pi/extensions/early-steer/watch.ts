@@ -18,6 +18,13 @@ export class SteerWatch {
 		if (this.waiting > 0) this.waiting--;
 	}
 
+	// The model starts answering: with steeringMode "all" (default.nix) Pi has handed it every
+	// queued steer, so one still counted never queued (an input handler took it, as intercom
+	// does with @mentions) and must not cut the scripts of this answer.
+	responding() {
+		this.waiting = 0;
+	}
+
 	reset() {
 		this.waiting = 0;
 		this.cut.clear();

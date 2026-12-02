@@ -21,7 +21,7 @@ Claude Code would have made as many responses. So a steer waited for the whole s
   arrived…". The call running at that moment finishes first, as a tool call does in
   Claude Code.
 - The script's result ends with a line saying how many calls were not run, so the model
-  knows even if the script caught the refusal.
+  knows even if the script caught the refusal (checked by tests/steer-latency).
 - Pi then hands the steer to the model with that result, before its next request.
 - Follow-ups (Alt+Enter) wait for the run as before: they never cut a script.
 - Top-level calls are left alone: a batch of parallel calls still finishes before the
@@ -35,7 +35,12 @@ Claude Code would have made as many responses. So a steer waited for the whole s
   moves a running `sleep` to the background for a person's message only behind
   server-side flags.
 - A steer sent as a custom message (`pi.sendMessage(…, { deliverAs: "steer" })`) doesn't
-  pass Pi's `input` event, so it doesn't cut a script. No extension here sends one.
+  pass Pi's `input` event, so it doesn't cut a script: pi-subagents' notices that an agent
+  finished come that way, and reach the model after the script, as before.
+- A script that retries forever in a `catch` keeps getting refused, in milliseconds each:
+  codemode has no default timeout, so it spins until Esc. Scripts with bounded loops end.
+- It counts on `steeringMode: "all"` (default.nix): when the model starts answering, any steer
+  still counted is taken as one an input handler kept (intercom's @mentions) and forgotten.
 
 ## Tests
 
