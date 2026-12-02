@@ -19,9 +19,9 @@ import { fastPath } from "./fastpath.ts";
 import * as msg from "./messages.ts";
 import { destroysWork, parsePorcelain } from "./meta.ts";
 import { allowedIn, withVerdict } from "./note.ts";
-import { buildSystemPrompt, claudeMdMessage, loadTemplates, type Rules, thresholdsFor, userIdentity } from "./prompt.ts";
+import { buildSystemPrompt, claudeMdMessage, loadTemplates, type Rules, SUFFIX, thresholdsFor, userIdentity } from "./prompt.ts";
 import { noteRenderer } from "./render.ts";
-import { callLine, claudeName, defang, indent, metaLine, project, requestHistory, type Session } from "./transcript.ts";
+import { callLine, claudeName, defang, indent, metaLine, project, requestHistory, type Session, transcriptBudget } from "./transcript.ts";
 
 const STATUS_KEY = "auto-mode";
 // Only the Claude subscription: the classifier never moves to another provider's billing.
@@ -162,12 +162,17 @@ export default function (pi: ExtensionAPI) {
 		const model = { ...base, id };
 		const action = callLine(event.toolName, input);
 		if (!action) return { verdict: { kind: "allow", reason: "Tool declares no classifier-relevant input", stage: "fast" }, model: id, usage };
+		const thresholds = thresholdsFor(model.id);
+		const prompt = systemPrompt(thresholds !== null);
+		const leading = [claudeMd(ctx.cwd)].filter((m): m is string => m !== undefined);
+		const meta = event.toolName === "bash" && typeof input.command === "string" ? await gitStatusLine(input.command, ctx.cwd) : "";
+		const suffix = Math.max(...Object.values(SUFFIX).map((s) => s.length));
+		const fixed = prompt.length + leading.join("").length + meta.length + action.length + suffix + "<transcript>\n</transcript>\n".length;
 		// Claude Code's layout (mxe, CCr): the history's last block and the action carry cache
 		// breakpoints; a git-status meta line sits between them, uncached.
 		const session = ctx.sessionManager as unknown as Session;
-		const history: Block[] = requestHistory(session, { ...event, input }, classifiedCalls).map((text) => ({ text }));
+		const history: Block[] = requestHistory(session, { ...event, input }, classifiedCalls, transcriptBudget(model.id, fixed)).map((text) => ({ text }));
 		if (history.length) history.at(-1)!.cache = true;
-		const meta = event.toolName === "bash" && typeof input.command === "string" ? await gitStatusLine(input.command, ctx.cwd) : "";
 		const transcript: Block[] = [
 			{ text: "<transcript>\n" },
 			...history,
@@ -176,9 +181,6 @@ export default function (pi: ExtensionAPI) {
 			{ text: "</transcript>\n" },
 		];
 		if (!event.parentToolCallId) classifiedCalls.add(event.toolCallId);
-		const thresholds = thresholdsFor(model.id);
-		const prompt = systemPrompt(thresholds !== null);
-		const leading = [claudeMd(ctx.cwd)].filter((m): m is string => m !== undefined);
 		const chars = transcript.reduce((n, b) => n + b.text.length, 0);
 		const estimate = Math.round((prompt.length + leading.join("").length + chars) / 4);
 		const verdict = await classify(complete(ctx, model, usage), {

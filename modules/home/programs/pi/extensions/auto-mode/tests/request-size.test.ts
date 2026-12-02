@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { wrap } from "../../full-history/index.ts";
 import { buildSystemPrompt, loadTemplates, userIdentity } from "../prompt.ts";
-import { callLine, type Entry, requestHistory, SUMMARY_PREFIX } from "../transcript.ts";
+import { callLine, contextWindow, type Entry, requestHistory, SUMMARY_PREFIX, transcriptBudget } from "../transcript.ts";
 
 loadTemplates(path.join(path.dirname(process.argv[1]!), ".."));
 const SYSTEM = buildSystemPrompt({ rules: {}, identity: userIdentity({}), severity: true });
@@ -92,4 +92,44 @@ test("a nested call in a long session with compactions stays under the classifie
 	assert.ok(!text.includes("// turn 1500\\n"), "a call from before the latest compaction's kept range is in the transcript");
 	assert.ok(text.includes("// turn 1599\\n") && text.includes(`// turn ${1799}\\n`), "the kept range and what follows are in it");
 	assert.equal(text.split(SUMMARY_PREFIX).length - 1, 1, "only the latest compaction's summary");
+});
+
+test("a post-compaction history over the budget keeps the summary and the newest lines", () => {
+	const { entries, lastCall } = orchestrator(1800, [5]);
+	const pending = { toolCallId: "next", toolName: "bash", input: { command: "rm -rf build" } };
+	const budget = 300_000;
+	const history = requestHistory(new Manager(entries), pending, new Set(), budget);
+	const text = history.join("");
+	console.log(`history ${text.length} chars for a budget of ${budget}`);
+	assert.ok(text.length <= budget, `${text.length} > ${budget}`);
+	assert.ok(text.startsWith(`{"user":"${SUMMARY_PREFIX}`), "the summary comes first");
+	assert.ok(text.includes(`{"omitted":`), "the cut is marked");
+	assert.ok(text.includes(JSON.stringify(`// turn ${1799}\n`).slice(1, -1)), "the newest call is kept");
+	assert.ok(!text.includes("// turn 10\\n"), "the oldest calls are dropped");
+	assert.ok(lastCall);
+});
+
+test("the cut moves in steps, so the next check reads the same prefix from the cache", () => {
+	const budget = 300_000;
+	const pending = { toolCallId: "next", toolName: "bash", input: { command: "rm -rf build" } };
+	const firstKept = (turns: number) => {
+		const lines = requestHistory(new Manager(orchestrator(turns, [5]).entries), pending, new Set(), budget).join("").split("\n");
+		return lines.find((l) => l.includes("// turn"))!.match(/turn (\d+)/)![1];
+	};
+	assert.equal(firstKept(1800), firstKept(1801));
+	assert.equal(firstKept(1800), firstKept(1810));
+});
+
+test("a history that alone outgrows the window is cut to the model's budget", () => {
+	// One early compaction, then ~2M chars of calls: what the model reads is itself too long.
+	const { entries } = orchestrator(1800, [5]);
+	const pending = { toolCallId: "next", toolName: "bash", input: { command: "rm -rf build" } };
+	const action = callLine("bash", pending.input);
+	for (const model of ["claude-sonnet-5[1m]", "claude-sonnet-5"]) {
+		const fixed = SYSTEM.length + LEADING.length + action.length + 600;
+		const history = requestHistory(new Manager(entries), pending, new Set(), transcriptBudget(model, fixed));
+		const { chars, tokens } = request(history, action);
+		console.log(`${model}: request ${chars} chars ≈ ${tokens} tokens`);
+		assert.ok(tokens + 8192 + 2048 < contextWindow(model), `${model}: ${tokens} tokens`);
+	}
 });

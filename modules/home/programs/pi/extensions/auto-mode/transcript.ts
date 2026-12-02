@@ -120,7 +120,7 @@ export interface Pending {
 	input: Record<string, unknown>;
 }
 
-type HistoryLine = { text: string; callId?: string };
+type HistoryLine = { text: string; callId?: string; summary?: true };
 
 // The history up to the call under review. Calls made earlier in the same response are
 // kept as context, as Claude Code's same-turn siblings; for a nested call (a codemode
@@ -130,7 +130,7 @@ function history(entries: Entry[], pending: Pending): HistoryLine[] {
 	const lines: HistoryLine[] = [];
 	for (const entry of entries) {
 		if (entry.type === "compaction" || entry.type === "branch_summary") {
-			if (entry.summary?.trim()) lines.push({ text: line("user", `${SUMMARY_PREFIX}\n${indent(entry.summary)}`) });
+			if (entry.summary?.trim()) lines.push({ text: line("user", `${SUMMARY_PREFIX}\n${indent(entry.summary)}`), summary: true });
 			continue;
 		}
 		const message = entry.message;
@@ -174,9 +174,51 @@ export interface Session {
 	getBranch(): Entry[];
 }
 
+// Claude Code sends the whole post-compaction transcript and, when the API finds it too long,
+// asks the person (SPEC.md §3). Pi's sessions can outgrow the window long before a compaction,
+// so the history is also kept under a budget. Counted with the API's own ratio on such a
+// session: 2,170,561 chars were 1,027,604 tokens (Claude Code's chars/4 is half of that).
+export const CHARS_PER_TOKEN = 2;
+const OUTPUT_TOKENS = 8192 + 2048;
+const MARGIN = 0.1;
+
+export function contextWindow(model: string): number {
+	return /\[1m\]$/i.test(model) ? 1_000_000 : 200_000;
+}
+
+// Chars left for the history once the system prompt, the leading messages, the action and
+// the stage suffix (`fixedChars`) and the reply are counted, with a margin.
+export function transcriptBudget(model: string, fixedChars: number): number {
+	const tokens = contextWindow(model) * (1 - MARGIN) - OUTPUT_TOKENS;
+	return Math.max(0, Math.floor(tokens * CHARS_PER_TOKEN - fixedChars));
+}
+
+export const OMITTED = line("omitted", "earlier transcript lines, trimmed for length");
+
+// The newest lines that fit the budget, compaction summaries always kept, the cut marked.
+// The cut moves in steps of a quarter of the budget: between two steps the same lines
+// stay, so the next check reads the history's prefix from the prompt cache.
+export function trimmed(lines: HistoryLine[], budget: number): HistoryLine[] {
+	const size = (ls: HistoryLine[]) => ls.reduce((n, l) => n + l.text.length, 0);
+	const total = size(lines);
+	if (total <= budget) return lines;
+	const step = Math.max(1, Math.floor(budget / 4));
+	const drop = Math.ceil((total + OMITTED.length - budget) / step) * step;
+	const out: HistoryLine[] = [];
+	let dropped = 0;
+	for (const l of lines) {
+		if (l.summary || dropped >= drop) out.push(l);
+		else {
+			if (dropped === 0) out.push({ text: OMITTED });
+			dropped += l.text.length;
+		}
+	}
+	return out;
+}
+
 // The history blocks of the request for `pending`, from the session as it is now.
-export function requestHistory(session: Session, pending: Pending, classified: ReadonlySet<string>): string[] {
-	return transcriptBlocks(contextEntries(session.getBranch()), pending, classified);
+export function requestHistory(session: Session, pending: Pending, classified: ReadonlySet<string>, budget = Infinity): string[] {
+	return blocks(trimmed(history(contextEntries(session.getBranch()), pending), budget), classified);
 }
 
 export function transcriptLines(entries: Entry[], pending: Pending): string[] {
@@ -187,15 +229,19 @@ export function transcriptLines(entries: Entry[], pending: Pending): string[] {
 // each call that was itself classified stands alone. That call's block is byte for byte the
 // action block of its own check, whose cache breakpoint the next check then reads through.
 export function transcriptBlocks(entries: Entry[], pending: Pending, classified: ReadonlySet<string>): string[] {
-	const blocks: string[] = [];
+	return blocks(history(entries, pending), classified);
+}
+
+function blocks(lines: HistoryLine[], classified: ReadonlySet<string>): string[] {
+	const out: string[] = [];
 	let run = "";
-	for (const l of history(entries, pending)) {
+	for (const l of lines) {
 		if (l.callId && classified.has(l.callId)) {
-			if (run) blocks.push(run);
+			if (run) out.push(run);
 			run = "";
-			blocks.push(l.text);
+			out.push(l.text);
 		} else run += l.text;
 	}
-	if (run) blocks.push(run);
-	return blocks;
+	if (run) out.push(run);
+	return out;
 }
