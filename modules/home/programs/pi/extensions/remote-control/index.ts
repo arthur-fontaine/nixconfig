@@ -182,6 +182,8 @@ class RemoteControl {
 	// Controller messages wait here, not in Pi's own queue, so the apps can still cancel them.
 	private queue: Waiting<Content>[] = [];
 	private processingIds: string[] = [];
+	// Pi refuses a prompt, steer included, during a manual compaction; what comes meanwhile waits for its end.
+	private compacting = false;
 	// Prompts put to the apps, by control request id.
 	private prompts = new Map<string, Pending>();
 	private remoteTexts: string[] = [];
@@ -612,7 +614,7 @@ class RemoteControl {
 			// one typed during a run `later`, which Claude Code keeps for the end of the turn
 			// (2.1.334, its bridge's wGn); here it steers, so a correction from the phone lands
 			// as early as one typed at the computer.
-			if (this.run) return this.steer(event.event_id, content);
+			if (this.run && !this.compacting) return this.steer(event.event_id, content);
 			this.queue.push({ eventId: event.event_id, uuid: payload.uuid, content });
 			this.showWaiting();
 			this.deliverNext();
@@ -763,6 +765,17 @@ class RemoteControl {
 
 	compactStatus(status: "compacting" | null) {
 		this.send({ type: "system", subtype: "status", ...this.base(), status, permissionMode: "bypassPermissions" });
+		if (status === "compacting") this.compacting = true;
+		// Pi clears its compaction state only after the handlers that call this return.
+		else setTimeout(() => this.compactionEnded(), 0);
+	}
+
+	private compactionEnded() {
+		if (!this.compacting) return;
+		this.compacting = false;
+		if (!this.run) return this.deliverNext();
+		for (const m of this.queue.splice(0)) this.steer(m.eventId, m.content);
+		this.showWaiting();
 	}
 
 	// How Claude Code marks a compaction in the transcript.
