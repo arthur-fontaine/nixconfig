@@ -14,8 +14,10 @@ browser, the tab plays as a video in a picture-in-picture view at the top right.
   loads them, as Claude Code's ToolSearch does. A short guidance section goes in
   the system prompt.
 - **Permissions.** No prompt of ours. Pi's auto-mode classifies each call like any
-  tool's; a call its classifier lets through has the extension's site checks
-  lifted for that call, as Claude Code does (see [Permissions](#permissions)).
+  tool's; a call its classifier lets through has the extension's permission
+  checks lifted for that call, as Claude Code does (see [Permissions](#permissions)).
+  The extension's check of the page's address with Anthropic's service is never
+  lifted (see [Site safety check](#site-safety-check)).
 - **Transport.** Anthropic's Claude in Chrome bridge, signed in with Claude Code's
   login, as Claude Code does (see [How it reaches the extension](#how-it-reaches-the-extension)).
 - **The video.** See [The video](#the-video). The chat keeps text rows: no
@@ -107,6 +109,38 @@ with `tabs_context_mcp` in `ask` mode).
 Nothing is session-wide: every call carries its own mode, and the live view's
 screenshots carry their call's.
 
+## Site safety check
+
+Before every call, whatever its tool or permission mode, the extension (1.0.109)
+checks the address of the page in the session's tab: it posts the full URL
+(without its #fragment) to `api.anthropic.com/api/web/url_hash_check/browser_extension`
+with its own login, and refuses the call unless the answer is `category0` or
+`category4`. A failed check (no login, an HTTP error, no network) fails closed with
+"Could not verify this site's safety category. Blocking as a precaution — try
+again in a moment." Answers are cached 5 minutes per URL; failures aren't, so every
+call tries again. No field of the bridge's `tool_call` skips the check, Claude
+Code's included.
+
+**Long addresses.** The service doesn't accept an address over 8,192 characters:
+measured live (`tests/live-safety-check.ts`), 8,192 passes and 8,193 fails, every
+time, while a short address right after passes. Web apps that keep their state in
+the URL get there: Google Cloud's Log Analytics adds `queryHandle` and a
+`chartConfig` describing the result's columns once a query has run (4,100
+characters seen in this browser's history), so a query with a wide result takes
+the tab over the limit about when it finishes.
+
+**While the session's tab is on such a page,** the extension refuses every call of
+the session, `tabs_context_mcp`, `navigate`, `tabs_create_mcp` and
+`tabs_close_mcp` included: it resolves the session's tab for each of them. It
+works again as soon as the tab's address is short. A check that fails for a tab's
+pending address also makes the extension raise its own permission window
+("Waiting for permission request…"), not the client's prompt.
+
+**What Pi does.** The tool result keeps the extension's text and adds why, that
+retrying won't help, and what to ask the person: open a shorter address in that
+tab or close it; if the address is short, check the side panel's sign-in and that
+nothing blocks `api.anthropic.com` (`errors.ts`).
+
 Arthur's decisions of 2026-11-13:
 
 - **B′, this per-call choice, replaces decision A as the primary path.** A only
@@ -194,6 +228,7 @@ the next call connects again.
   - the three browser-choice tools are answered here;
   - results become Pi content.
 - `permissions.ts`: each call's permission mode, as Claude Code chooses it.
+- `errors.ts`: what a failed call says to the model (the site safety check's block explained).
 - `tools.ts`: the tool definitions from `claude-tools.json`.
 - `video.ts`: the frame scheduler (screenshots in flight, in order, unchanged ones skipped) and the video's size.
 - `overlay.ts`: the overlay's state (shown, hidden, collapsed) and its component.
@@ -223,6 +258,13 @@ node --test 'tests/*.test.ts'   # Node 24 runs the TypeScript directly
 - `glow.test.ts`: frames from a live run (`tests/fixtures`: the glow, the glow
   fading in, a clean frame) and made-up ones (an orange sidebar or page isn't
   the glow); PNG rows with the Sub and Up filters.
+- `errors.test.ts`: the safety-category block explained, other errors left as
+  they are.
+- `live-safety-check.ts` (not run by `node --test`): a local page in the
+  person's browser, through the real bridge, moves its own URL to longer
+  addresses, each followed by a short control; `--stuck` also tries the tab
+  tools while blocked. Exit 1 when a block reaches the model unexplained.
+  `node tests/live-safety-check.ts --lengths 8192,8193 --stuck`
 - `rows.test.ts`: index.ts with Pi's packages stubbed (`tests/stubs`): rows
   without frames, screenshots once, the overlay's options, 2 in flight 200 ms
   apart, frames with the glow never drawn, Esc and session end, only the
