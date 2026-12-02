@@ -108,10 +108,15 @@ Tested from the Claude iOS app:
 
 - The session shows the conversation so far, including when started mid-way.
 - Messages run in Pi; tool calls show with their input and output.
-- A message sent while Pi works joins the running turn (Pi's steer), as in
-  Claude Code. One the app marks `later` waits for the turn to end, shown above
-  Pi's editor as `Waiting (Claude app): …`; the app's Send now on it joins it to
-  the running turn instead of stopping it.
+- A message sent while Pi works joins the running turn (Pi's steer): the model reads it
+  once the current tool calls end, or before the next call of a running codemode script
+  (extensions/early-steer). That includes the ones the apps mark `later` (all of those
+  typed during a run), which Claude Code keeps for the end of the turn: Pi takes them at
+  once, so the apps' cancel no longer catches them. A message that comes with no run going
+  (a prompt waiting before a turn) waits above Pi's editor as `Waiting (Claude app): …`;
+  the app's Send now on it joins it to the run instead of stopping it.
+- With `PI_REMOTE_CONTROL_DEBUG` set, each message from the apps logs its priority and
+  whether a run is on (`inbound user … priority=later run=on idle=false`).
 - Stop interrupts the turn.
 - The model and effort pickers switch Pi's model (within its current
   provider) and thinking level.

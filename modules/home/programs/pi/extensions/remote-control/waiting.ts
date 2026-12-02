@@ -1,5 +1,6 @@
-// Messages from the Claude apps that wait for the run to end: the apps send a message typed
-// during a run with priority `later`, list it as waiting, and offer Send now and cancel on it.
+// Messages from the Claude apps that wait for Pi: the apps list a message as waiting and offer
+// Send now and cancel on it. One that comes during a run steers it (index.ts); these came with
+// no run going, while a prompt waits before a turn.
 
 export type Waiting<C> = { eventId: string; uuid?: string; content: C };
 

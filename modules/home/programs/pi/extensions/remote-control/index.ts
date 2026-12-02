@@ -608,9 +608,11 @@ class RemoteControl {
 			this.ack([event.event_id], "received");
 			if (slash) return this.slashCommand(event.event_id, slash[1], slash[2]);
 			if (attachments.length > 0) content = await this.withAttachments(content, attachments);
-			// The apps mark a message `later` to wait for the turn to end; any other
-			// priority joins the running turn, as it does in Claude Code.
-			if (this.run && payload.priority !== "later") return this.steer(event.event_id, content);
+			// Any message during a run joins it, as soon as the current tool calls end. The apps mark
+			// one typed during a run `later`, which Claude Code keeps for the end of the turn
+			// (2.1.334, its bridge's wGn); here it steers, so a correction from the phone lands
+			// as early as one typed at the computer.
+			if (this.run) return this.steer(event.event_id, content);
 			this.queue.push({ eventId: event.event_id, uuid: payload.uuid, content });
 			this.showWaiting();
 			this.deliverNext();
