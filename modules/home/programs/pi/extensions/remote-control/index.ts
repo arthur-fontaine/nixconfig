@@ -226,7 +226,9 @@ class RemoteControl {
 		this.scheduleRegrant();
 		// Started mid-run (/remote-control runs at once): no agent_start comes for this run, and
 		// without one its messages from the apps would wait for its end instead of steering it.
-		if (!this.ctx.isIdle()) this.runStarted();
+		// The signal is set only while the agent runs (not during a compaction with no run), so
+		// an agent_settled follows.
+		if (this.ctx.signal) this.runStarted();
 		void this.readLoop();
 		this.setStatus("on");
 		// Renamed while the session was being created, or since the session was left.
