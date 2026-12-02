@@ -26,8 +26,7 @@ let
     # kept warm when its warm window ends, not only those above 500k.
     cacheWarmer.minCompactContextK = 100;
     # Every message typed during a run reaches the model in its next request, as Claude Code
-    # takes every queued message at once; one at a time, a second steer waited a request more
-    # (and with early-steer, cut the next script before it began).
+    # takes every queued message at once; one at a time, a second steer waited a request more.
     steeringMode = "all";
     # Esc twice on an empty prompt opens Rewind (extensions/rewind), not /tree.
     doubleEscapeAction = "none";
@@ -241,8 +240,6 @@ let
     };
 
   extensions = {
-    # A steer reaches the model before the next nested call of a running codemode script.
-    early-steer = ./extensions/early-steer;
     remote-control = ./extensions/remote-control;
     auto-effort = ./extensions/auto-effort;
     auto-compact = ./extensions/auto-compact;
@@ -315,15 +312,12 @@ let
     "image-view"
     "compact-tools"
   ];
-  # early-steer before them all: Pi stops at the first tool_call handler that blocks, so a nested
-  # call it holds back never reaches auto-mode's classifier. It draws no rows.
-  loadFirst = [ "early-steer" ] ++ wrappersOfCompactTools;
   extensionsManifest = (pkgs.formats.json { }).generate "pi-extensions-package.json" {
     name = "pi-extensions";
     private = true;
     pi.extensions = map (
       name: if name == "compact-tools" then "./${name}/extensions/compact-tools.ts" else "./${name}/index.ts"
-    ) (loadFirst ++ lib.subtractLists loadFirst (lib.attrNames extensions));
+    ) (wrappersOfCompactTools ++ lib.subtractLists wrappersOfCompactTools (lib.attrNames extensions));
   };
   skills = pluginSkills // {
     context7-mcp = ../claude/skills/context7-mcp;
