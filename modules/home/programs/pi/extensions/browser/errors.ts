@@ -3,7 +3,25 @@
 import { ToolError } from "./calls.ts";
 import { BrowserNotConnectedError, DisconnectedMidCallError, ToolTimeoutError } from "./client.ts";
 
-export function asToolError(error: unknown): Error {
+// The extension (1.0.109) checks the address of the page in the session's tab with
+// Anthropic's url_hash_check before every call, whatever the permission mode, and
+// refuses the call when that check fails. Measured live (tests/live-safety-check.ts):
+// an address of 8,192 characters passes, 8,193 fails, every time. See README.md.
+const SAFETY_BLOCK = "Could not verify this site's safety category";
+
+export type ErrorContext = { tabId?: number; host?: string };
+
+function explainSafetyBlock(message: string, where: ErrorContext = {}): string {
+	const tab = where.tabId !== undefined ? `tab ${where.tabId}${where.host ? ` (${where.host})` : ""}` : "this session's tab";
+	return `${message}
+
+Pi: Claude in Chrome checks the address of the page open in ${tab} with Anthropic's service before every call, and refuses the call when that check fails. While that page stays open, every call of this session is refused, tabs_context_mcp, navigate, tabs_create_mcp and tabs_close_mcp included, so don't retry.
+- Most often the page's address is longer than 8,192 characters, which the service doesn't accept: web apps that keep their state in the address get there (Google Cloud's Log Analytics once a query has run). Ask the person to open a shorter address in that tab (the same page without its query state) or to close it; calls work again at once.
+- If the address is short, the extension can't get the check done: ask the person to check that the Claude in Chrome side panel is signed in, and that nothing (an ad blocker, a VPN, a firewall) blocks api.anthropic.com.`;
+}
+
+export function asToolError(error: unknown, where?: ErrorContext): Error {
+	if (error instanceof ToolError && error.message.includes(SAFETY_BLOCK)) return new ToolError(explainSafetyBlock(error.message, where));
 	if (error instanceof ToolError || error instanceof BrowserNotConnectedError) return error;
 	if (error instanceof ToolTimeoutError)
 		return new ToolError(`${error.message}. The page or the browser may be unresponsive, or waiting for the person. Try a lighter operation (e.g. get_page_text instead of a screenshot), or ask the person to check the browser.`);

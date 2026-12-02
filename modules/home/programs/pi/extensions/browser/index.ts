@@ -320,7 +320,7 @@ export default function browser(pi: ExtensionAPI, deps: { client?: Client } = {}
 					if (tool === "tabs_close_mcp" && typeof (params as { tabId?: unknown })?.tabId === "number") ownTabs.delete((params as { tabId: number }).tabId);
 					return { content, details: { tabId: callTab } };
 				} catch (error) {
-					throw asToolError(error);
+					throw asToolError(error, { tabId: callTab, host: callTab !== undefined ? hostOf(ownTabs.get(callTab)?.url) : undefined });
 				} finally {
 					if (watched) {
 						signal?.removeEventListener("abort", onAbort);
