@@ -25,6 +25,10 @@ let
     # As Claude Code's pluginConfigs.cache-warmer: compact every session it
     # kept warm when its warm window ends, not only those above 500k.
     cacheWarmer.minCompactContextK = 100;
+    # Every message typed during a run reaches the model in its next request, as Claude Code
+    # takes every queued message at once; one at a time, a second steer waited a request more
+    # (and with early-steer, cut the next script before it began).
+    steeringMode = "all";
     # Esc twice on an empty prompt opens Rewind (extensions/rewind), not /tree.
     doubleEscapeAction = "none";
     # Selecting text with the mouse doesn't copy it.
