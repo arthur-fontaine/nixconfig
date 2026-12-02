@@ -21,7 +21,7 @@ import { destroysWork, parsePorcelain } from "./meta.ts";
 import { allowedIn, withVerdict } from "./note.ts";
 import { buildSystemPrompt, claudeMdMessage, loadTemplates, type Rules, thresholdsFor, userIdentity } from "./prompt.ts";
 import { noteRenderer } from "./render.ts";
-import { callLine, claudeName, defang, type Entry, indent, metaLine, project, transcriptBlocks } from "./transcript.ts";
+import { callLine, claudeName, defang, indent, metaLine, project, requestHistory, type Session } from "./transcript.ts";
 
 const STATUS_KEY = "auto-mode";
 // Only the Claude subscription: the classifier never moves to another provider's billing.
@@ -162,10 +162,10 @@ export default function (pi: ExtensionAPI) {
 		const model = { ...base, id };
 		const action = callLine(event.toolName, input);
 		if (!action) return { verdict: { kind: "allow", reason: "Tool declares no classifier-relevant input", stage: "fast" }, model: id, usage };
-		const entries = ctx.sessionManager.buildContextEntries() as unknown as Entry[];
 		// Claude Code's layout (mxe, CCr): the history's last block and the action carry cache
 		// breakpoints; a git-status meta line sits between them, uncached.
-		const history: Block[] = transcriptBlocks(entries, { ...event, input }, classifiedCalls).map((text) => ({ text }));
+		const session = ctx.sessionManager as unknown as Session;
+		const history: Block[] = requestHistory(session, { ...event, input }, classifiedCalls).map((text) => ({ text }));
 		if (history.length) history.at(-1)!.cache = true;
 		const meta = event.toolName === "bash" && typeof input.command === "string" ? await gitStatusLine(input.command, ctx.cwd) : "";
 		const transcript: Block[] = [

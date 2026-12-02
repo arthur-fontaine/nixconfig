@@ -154,6 +154,17 @@ function history(entries: Entry[], pending: Pending): HistoryLine[] {
 	return lines;
 }
 
+// The session manager as the classifier reads it.
+export interface Session {
+	buildContextEntries(): Entry[];
+	getBranch(): Entry[];
+}
+
+// The history blocks of the request for `pending`, from the session as it is now.
+export function requestHistory(session: Session, pending: Pending, classified: ReadonlySet<string>): string[] {
+	return transcriptBlocks(session.buildContextEntries(), pending, classified);
+}
+
 export function transcriptLines(entries: Entry[], pending: Pending): string[] {
 	return history(entries, pending).map((l) => l.text);
 }
