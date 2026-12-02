@@ -250,6 +250,13 @@ from the summary on):
   Chrome navigation lines.
 - Calls already issued in the same assistant turn (`sameTurnToolUses`) are
   appended to the history as context.
+- No size cap: the history is the main loop's conversation (`zrt` is called
+  with `e0t(ee.messages, …)`), so after a compaction it starts at the
+  summary; `Math.round(chars/4)` only sizes the stage-1 timeout (`xwn`). A
+  request the API finds too long becomes *transcript too long* (§3). The
+  only trimming is of a sub-agent's inherited verified user turns,
+  `{"omitted":"earlier verified user turns, trimmed for length"}`.
+  (Pi's port adds a budget: README.md.)
 - Each line goes through `sU` (U+2028/2029/0085 → `\uXXXX`).
 
 ### Parsing (`XQe`/`Ukr`, `qyn`)

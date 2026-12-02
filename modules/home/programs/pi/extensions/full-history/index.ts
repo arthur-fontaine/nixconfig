@@ -1,7 +1,8 @@
 // full-history for Pi: a resumed or redrawn session shows its whole conversation, compactions
 // included as their collapsed summaries, instead of only what followed the latest one. Pi
-// draws its chat from SessionManager.buildContextEntries(), which nothing else calls; this
-// wraps it on the session manager's class. See display.ts.
+// draws its chat from SessionManager.buildContextEntries(); this wraps it on the session
+// manager's class, so every extension that calls it gets the whole branch too (auto-mode
+// computes its own range for that reason). See display.ts.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { displayEntries, type Entry, INITIAL_RENDER } from "./display.ts";
 
