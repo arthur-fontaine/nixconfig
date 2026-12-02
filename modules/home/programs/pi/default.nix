@@ -237,6 +237,8 @@ let
     };
 
   extensions = {
+    # A steer reaches the model before the next nested call of a running codemode script.
+    early-steer = ./extensions/early-steer;
     remote-control = ./extensions/remote-control;
     auto-effort = ./extensions/auto-effort;
     auto-compact = ./extensions/auto-compact;
@@ -309,12 +311,15 @@ let
     "image-view"
     "compact-tools"
   ];
+  # early-steer before them all: Pi stops at the first tool_call handler that blocks, so a nested
+  # call it holds back never reaches auto-mode's classifier. It draws no rows.
+  loadFirst = [ "early-steer" ] ++ wrappersOfCompactTools;
   extensionsManifest = (pkgs.formats.json { }).generate "pi-extensions-package.json" {
     name = "pi-extensions";
     private = true;
     pi.extensions = map (
       name: if name == "compact-tools" then "./${name}/extensions/compact-tools.ts" else "./${name}/index.ts"
-    ) (wrappersOfCompactTools ++ lib.subtractLists wrappersOfCompactTools (lib.attrNames extensions));
+    ) (loadFirst ++ lib.subtractLists loadFirst (lib.attrNames extensions));
   };
   skills = pluginSkills // {
     context7-mcp = ../claude/skills/context7-mcp;
