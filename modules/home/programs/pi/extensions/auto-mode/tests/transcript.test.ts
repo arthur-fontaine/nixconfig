@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { callLine, defang, indent, line, metaLine, project, SUMMARY_PREFIX, transcriptBlocks, transcriptLines, type Entry } from "../transcript.ts";
+import {
+	callLine,
+	contextEntries,
+	defang,
+	indent,
+	line,
+	metaLine,
+	project,
+	SUMMARY_PREFIX,
+	transcriptBlocks,
+	transcriptLines,
+	type Entry,
+} from "../transcript.ts";
 
 const user = (text: string): Entry => ({ type: "message", message: { role: "user", content: [{ type: "text", text }] } });
 const calls = (...c: { id: string; name: string; arguments: Record<string, unknown> }[]): Entry => ({
@@ -81,4 +93,17 @@ test("the history splits as Claude Code's request blocks: each classified call a
 	]);
 	// A classified call's block is its own check's action block, byte for byte.
 	assert.equal(transcriptBlocks(entries, pending, new Set(["b2"]))[1], callLine("bash", { command: "echo 2" }));
+});
+
+test("the history starts at the latest compaction, with the entries it kept", () => {
+	const e = (id: string, type = "message"): Entry => ({ type, id });
+	const compaction = (id: string, firstKeptEntryId: string): Entry => ({ type: "compaction", id, summary: id, firstKeptEntryId });
+	const ids = (entries: Entry[]) => entries.map((x) => x.id);
+	assert.deepEqual(ids(contextEntries([e("a"), e("b")])), ["a", "b"]);
+	assert.deepEqual(ids(contextEntries([e("a"), e("b"), e("c"), compaction("k", "b"), e("d")])), ["k", "b", "c", "d"]);
+	// Kept nothing, or kept an entry that is not on the branch: only what follows.
+	assert.deepEqual(ids(contextEntries([e("a"), compaction("k", "k"), e("d")])), ["k", "d"]);
+	assert.deepEqual(ids(contextEntries([e("a"), compaction("k", "gone"), e("d")])), ["k", "d"]);
+	// An older compaction inside the kept range brings no second summary.
+	assert.deepEqual(ids(contextEntries([e("a"), compaction("j", "a"), e("b"), compaction("k", "a"), e("d")])), ["k", "a", "b", "d"]);
 });

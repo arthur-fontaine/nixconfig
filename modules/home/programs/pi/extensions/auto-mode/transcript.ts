@@ -102,8 +102,10 @@ interface Message {
 }
 export interface Entry {
 	type: string;
+	id?: string;
 	message?: Message;
 	summary?: string;
+	firstKeptEntryId?: string;
 }
 
 function textOf(content: Message["content"]): string {
@@ -154,15 +156,27 @@ function history(entries: Entry[], pending: Pending): HistoryLine[] {
 	return lines;
 }
 
+// What the model reads of the branch, as Pi 1.7.0's buildContextEntries: the latest
+// compaction, the entries it kept, then those after it. Computed here rather than read from
+// SessionManager.buildContextEntries(), which full-history wraps to show the whole branch.
+export function contextEntries(branch: Entry[]): Entry[] {
+	const at = branch.findLastIndex((e) => e.type === "compaction");
+	if (at < 0) return branch;
+	const compaction = branch[at]!;
+	const kept = branch.findIndex((e) => e.id === compaction.firstKeptEntryId);
+	// An older compaction inside the kept range adds no summary in Pi's projection.
+	const before = kept >= 0 && kept < at ? branch.slice(kept, at).filter((e) => e.type !== "compaction") : [];
+	return [compaction, ...before, ...branch.slice(at + 1)];
+}
+
 // The session manager as the classifier reads it.
 export interface Session {
-	buildContextEntries(): Entry[];
 	getBranch(): Entry[];
 }
 
 // The history blocks of the request for `pending`, from the session as it is now.
 export function requestHistory(session: Session, pending: Pending, classified: ReadonlySet<string>): string[] {
-	return transcriptBlocks(session.buildContextEntries(), pending, classified);
+	return transcriptBlocks(contextEntries(session.getBranch()), pending, classified);
 }
 
 export function transcriptLines(entries: Entry[], pending: Pending): string[] {
