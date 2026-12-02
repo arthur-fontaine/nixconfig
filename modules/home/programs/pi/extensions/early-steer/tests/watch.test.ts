@@ -24,12 +24,13 @@ function host() {
 			queue.pending--;
 			emit("message_start", { message: { role: "user", content: [{ type: "text", text: "stop" }] } });
 		},
-		nested: (id: string, parent: string) => emit("tool_call", { toolCallId: id, parentToolCallId: parent, toolName: "bash", input: {} }),
+		nested: (id: string, parent: string) =>
+			emit("tool_call", { toolCallId: id, parentToolCallId: parent, toolName: "bash", input: { command: `kill ${id.split("/").at(-1)}` } }),
 		topLevel: (id: string) => emit("tool_call", { toolCallId: id, toolName: "codemode", input: {} }),
 		result: (id: string, parent?: string) =>
 			emit("tool_result", { toolCallId: id, ...(parent && { parentToolCallId: parent }), toolName: "codemode", input: {}, content: [{ type: "text", text: "Script failed" }], isError: true }),
 		settle: () => emit("agent_settled", {}),
-		respond: () => emit("message_start", { message: { role: "assistant", content: [] } }),
+		turn: () => emit("turn_start", { turnIndex: 1, timestamp: Date.now() }),
 	};
 }
 
@@ -48,6 +49,7 @@ test("once a steer waits, the script's next nested call is not run, and its resu
 	const content = pi.result("c").content;
 	assert.equal(content[0].text, "Script failed");
 	assert.match(content[1].text, /^\[2 nested calls were not run: a message from the user arrived/);
+	assert.match(content[1].text, /no effects: bash \{"command":"kill 2"\}; bash \{"command":"kill 3"\}\. The message follows\.\]$/);
 	// Counted once.
 	assert.equal(pi.result("c"), undefined);
 });
@@ -87,13 +89,20 @@ test("a steer an input handler took (never queued) cuts nothing", () => {
 	assert.equal(pi.nested("c/1", "c"), undefined);
 });
 
-test("a steer that never queued stops counting once the model answers, even beside a follow-up", () => {
+test("a steer that never queued stops counting at the next turn, even beside a follow-up", () => {
 	const pi = host();
 	pi.steer();
 	pi.queue.pending = 0; // intercom took it
 	pi.followUp();
-	pi.respond();
+	pi.turn();
 	assert.equal(pi.nested("c/1", "c"), undefined);
+});
+
+test("a steer sent once the turn started cuts the script the model then starts", () => {
+	const pi = host();
+	pi.turn();
+	pi.steer();
+	assert.ok(pi.nested("c/1", "c")?.block);
 });
 
 test("the end of a run forgets what was left", () => {

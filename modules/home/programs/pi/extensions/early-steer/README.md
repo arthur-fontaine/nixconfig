@@ -20,8 +20,12 @@ Claude Code would have made as many responses. So a steer waited for the whole s
   every nested call a script starts is refused with "Not run: a message from the user
   arrived…". The call running at that moment finishes first, as a tool call does in
   Claude Code.
-- The script's result ends with a line saying how many calls were not run, so the model
-  knows even if the script caught the refusal (checked by tests/steer-latency).
+- The script's result ends with a line naming the calls that were not run (a cleanup it
+  meant to do, say), so the model knows even if the script caught the refusal (checked by
+  tests/steer-latency).
+- A message `hc send` types into a working agent is such a steer (hc-inbox): a worker's
+  running script stops at its next call for an orchestrator's message, and the other way
+  round.
 - Pi then hands the steer to the model with that result, before its next request.
 - Follow-ups (Alt+Enter) wait for the run as before: they never cut a script.
 - Top-level calls are left alone: a batch of parallel calls still finishes before the
@@ -39,8 +43,10 @@ Claude Code would have made as many responses. So a steer waited for the whole s
   finished come that way, and reach the model after the script, as before.
 - A script that retries forever in a `catch` keeps getting refused, in milliseconds each:
   codemode has no default timeout, so it spins until Esc. Scripts with bounded loops end.
-- It counts on `steeringMode: "all"` (default.nix): when the model starts answering, any steer
-  still counted is taken as one an input handler kept (intercom's @mentions) and forgotten.
+- It counts on `steeringMode: "all"` (default.nix): Pi takes every queued steer just before a
+  turn starts, so at `turn_start` any steer still counted is taken as one an input handler kept
+  (intercom's @mentions) and forgotten. One sent after, while the model is slow to answer,
+  still cuts the script that answer starts.
 
 ## Tests
 

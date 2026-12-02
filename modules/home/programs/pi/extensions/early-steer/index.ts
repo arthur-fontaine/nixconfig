@@ -5,7 +5,7 @@
 // the steer follows its result. The call running when the steer came finishes first, as a
 // tool call does in Claude Code.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { cutNote, NOT_RUN, SteerWatch } from "./watch.ts";
+import { cutNote, describeCall, NOT_RUN, SteerWatch } from "./watch.ts";
 
 export default function (pi: ExtensionAPI) {
 	const watch = new SteerWatch();
@@ -17,17 +17,19 @@ export default function (pi: ExtensionAPI) {
 		if (event.streamingBehavior === "steer") watch.queued();
 	});
 
-	// Pi hands queued steers to the model as user messages, then the model answers.
+	pi.on("turn_start", () => watch.turnStarted());
+
+	// Pi hands queued steers to the model as user messages.
 	pi.on("message_start", (event) => {
 		if (event.message.role === "user") watch.delivered();
-		else if (event.message.role === "assistant") watch.responding();
 	});
 
 	pi.on("agent_settled", () => watch.reset());
 
 	// Loaded before auto-mode (default.nix), so a call held back here costs no classifier call.
 	pi.on("tool_call", (event, ctx) => {
-		if (!event.parentToolCallId || !watch.cuts(event.parentToolCallId, ctx.hasPendingMessages())) return undefined;
+		if (!event.parentToolCallId) return undefined;
+		if (!watch.cuts(event.parentToolCallId, ctx.hasPendingMessages(), describeCall(event.toolName, event.input))) return undefined;
 		return { block: true, reason: NOT_RUN };
 	});
 
@@ -35,8 +37,8 @@ export default function (pi: ExtensionAPI) {
 	// the model hears it from the result itself.
 	pi.on("tool_result", (event) => {
 		if (event.parentToolCallId) return undefined;
-		const count = watch.takeCut(event.toolCallId);
-		if (count === 0) return undefined;
-		return { content: [...event.content, { type: "text", text: cutNote(count) }] };
+		const calls = watch.takeCut(event.toolCallId);
+		if (calls.length === 0) return undefined;
+		return { content: [...event.content, { type: "text", text: cutNote(calls) }] };
 	});
 }

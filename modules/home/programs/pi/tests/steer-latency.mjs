@@ -50,6 +50,15 @@ const scenarios = [
 		expect: "both within 10 s, in the same request",
 	},
 	{
+		name: "steer while the model is slow to start answering (request 2 waits 5 s), then a script",
+		calls: codemode('return "first";'),
+		// The answer to request 2, sent once it has waited: a script the steer must cut.
+		then: { holdMs: 5000, calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";') },
+		send: [{ at: 2000, from: "request 2", type: "steer", text: "STEER-G" }],
+		check: (r) => r.latency.get("STEER-G") <= 10_000 && r.noted.get("STEER-G"),
+		expect: "steer within 10 s, cutting the script that answer starts",
+	},
+	{
 		name: "codemode, ten bash sleep 3, follow-up at 5 s",
 		calls: codemode('for (let i = 0; i < 10; i++) await tools.bash({ command: "sleep 3" });\nreturn "done";'),
 		send: [{ at: 5000, type: "follow_up", text: "FOLLOW-C" }],
@@ -156,7 +165,13 @@ const server = http.createServer(async (req, res) => {
 	if (req.url.startsWith("/v1/code/")) return remoteRoute(req, res, body);
 	if (!current) return res.writeHead(503).end();
 	current.requests.push({ at: performance.now(), body });
-	sse(res, current.requests.length === 1 ? current.scenario.calls : [{ text: "ok" }]);
+	const n = current.requests.length;
+	const then = current.scenario.then;
+	if (n === 2 && then) {
+		await sleep(then.holdMs);
+		return sse(res, then.calls);
+	}
+	sse(res, n === 1 ? current.scenario.calls : [{ text: "ok" }]);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
@@ -230,8 +245,12 @@ async function run(scenario) {
 	const send = (o) => pi.stdin.write(JSON.stringify(o) + "\n");
 	send({ type: "prompt", message: "Run the scenario." });
 	await Promise.race([startedP, sleep(30_000).then(() => { throw new Error("no tool call started: " + stderr.slice(-2000)); })]);
-	const t0 = performance.now();
+	let t0 = performance.now();
 	for (const s of scenario.send) {
+		if (s.from === "request 2") {
+			while (current.requests.length < 2) await sleep(20);
+			t0 = current.requests[1].at;
+		}
 		await sleep(Math.max(0, t0 + s.at - performance.now()));
 		result.sentAt.set(s.text, performance.now());
 		if (s.type === "remote") {
