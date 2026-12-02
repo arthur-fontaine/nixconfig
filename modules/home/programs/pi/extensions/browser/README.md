@@ -109,38 +109,6 @@ with `tabs_context_mcp` in `ask` mode).
 Nothing is session-wide: every call carries its own mode, and the live view's
 screenshots carry their call's.
 
-## Site safety check
-
-Before every call, whatever its tool or permission mode, the extension (1.0.109)
-checks the address of the page in the session's tab: it posts the full URL
-(without its #fragment) to `api.anthropic.com/api/web/url_hash_check/browser_extension`
-with its own login, and refuses the call unless the answer is `category0` or
-`category4`. A failed check (no login, an HTTP error, no network) fails closed with
-"Could not verify this site's safety category. Blocking as a precaution — try
-again in a moment." Answers are cached 5 minutes per URL; failures aren't, so every
-call tries again. No field of the bridge's `tool_call` skips the check, Claude
-Code's included.
-
-**Long addresses.** The service doesn't accept an address over 8,192 characters:
-measured live (`tests/live-safety-check.ts`), 8,192 passes and 8,193 fails, every
-time, while a short address right after passes. Web apps that keep their state in
-the URL get there: Google Cloud's Log Analytics adds `queryHandle` and a
-`chartConfig` describing the result's columns once a query has run (4,100
-characters seen in this browser's history), so a query with a wide result takes
-the tab over the limit about when it finishes.
-
-**While the session's tab is on such a page,** the extension refuses every call of
-the session, `tabs_context_mcp`, `navigate`, `tabs_create_mcp` and
-`tabs_close_mcp` included: it resolves the session's tab for each of them. It
-works again as soon as the tab's address is short. A check that fails for a tab's
-pending address also makes the extension raise its own permission window
-("Waiting for permission request…"), not the client's prompt.
-
-**What Pi does.** The tool result keeps the extension's text and adds why, that
-retrying won't help, and what to ask the person: open a shorter address in that
-tab or close it; if the address is short, check the side panel's sign-in and that
-nothing blocks `api.anthropic.com` (`errors.ts`).
-
 Arthur's decisions of 2026-11-13:
 
 - **B′, this per-call choice, replaces decision A as the primary path.** A only
@@ -155,6 +123,46 @@ Arthur's decisions of 2026-11-13:
 - **Bridge.** Pi reaches the extension as Claude Code does, through the bridge
   with his Claude Code OAuth token (read-only, never printed, logged or written),
   rather than spawning Claude Code or pairing locally.
+
+## Site safety check
+
+Before every call, whatever its tool or permission mode, the extension (1.0.109)
+checks the address of the page in the session's tab: it posts the full URL
+(without its #fragment) to `api.anthropic.com/api/web/url_hash_check/browser_extension`
+with its own login, and refuses the call unless the answer is `category0` or
+`category4`. A failed check (no login, an HTTP error, no network) fails closed with
+"Could not verify this site's safety category. Blocking as a precaution — try
+again in a moment." Answers are cached 5 minutes per URL; failures aren't, so every
+call tries again. No field of the bridge's `tool_call` skips the check, Claude
+Code's included.
+
+**Long addresses.** An address over 8,192 characters never passes: measured live
+(`tests/live-safety-check.ts`), 8,192 passes and 8,193 fails, every time, while a
+short address right after passes. The extension has no length limit of its own,
+so the limit is the service's (by elimination: the HTTP status wasn't seen). Web
+apps that keep their state in the URL get there: Google Cloud's Log Analytics adds
+`queryHandle` and a `chartConfig` describing the result's columns once a query
+has run. The Log Analytics tab of 2026-12-02 has 8,139 then 10,075 characters in
+its back/forward list; that day's refusals started right after a query ran in it,
+and stopped only in a new tab. A short
+address that stays put passes for good (6.5 minutes of waits and screenshots
+measured, past the cache).
+
+**While a tab is on such a page,** the extension refuses the calls on that tab,
+`navigate` and `tabs_close_mcp` included, and the calls that name no tab
+(`tabs_context_mcp`, `tabs_create_mcp`) when it's the session's first tab: those
+resolve to it. A call on another tab of the session still passes. All work again
+as soon as the address is short.
+
+**"Waiting for permission request…"** is the extension's own permission window
+(`mcp_popup`). The extension uses it instead of the client's prompt when a tab's
+address or pending address doesn't pass the check; what opened it on 2026-12-02
+isn't established.
+
+**What Pi does.** The tool result keeps the extension's text and adds why, that
+retrying won't help, which calls still work, and what to ask the person: open a
+shorter address in that tab or close it; if the address is short, check the side
+panel's sign-in and that nothing blocks `api.anthropic.com` (`errors.ts`).
 
 ## The video
 
@@ -263,7 +271,8 @@ node --test 'tests/*.test.ts'   # Node 24 runs the TypeScript directly
 - `live-safety-check.ts` (not run by `node --test`): a local page in the
   person's browser, through the real bridge, moves its own URL to longer
   addresses, each followed by a short control; `--stuck` also tries the tab
-  tools while blocked. Exit 1 when a block reaches the model unexplained.
+  tools and a second tab while blocked; `--soak <minutes>` keeps one short
+  address that long. Exit 1 when a block reaches the model unexplained.
   `node tests/live-safety-check.ts --lengths 8192,8193 --stuck`
 - `rows.test.ts`: index.ts with Pi's packages stubbed (`tests/stubs`): rows
   without frames, screenshots once, the overlay's options, 2 in flight 200 ms
