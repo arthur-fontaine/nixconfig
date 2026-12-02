@@ -4,10 +4,11 @@
 // Google Cloud's Log Analytics does once a query has run. After each long URL, a short
 // one with a fresh nonce is the control.
 //
-//   node tests/live-safety-check.ts [--lengths 500,2000,...] [--stuck]
+//   node tests/live-safety-check.ts [--lengths 500,2000,...] [--stuck] [--soak <minutes>]
 //
-// --stuck then leaves the tab on a blocked URL and tries the tab tools, which the
-// extension refuses too, before shortening the URL again.
+// --stuck then opens a second tab of the group on a static page, leaves the first
+// on a blocked URL and tries the tab tools and the other tab, before shortening it again.
+// --soak keeps one short address for that many minutes, past the extension's cache.
 //
 // Prints one line per call and a JSON summary. Exit 1 when a call was blocked by the
 // extension's site check and our error doesn't say why and what to do; 2 when nothing
@@ -35,6 +36,11 @@ let target = "/start";
 const PAGE = `<!doctype html><title>pi safety probe</title><body style="font:20px system-ui">pi safety probe
 <script>setInterval(async()=>{try{const t=await (await fetch("/next",{cache:"no-store"})).text();if(t&&t!==location.pathname+location.search)history.replaceState(null,"",t)}catch{}},250)</script>`;
 const server = http.createServer((req, res) => {
+	if (req.url?.startsWith("/static")) {
+		res.writeHead(200, { "content-type": "text/html" });
+		res.end("<!doctype html><title>pi safety probe, static</title>static");
+		return;
+	}
 	if (req.url?.startsWith("/next")) {
 		res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
 		res.end(target);
@@ -89,38 +95,49 @@ async function show(path: string, step: string) {
 }
 
 let tabId: number | undefined;
+let second: number | undefined;
 try {
 	const context = await callBrowserTool("tabs_context_mcp", { createIfEmpty: true }, ctx);
 	tabId = tabContext(context)?.tabId;
 	if (tabId === undefined) throw new Error("no tab in the probe's group");
 	await call("navigate", "navigate", { url: `${origin}/start`, tabId }, origin.length + 6);
 	await show(`/c?n=${randomUUID().slice(0, 8)}`, "control");
+	const soak = Number(arg("--soak") ?? 0);
+	if (soak > 0) {
+		// One short, unchanging address for longer than the extension's 5-minute cache of
+		// the check: waits and screenshots, as an agent watching a slow page does.
+		const until = Date.now() + soak * 60_000;
+		while (Date.now() < until)
+			await call("soak", "browser_batch", { actions: [{ name: "computer", input: { action: "wait", duration: 10, tabId } }, { name: "computer", input: { action: "screenshot", tabId, scale: 0.2 } }] }, origin.length + target.length);
+	}
 	for (const length of lengths) {
 		const head = `/p?n=${randomUUID().slice(0, 8)}&pad=`;
 		await show(head + "a".repeat(Math.max(0, length - origin.length - head.length)), "long");
 		await show(`/c?n=${randomUUID().slice(0, 8)}`, "control");
 	}
 	if (process.argv.includes("--stuck")) {
-		// Leave the tab on a blocked URL, then see which calls still get through.
+		// A second tab of the group on a static page, then the first one on a blocked
+		// URL: which calls still get through, on either tab.
+		const created = await call("stuck:create", "tabs_create_mcp", {});
+		second = created && [...JSON.stringify(created).matchAll(/tab\s*_?id\D{0,6}(\d+)/gi)].map((m) => Number(m[1])).find((id) => id !== tabId);
+		if (second !== undefined) await call("stuck:nav2", "navigate", { url: `${origin}/static`, tabId: second }, origin.length + 7);
 		const head = `/p?n=${randomUUID().slice(0, 8)}&pad=`;
 		target = head + "a".repeat(9000);
 		await sleep(1200);
 		await call("stuck:context", "tabs_context_mcp", {});
 		await call("stuck:navigate", "navigate", { url: `${origin}/c?n=x`, tabId });
-		const created = await call("stuck:create", "tabs_create_mcp", {});
-		const fresh = created && [...JSON.stringify(created).matchAll(/tabId\D{1,6}(\d+)/g)].map((m) => Number(m[1])).find((id) => id !== tabId);
-		await call("stuck:context2", "tabs_context_mcp", {});
-		if (fresh !== undefined) await call("stuck:freshshot", "computer", { action: "screenshot", tabId: fresh, scale: 0.2 });
+		if (second !== undefined) await call("stuck:other", "computer", { action: "screenshot", tabId: second, scale: 0.2 });
+		await call("stuck:create2", "tabs_create_mcp", {});
 		// Back to a short URL: the session's calls get through again at once (failures aren't cached).
 		target = "/done";
 		await sleep(1200);
 		await call("recovered", "tabs_context_mcp", {});
-		if (fresh !== undefined) await call("close-fresh", "tabs_close_mcp", { tabId: fresh });
 	}
 } finally {
 	// A tab on a long URL can't be closed through the extension: shorten it first.
 	target = "/done";
 	await sleep(1200);
+	if (second !== undefined) await call("close2", "tabs_close_mcp", { tabId: second });
 	if (tabId !== undefined) await call("close", "tabs_close_mcp", { tabId });
 	client.close();
 	server.close();
