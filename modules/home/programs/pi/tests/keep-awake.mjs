@@ -56,21 +56,42 @@ fs.writeFileSync(
 	}),
 );
 
-// The idle-sleep assertions held for this Pi: by Pi itself, or by a caffeinate waiting on it.
-function heldFor(piPid) {
+// The assertions held for this Pi, by type: by Pi itself, or by a caffeinate it started or
+// waiting on it. { pid: [types] }
+function assertions() {
 	const out = execFileSync("pmset", ["-g", "assertions"], { encoding: "utf8" });
-	const holders = new Set([...out.matchAll(/pid (\d+)\([^)]*\): \[[^\]]*\] [\d:]+ PreventUserIdleSystemSleep/g)].map((m) => Number(m[1])));
-	return [...holders].filter((pid) => {
-		if (pid === piPid) return true;
-		try {
-			const line = execFileSync("ps", ["-o", "ppid=,command=", "-p", String(pid)], { encoding: "utf8" }).trim();
-			const [ppid] = line.split(/\s+/);
-			return Number(ppid) === piPid || line.includes("-w " + piPid);
-		} catch {
-			return false;
-		}
-	});
+	const byPid = new Map();
+	for (const m of out.matchAll(/pid (\d+)\([^)]*\): \[[^\]]*\] [\d:]+ (\w+)/g)) {
+		const pid = Number(m[1]);
+		byPid.set(pid, [...(byPid.get(pid) ?? []), m[2]]);
+	}
+	return byPid;
 }
+function heldFor(piPid) {
+	const held = {};
+	for (const [pid, types] of assertions()) {
+		let mine = pid === piPid;
+		if (!mine) {
+			try {
+				const line = execFileSync("ps", ["-o", "ppid=,command=", "-p", String(pid)], { encoding: "utf8" }).trim();
+				mine = Number(line.split(/\s+/)[0]) === piPid || line.includes("-w " + piPid);
+			} catch {}
+		}
+		if (mine) held[pid] = types.filter((t) => /Prevent|UserIsActive|NoIdle|NoDisplay/.test(t));
+	}
+	return held;
+}
+const none = (held) => Object.keys(held).length === 0;
+// Only an idle-system-sleep assertion: the display still sleeps and the screen still locks.
+const idleOnly = (held) => !none(held) && Object.values(held).every((types) => types.length > 0 && types.every((t) => t === "PreventUserIdleSystemSleep"));
+const alive = (pid) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
 
 const args = ["--mode", "rpc", "--agent-dir", agentDir, "--session-dir", path.join(tmp, "sessions"), "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-mcp", "--offline"];
 if (fs.existsSync(extension)) args.push("-e", extension);
@@ -81,11 +102,10 @@ const until = async (cond, ms) => {
 };
 
 // end: "settle" lets the answer finish, "abort" is Esc mid-answer, "kill" is SIGKILL mid-answer.
-async function run(end) {
+function startPi() {
 	const pi = spawn("pi", args, { cwd: tmp, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, PI_OFFLINE: "1" } });
-	let stderr = "";
-	pi.stderr.on("data", (d) => (stderr += d));
-	const seen = { started: false, settled: false };
+	pi.stderr.on("data", (d) => (pi.err = (pi.err ?? "") + d));
+	pi.seen = { started: false, ended: false, settled: false };
 	let buf = "";
 	pi.stdout.on("data", (d) => {
 		buf += d;
@@ -95,22 +115,28 @@ async function run(end) {
 			buf = buf.slice(i + 1);
 			try {
 				const ev = JSON.parse(line);
-				if (ev.type === "agent_start") seen.started = true;
-				if (ev.type === "agent_settled") seen.settled = true;
+				if (ev.type === "agent_start") pi.seen.started = true;
+				if (ev.type === "agent_end") pi.seen.ended = true;
+				if (ev.type === "agent_settled") pi.seen.settled = true;
 			} catch {}
 		}
 	});
-	const send = (o) => pi.stdin.write(JSON.stringify(o) + "\n");
+	pi.send = (o) => pi.stdin.write(JSON.stringify(o) + "\n");
+	return pi;
+}
+
+async function run(end) {
+	const pi = startPi();
 	const r = { before: heldFor(pi.pid) };
-	send({ type: "prompt", message: "Say something." });
-	if (!(await until(() => seen.started, 20_000))) throw new Error("the run never started: " + stderr.slice(-2000));
+	pi.send({ type: "prompt", message: "Say something." });
+	if (!(await until(() => pi.seen.started, 20_000))) throw new Error("the run never started: " + (pi.err ?? "").slice(-2000));
 	await sleep(STALL_MS / 2);
 	r.during = heldFor(pi.pid);
-	if (end === "abort") send({ type: "abort" });
+	if (end === "abort") pi.send({ type: "abort" });
 	if (end === "kill") pi.kill("SIGKILL");
-	else await until(() => seen.settled, 20_000);
+	else await until(() => pi.seen.settled, 20_000);
 	await sleep(1000);
-	r.settled = seen.settled;
+	r.settled = pi.seen.settled;
 	r.after = heldFor(pi.pid);
 	pi.kill();
 	await sleep(500);
@@ -118,17 +144,44 @@ async function run(end) {
 	return r;
 }
 
+// A caffeinate of someone else's, as Arthur's or Smallcast's, running all along.
+const theirs = spawn("/usr/bin/caffeinate", ["-i", "-t", "600"], { stdio: "ignore" });
+await sleep(300);
 const checks = [];
 for (const end of ["settle", "abort", "kill"]) {
 	const r = await run(end);
 	checks.push(
-		[end + ": before the run, no assertion", r.before.length === 0],
-		[end + ": while the answer streams, an idle-sleep assertion for this Pi", r.during.length > 0],
-		[end + ": " + (end === "kill" ? "once Pi is killed" : "once the run settled") + ", none", (end === "kill" || r.settled) && r.after.length === 0],
-		[end + ": after Pi exits, none", r.afterExit.length === 0],
+		[end + ": before the run, no assertion", none(r.before)],
+		[end + ": while the answer streams, an idle-system-sleep assertion for this Pi, and no display or user-active one", idleOnly(r.during)],
+		[end + ": " + (end === "kill" ? "once Pi is killed" : "once the run settled") + ", none", (end === "kill" || r.settled) && none(r.after)],
+		[end + ": after Pi exits, none", none(r.afterExit)],
+		[end + ": the other caffeinate still runs", alive(theirs.pid)],
 	);
-	console.log(end + " holders before/during/after/exit: " + JSON.stringify([r.before, r.during, r.after, r.afterExit]));
+	console.log(end + " assertions before/during/after/exit: " + JSON.stringify([r.before, r.during, r.after, r.afterExit]));
 }
+
+// Two Pi at once: one assertion each, each released with its own run.
+{
+	const [one, two] = [startPi(), startPi()];
+	one.send({ type: "prompt", message: "Say something." });
+	two.send({ type: "prompt", message: "Say something." });
+	await until(() => one.seen.started && two.seen.started, 20_000);
+	await sleep(STALL_MS / 2);
+	const during = [heldFor(one.pid), heldFor(two.pid)];
+	await until(() => one.seen.settled && two.seen.settled, 20_000);
+	await sleep(1000);
+	const after = [heldFor(one.pid), heldFor(two.pid)];
+	one.kill();
+	two.kill();
+	await sleep(500);
+	checks.push(
+		["two Pi at once: one idle-system-sleep assertion each", during.every((h) => idleOnly(h) && Object.keys(h).length === 1) && Object.keys(during[0])[0] !== Object.keys(during[1])[0]],
+		["two Pi at once: none once both settled", after.every(none)],
+		["two Pi at once: the other caffeinate still runs", alive(theirs.pid)],
+	);
+	console.log("two Pi assertions during/after: " + JSON.stringify([during, after]));
+}
+theirs.kill();
 server.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 for (const [name, ok] of checks) console.log((ok ? "ok   " : "FAIL ") + name);
