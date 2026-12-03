@@ -5,6 +5,7 @@
     ./homebrew
     ./services
     ./llama-cpp.nix
+    ./power.nix
   ];
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
