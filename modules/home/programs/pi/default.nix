@@ -294,7 +294,7 @@ let
     # Voice calls (/call, Ctrl+Alt+V): local turn detection, Whisper and Voxtral in the
     # pi-voice daemon below; the written answers stay exactly as they are.
     voice = ./extensions/voice;
-    # The Mac doesn't idle-sleep while a run is going (caffeinate -i -w Pi, until it settles):
+    # The Mac doesn't idle-sleep while a run is going (its own caffeinate -i -w Pi, to agent_end):
     # asleep, the Claude Code stream dies and the run can end for good (extensions/keep-awake).
     keep-awake = ./extensions/keep-awake;
   };
