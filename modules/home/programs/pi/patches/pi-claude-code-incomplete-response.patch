@@ -1,33 +1,37 @@
 diff --git a/src/claude-cli.ts b/src/claude-cli.ts
-index f347798..da4610e 100644
+index f347798..32dfa80 100644
 --- a/src/claude-cli.ts
 +++ b/src/claude-cli.ts
-@@ -1258,7 +1258,18 @@ class ClaudeProcess {
+@@ -1258,6 +1258,23 @@ class ClaudeProcess {
          message = assistants.at(-1);
        }
  
--      if (!message || !sawMessageStop || !result) {
-+      // No message: Claude Code failed before the API answered (as on a dark wake with no network).
-+      // What it said decides, through Pi's retry pattern: a connection error is retried, a login
-+      // or billing one isn't. With nothing said, "stream ended before message_stop" is retried.
-+      // No message, so none of its tool calls ran.
-+      if (!message && nativeError) throw new Error(`Claude Code API error: ${nativeError}`);
-+      if (!message) {
-+        const said = result ? `result ${result.subtype ?? "unknown"}${typeof result.result === "string" ? `: ${result.result.slice(0, 300)}` : ""}` : "no result";
++      // No request through the relay: Claude Code gave up before reaching the API (as in a dark
++      // wake), with no message or one of its own, and no message_stop.
++      // What it said, flagged as an error or not, decides through Pi's retry pattern: a connection
++      // error is retried, a login or billing one isn't. With nothing said, "stream ended before
++      // message_stop" is retried. Nothing came from the API, so no tool call of it runs.
++      if (!this.relay.used && !sawMessageStop) {
++        const text = message?.content
++          .flatMap((block) => (block.type === "text" ? [block.text] : []))
++          .join("\n")
++          .trim();
++        const said = nativeError || text;
++        if (said) throw new Error(`Claude Code API error: ${said}`);
++        const ended = result ? `result ${result.subtype ?? "unknown"}${typeof result.result === "string" ? `: ${result.result.slice(0, 300)}` : ""}` : "no result";
 +        throw new Error(
-+          `Incomplete Claude Code response: stream ended before message_stop (no assistant message, ${said})${this.stderr ? ` (${this.stderr.trim().slice(-500)})` : ""}`,
++          `Incomplete Claude Code response: stream ended before message_stop (no API request, ${ended})${this.stderr ? ` (${this.stderr.trim().slice(-500)})` : ""}`,
 +        );
 +      }
-+      if (!sawMessageStop || !result) {
+       if (!message || !sawMessageStop || !result) {
          throw new Error(
            `Incomplete Claude Code response: assistant, message_stop and one result required${this.stderr ? ` (${this.stderr.trim().slice(-500)})` : ""}`,
-         );
 diff --git a/tests/incomplete-response.test.ts b/tests/incomplete-response.test.ts
 new file mode 100644
-index 0000000..363bd2c
+index 0000000..785d9af
 --- /dev/null
 +++ b/tests/incomplete-response.test.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,110 @@
 +import assert from "node:assert/strict";
 +import { chmod, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 +import { tmpdir } from "node:os";
@@ -57,7 +61,8 @@ index 0000000..363bd2c
 +const retryable = (message: string) => isRetryableAssistantError(failedMessage(normalizeError(new Error(message))));
 +
 +// FAKE_ANSWER: "api-error" (an assistant error, then an error result), "result-only" (an error
-+// result and nothing else), "not-logged-in" (an assistant error that isn't transient).
++// result and nothing else), "not-logged-in" (an assistant error that isn't transient); with
++// "-unflagged", the assistant message comes without its error flag, as one Claude Code writes itself.
 +const fakeClaude = String.raw`#!/usr/bin/env node
 +import readline from "node:readline";
 +if (process.argv.includes("auth") && process.argv.includes("status")) {
@@ -70,9 +75,10 @@ index 0000000..363bd2c
 +  if (frame.type !== "user" || frame.shouldQuery === false) continue;
 +  const usage = {input_tokens: 0, output_tokens: 0};
 +  const answer = process.env.FAKE_ANSWER;
-+  const text = answer === "not-logged-in" ? "Invalid API key · Please run /login" : "API Error: Connection error.";
++  const text = answer.startsWith("not-logged-in") ? "Invalid API key · Please run /login" : "API Error: Connection error.";
++  const flag = answer.endsWith("-unflagged") ? {} : {error: "unknown"};
 +  if (answer !== "result-only") {
-+    console.log(JSON.stringify({type: "assistant", error: "unknown", message: {id: "e", role: "assistant", content: [{type: "text", text}], usage}}));
++    console.log(JSON.stringify({type: "assistant", ...flag, message: {id: "e", role: "assistant", content: [{type: "text", text}], usage}}));
 +  }
 +  console.log(JSON.stringify({type: "result", subtype: "error_during_execution", is_error: true, result: "fetch failed", usage}));
 +}
@@ -126,4 +132,13 @@ index 0000000..363bd2c
 +  const message = await request("not-logged-in");
 +  assert.match(message, /Invalid API key/);
 +  assert.equal(retryable(message), false, message);
++});
++
++test("a message of Claude Code's own, without message_stop, is read the same way", async () => {
++  const transient = await request("api-error-unflagged");
++  assert.match(transient, /Connection error/);
++  assert.equal(retryable(transient), true, transient);
++  const lasting = await request("not-logged-in-unflagged");
++  assert.match(lasting, /Invalid API key/);
++  assert.equal(retryable(lasting), false, lasting);
 +});

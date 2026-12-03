@@ -44,11 +44,12 @@
 # else on screen meanwhile), running with compact-tools' dot and the time so far, and turns into
 # the finished row in place; a call cut off reads "interrupted" once its turn ends
 # (tests/advisor-live-row replays a recorded Fable stream through it).
-# patches/pi-claude-code-incomplete-response.patch: a turn Claude Code ends with no message (it
-# failed before the API answered, as on a dark wake with no network) says what Claude Code said,
-# so Pi's retry pattern decides (a connection error is retried, a login or billing one isn't), or,
-# with nothing said, "stream ended before message_stop", which Pi retries. It read "assistant,
-# message_stop and one result required", which Pi doesn't retry: the run ended for good.
+# patches/pi-claude-code-incomplete-response.patch: a turn where Claude Code never reached the API
+# (no request through the relay, so no message_stop) says what Claude Code said, in an error message
+# or one of its own, so Pi's retry pattern decides (a connection error is retried, a login or billing
+# one isn't), or, with nothing said, "stream ended before message_stop", which Pi retries. It read
+# "assistant, message_stop and one result required", which Pi doesn't retry, so the run ended (Nov 3,
+# Nov 11, Dec 1, and Dec 3 at 00:04 during dark wakes; what Claude Code said then wasn't kept).
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
