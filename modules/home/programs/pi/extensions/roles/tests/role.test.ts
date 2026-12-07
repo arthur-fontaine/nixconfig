@@ -50,4 +50,5 @@ test("a role is found by file name, then by its name field, in the first folder 
 	assert.equal(findRole("worker", [path.join(a, "none"), a, b])?.effort, "low");
 	assert.equal(findRole("orchestrator", [a, b])?.prompt, "O");
 	assert.equal(findRole("judge", [a, b]), undefined);
+	for (const dir of [a, b]) fs.rmSync(dir, { recursive: true, force: true });
 });

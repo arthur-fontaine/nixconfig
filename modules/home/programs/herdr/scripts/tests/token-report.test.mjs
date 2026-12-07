@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { byThread, checkTargets, main, readSessions, targetsFrom } from "../token-report.mjs";
 
 const now = Date.parse("2026-12-07T12:00:00Z");
 const day = 864e5;
 const iso = (t) => new Date(t).toISOString();
 
+const made = [];
+after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
+
 function root(sessions) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "token-report-"));
+	made.push(dir);
 	fs.mkdirSync(path.join(dir, "p"));
 	const files = {};
 	for (const [name, entries] of Object.entries(sessions)) {
