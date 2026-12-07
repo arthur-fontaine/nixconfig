@@ -121,6 +121,9 @@ export default class Sidebar extends View {
   // others now and then.
   // Spaces' places too, for Idle; and each repo's worktrees, as often.
   tick(cx) {
+    // A resized sidebar can push the picked status out of the bar: scrolled back into view.
+    const width = find(layout(), "sidebar")?.size?.px ?? 0;
+    if (width !== this.barWidth) { this.barWidth = width; this.barShown = null; this.reveal(); }
     const now = Date.now(), working = {};
     const due = (k, ended = false) => !this.checking.has(k) && (!(k in this.git) || ended || now - (this.checked[k] ?? 0) > STALE);
     for (const s of this.sessions()) {
