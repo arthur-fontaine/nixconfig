@@ -14,7 +14,7 @@ const PORT = 17742, MCP = 17743, NAME = `Herdr Kanban check ${process.pid}`;
 const dir = mkdtempSync(join(tmpdir(), "herdr-kanban-live-"));
 const api = `http://127.0.0.1:${PORT}/api`;
 const daemon = spawn(process.execPath, [new URL("../../src/daemon.ts", import.meta.url).pathname], {
-  env: { ...process.env, HERDR_KANBAN_STATE_DIR: dir, HERDR_KANBAN_PORT: String(PORT), HERDR_KANBAN_MCP_PORT: String(MCP), HERDR_KANBAN_NAME: NAME, HERDR_KANBAN_ESTIMATOR: '["echo", "{\\"tokens\\": 1234}"]' },
+  env: { ...process.env, HERDR_KANBAN_STATE_DIR: dir, HERDR_KANBAN_PORT: String(PORT), HERDR_KANBAN_MCP_PORT: String(MCP), HERDR_KANBAN_NAME: NAME },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "";

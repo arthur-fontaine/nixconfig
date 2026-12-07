@@ -1,9 +1,8 @@
 // The daemon's core: the store, the scheduler loop that moves To-do cards to In
-// progress by sending them to their project's orchestrator, and Sonnet's estimates.
+// progress by sending them to their project's orchestrator.
 import { Store, StoreError, type CardInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { FACTORS, plan, type Factor } from "./scheduler.ts";
-import { Estimator, askSonnet, estimatePrompt, parseEstimate, type Ask } from "./estimator.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
@@ -19,7 +18,6 @@ export interface KanbanOptions {
   /** How the orchestrator reaches us: `herdr-kanban` on PATH, or a test's own command. */
   cli?: string;
   herdr?: Herdr;
-  ask?: Ask;
   ram?: () => Promise<number | null>;
   factors?: Factor[];
   tickMs?: number;
@@ -42,7 +40,6 @@ export class Kanban {
   private herdr: Herdr;
   private ram: () => Promise<number | null>;
   private factors: Factor[];
-  private estimator: Estimator;
   private log: (msg: string) => void;
   private orchestrators = new Map<string, Found | null>();
   private freeRam: number | null = null;
@@ -61,16 +58,10 @@ export class Kanban {
     this.factors = [...(o.factors ?? FACTORS), backoff];
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
     this.tickMs = o.tickMs ?? 15_000;
-    this.estimator = new Estimator(o.ask ?? askSonnet, (id, ask) => this.estimate(id, ask));
   }
 
   start() {
     this.attachments.sweep(new Set(this.store.cards().map((c) => c.id)));
-    // A card that was being estimated when the daemon stopped is asked again.
-    for (const c of this.store.cards()) {
-      if (c.estimating) this.store.patch(c.id, { estimating: false });
-      if (c.estimate === null && c.column !== "done") this.estimator.push(c.id);
-    }
     this.timer = setInterval(() => this.poke(), this.tickMs);
     this.poke();
   }
@@ -85,7 +76,6 @@ export class Kanban {
     const files = this.resolve(attachments ?? [], []);
     const c = this.store.create(fields);
     if (files.length) this.store.patch(c.id, { attachments: this.apply(c.id, files, []) });
-    this.estimator.push(c.id);
     this.poke();
     return c;
   }
@@ -97,7 +87,6 @@ export class Kanban {
     const files = attachments === undefined ? null : this.resolve(attachments, before);
     const c = this.store.update(id, fields);
     if (files) this.store.patch(id, { attachments: this.apply(id, files, before) });
-    if (c.estimate === null) this.estimator.push(c.id);
     if (column) return this.move(id, column);
     this.poke();
     return c;
@@ -149,12 +138,6 @@ export class Kanban {
     // Deleted first: a file replaced by one of the same name keeps that name.
     for (const a of before) if (!files.some((f) => f.att.id === a.id)) this.attachments.removeFile(a);
     return files.map((f) => (f.staged ? this.attachments.adopt(cardId, f.att) : f.att));
-  }
-
-  reestimate(id: string) {
-    if (!this.store.get(id)) throw new StoreError(`no card ${id}`, 404);
-    this.store.patch(id, { estimate: null, factors: null });
-    this.estimator.push(id);
   }
 
   projects(): Project[] { return this.store.projects(); }
@@ -248,26 +231,6 @@ export class Kanban {
       const msg = (e as Error).message;
       this.log(`${card.id} dispatch failed: ${msg}`);
       this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: Date.now(), error: msg.slice(0, 500) });
-    }
-  }
-
-  // ---- Estimates ----
-
-  private async estimate(id: string, ask: Ask) {
-    const c = this.store.get(id);
-    if (!c || c.estimate !== null || c.column === "done") return;
-    this.store.patch(id, { estimating: true });
-    try {
-      const name = this.store.projects().find((p) => p.key === c.project)?.name ?? null;
-      const r = parseEstimate(await ask(estimatePrompt(c, name)));
-      if (!this.store.get(id)) return;
-      if (!r) throw new Error("no estimate in Sonnet's answer");
-      this.store.setEstimate(id, r.tokens, r.factors);
-      this.log(`${id} estimated: ${r.tokens} tokens ${JSON.stringify(r.factors)}`);
-      this.poke();
-    } catch (e) {
-      this.log(`${id} estimate failed: ${(e as Error).message}`);
-      if (this.store.get(id)) this.store.patch(id, { estimating: false });
     }
   }
 

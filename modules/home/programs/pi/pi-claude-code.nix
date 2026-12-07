@@ -39,6 +39,10 @@
 # patches/pi-claude-code-advisor-context.patch: a turn with an advisor call makes two requests and
 # Claude Code sums them, so Pi saw the conversation twice and compacted at half its window. The
 # turn's totalTokens (what Pi compacts on) is now its last request; the billed components stay summed.
+# patches/pi-claude-code-advisor-cache.patch: the advisor tool gets its own prompt cache
+# (caching 1h, set on every request), which Claude Code doesn't send: each advisor call
+# re-read the whole transcript at Fable's full input price. Replayed on Pi's real advisor calls
+# since 16/11: about −15 % of the advisor's spend.
 # patches/pi-claude-code-advisor-live-row.patch: the Advisor row is drawn as soon as the advisor
 # starts reading (its server_tool_use streams seconds to minutes before its result, with nothing
 # else on screen meanwhile), running with compact-tools' dot and the time so far, and turns into
@@ -50,6 +54,10 @@
 # one isn't), or, with nothing said, "stream ended before message_stop", which Pi retries. It read
 # "assistant, message_stop and one result required", which Pi doesn't retry, so the run ended (Nov 3,
 # Nov 11, Dec 1, and Dec 3 at 00:04 during dark wakes; what Claude Code said then wasn't kept).
+# patches/pi-claude-code-advisor-session.patch: the advisor is set per session. Another extension
+# (roles) emits "pi-claude-code:advisor" on pi.events with a model or "off", PI_ADVISOR sets it for
+# the process, and both win over the advisorModel setting; read at each request. Off, Claude Code
+# sends neither the advisor tool nor its "# Advisor Tool" prompt (tests/advisor-request.mjs).
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
@@ -69,6 +77,8 @@ pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   patch -d $out -p1 < ${./patches/pi-claude-code-relay-failure.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-scope.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-context.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-cache.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-live-row.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-incomplete-response.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-session.patch}
 ''

@@ -564,6 +564,15 @@ export function autoEffort(pi: ExtensionAPI, deps: Deps) {
 		},
 	});
 
+	// A session whose role sets its effort (the roles extension's "role" event, sent at its
+	// session_start) keeps it: the picker would raise or lower it for every prompt.
+	let pinned = false;
+	pi.events?.on("role", (role: unknown) => {
+		const effort = (role as { fields?: { effort?: unknown } } | undefined)?.fields?.effort;
+		pinned = typeof effort === "string" && effort !== "";
+		if (pinned) restore();
+	});
+
 	pi.on("session_start", async (_event, ctx) => {
 		view(ctx);
 		try {
@@ -581,7 +590,7 @@ export function autoEffort(pi: ExtensionAPI, deps: Deps) {
 		view(ctx);
 		if (!event.streamingBehavior) pending = null;
 		// A steer joins the running work, which keeps its decision; a follow-up gets its own.
-		if (!enabled || event.streamingBehavior === "steer" || !event.text.trim()) return;
+		if (!enabled || pinned || event.streamingBehavior === "steer" || !event.text.trim()) return;
 		const started = Date.now();
 		const decision = await classify(ctx, event.text);
 		if (decision) lastDecision = { ...decision, ms: Date.now() - started, level: sessionLevel() };

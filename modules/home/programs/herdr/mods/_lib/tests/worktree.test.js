@@ -29,15 +29,15 @@ test("worktree: Orchestrator finds the one there under any worktree name, never 
 test("worktree: an unnamed tab is never taken for an orchestrator", () =>
   assert.equal(wtOrchestrator({ space: { id: "s1", tabs: [{ id: "t1", named: false, name: "wt-a-orchestrator" }] }, label: "wt-a", folder: "/r/wt-a", home: "/h" })[1][0], "tab.new"));
 test("worktree: the orchestrator's argv names it and gives its role prompt", () =>
-  assert.deepEqual(wtArgv("wt a", "/h"), ["pi", "--name", "wt-a-orchestrator", "--append-system-prompt", "/h/.pi/agent/orchestrator/worktree.md"]));
+  assert.deepEqual(wtArgv("wt a", "/h"), ["pi", "--name", "wt-a-orchestrator", "--role", "worktree-orchestrator"]));
 test("worktree: in a project's space, Orchestrator focuses the project's one (never a second Pi there)", () => {
   const space = { id: "sp", tabs: [{ id: "t1", named: false, name: "1" }, { id: "tp", named: true, name: "repo-project-orchestrator" }] };
   assert.deepEqual(wtOrchestrator({ space, label: "repo", folder: "/r", home: "/h" }), [["space.select", { id: "sp" }], ["tab.select", { id: "tp" }]]);
 });
 // What the + popover leaves out of its resume list (and so what a close can't call resumable).
-test("worktree: orchestrators and pi-subagents workers are hidden sessions, chats aren't", () => {
-  for (const n of ["Orchestrator", "main-orchestrator", "nixconfig-project-orchestrator", "general-purpose#534df88b"]) assert.equal(sessionHidden(n), true, n);
-  for (const n of ["k31 islands", "", null, "fix #12", "orchestrator notes"]) assert.equal(sessionHidden(n), false, String(n));
+test("worktree: orchestrators are hidden sessions, chats aren't", () => {
+  for (const n of ["Orchestrator", "main-orchestrator", "nixconfig-project-orchestrator"]) assert.equal(sessionHidden(n), true, n);
+  for (const n of ["k31 islands", "", null, "fix #12", "orchestrator notes", "general-purpose#534df88b"]) assert.equal(sessionHidden(n), false, String(n));
 });
 test("worktree: Pi's session folder for a worktree is the one nix-new reads", () => {
   assert.equal(wtSessionDirName("/Users/a/code/github.com/x/main"), "--Users-a-code-github.com-x-main--");

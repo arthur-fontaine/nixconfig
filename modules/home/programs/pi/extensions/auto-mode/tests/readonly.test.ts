@@ -85,6 +85,22 @@ test("read-only commands run without the classifier", () => {
 		allowed(cmd);
 });
 
+test("hc's look-only subcommands run without the classifier; the ones that act still go to it", () => {
+	allowed("hc ls");
+	allowed("hc ls --all --json");
+	allowed("hc get order");
+	allowed("hc read --lines 60 t12v");
+	allowed("hc wait --children all --timeout 900");
+	allowed("hc wait order --output 'claude-opus' --timeout 30; hc read --lines 0 order");
+	allowed("hc --skill");
+	allowed("hc --help");
+	refused("hc send t12v 'done'");
+	refused("hc run --bg --name w --cwd . pi --approve 'task'");
+	refused("hc kill order; hc rm order");
+	refused("hc read --on mac t1");
+	refused("hc ls; hc kill t1");
+});
+
 test("git's read-only subcommands, with their safe flags only", () => {
 	for (const cmd of [
 		"git status --short",

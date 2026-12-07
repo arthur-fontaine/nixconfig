@@ -22,7 +22,7 @@ execFileSync("git", ["-C", repo, "-c", "user.email=kanban@example.invalid", "-c"
 const daemon = spawn(process.execPath, [new URL("../../src/daemon.ts", import.meta.url).pathname], {
   env: {
     ...process.env, HERDR_KANBAN_STATE_DIR: dir, HERDR_KANBAN_PORT: String(PORT), HERDR_KANBAN_MCP_PORT: "17753",
-    HERDR_KANBAN_TICK_MS: "3000", HERDR_KANBAN_ESTIMATOR: '["echo", "{\\"tokens\\": 20000}"]',
+    HERDR_KANBAN_TICK_MS: "3000",
     // The orchestrator reaches this daemon, not the installed one.
     HERDR_KANBAN_CLI: `${process.execPath} ${cliPath} --url http://127.0.0.1:${PORT}`,
   },

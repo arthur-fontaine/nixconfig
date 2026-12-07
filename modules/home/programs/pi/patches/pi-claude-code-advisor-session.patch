@@ -1,0 +1,80 @@
+--- a/src/advisor.ts
++++ b/src/advisor.ts
+@@ -16,6 +16,22 @@
+   source = get;
+ }
+ 
++/**
++ * The event another extension emits to set this session's advisor: a model, "off", or
++ * undefined to fall back. Pi runs one session per process, so the value holds until changed.
++ */
++export const ADVISOR_EVENT = "pi-claude-code:advisor";
++
++/**
++ * Which advisor value wins: the session's (ADVISOR_EVENT), then PI_ADVISOR, then Pi's
++ * `advisorModel` setting. Read at each request, so a value set after loading applies.
++ */
++export function advisorSetting(session: unknown, env: string | undefined, setting: unknown): unknown {
++  if (session !== undefined && session !== null) return session;
++  if (env) return env;
++  return setting;
++}
++
+ /** The configured advisor model ("fable", "opus", a full id), or undefined when off. */
+ export function advisorModel(): string | undefined {
+   let value: unknown;
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,5 +1,5 @@
+ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+-import { advisorLabel, advisorModel, advisorRows, onAdvisor, setAdvisorSource, settleAdvisorCalls } from "./advisor.ts";
++import { ADVISOR_EVENT, advisorLabel, advisorModel, advisorRows, advisorSetting, onAdvisor, setAdvisorSource, settleAdvisorCalls } from "./advisor.ts";
+ import { ADVISOR_ENTRY, advisorRow } from "./advisor-row.ts";
+ import { getClaudeStatus } from "./claude-cli.ts";
+ import { claudeCodeEnv, createClaudeCodeProvider } from "./provider.ts";
+@@ -7,8 +7,17 @@
+ export default function claudeCodeExtension(pi: ExtensionAPI): void {
+   pi.registerProvider(createClaudeCodeProvider());
+ 
+-  // As Claude Code's `advisorModel` setting: unset (or "off") means no advisor.
+-  setAdvisorSource(() => (pi.getSettings() as { advisorModel?: unknown }).advisorModel);
++  // As Claude Code's `advisorModel` setting: unset (or "off") means no advisor. A session can
++  // override it (ADVISOR_EVENT, PI_ADVISOR): with it off, Claude Code sends neither the advisor
++  // tool nor its "# Advisor Tool" prompt.
++  let sessionAdvisor: unknown;
++  if (typeof pi.events?.on === "function")
++    pi.events.on(ADVISOR_EVENT, (value: unknown) => {
++      sessionAdvisor = value;
++    });
++  setAdvisorSource(() =>
++    advisorSetting(sessionAdvisor, process.env.PI_ADVISOR, (pi.getSettings() as { advisorModel?: unknown }).advisorModel),
++  );
+ 
+   // Claude Code's "Advising" line while the advisor reads the conversation, then what came of it.
+   let ui: ExtensionContext["ui"] | undefined;
+--- a/tests/advisor.test.ts
++++ b/tests/advisor.test.ts
+@@ -5,6 +5,7 @@
+   advisorLabel,
+   advisorModel,
+   advisorRows,
++  advisorSetting,
+   historyHasAdvisor,
+   onAdvisor,
+   setAdvisorSource,
+@@ -40,6 +41,15 @@
+   });
+   assert.equal(advisorModel(), undefined);
+   setAdvisorSource(() => undefined);
++});
++
++test("a session's advisor wins over PI_ADVISOR, which wins over the setting", () => {
++  assert.equal(advisorSetting(undefined, undefined, "fable"), "fable");
++  assert.equal(advisorSetting(undefined, "off", "fable"), "off");
++  assert.equal(advisorSetting(undefined, "", "fable"), "fable");
++  assert.equal(advisorSetting("off", "opus", "fable"), "off");
++  assert.equal(advisorSetting("opus", "off", "fable"), "opus");
++  assert.equal(advisorSetting(null, undefined, "fable"), "fable");
+ });
+ 
+ test("advisor blocks in history are found, and announced as they stream", () => {

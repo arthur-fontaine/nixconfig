@@ -17,9 +17,7 @@ export interface Factor {
   check: (card: Card, ctx: SchedulerContext, running: Card[]) => string | null;
 }
 
-const tokens = (c: Card, s: Settings) => c.estimate ?? s.defaultEstimate;
 const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
-const k = (n: number) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}M` : `${Math.round(n / 1e3)}k`);
 
 export const FACTORS: Factor[] = [
   {
@@ -53,16 +51,6 @@ export const FACTORS: Factor[] = [
     },
   },
   {
-    name: "token-budget",
-    check: (c, ctx) => {
-      const s = ctx.settings;
-      const since = ctx.now - s.budgetWindowHours * 3600_000;
-      const used = ctx.cards.filter((x) => x.startedAt !== null && x.startedAt >= since && x.id !== c.id).reduce((n, x) => n + tokens(x, s), 0);
-      const want = tokens(c, s);
-      return used + want > s.tokenBudget ? `token budget: ${k(used)} used + ${k(want)} > ${k(s.tokenBudget)} per ${s.budgetWindowHours}h` : null;
-    },
-  },
-  {
     name: "exclusive",
     check: (c, _ctx, running) => {
       for (const res of c.factors?.exclusive ?? []) {
@@ -82,7 +70,7 @@ export function plan(ctx: SchedulerContext, factors: Factor[] = FACTORS) {
   const start: Card[] = [];
   const waiting = new Map<string, string[]>();
   const running = ctx.cards.filter((c) => c.column === "in_progress");
-  // Started cards count toward the budget and RAM of the rest of the pass.
+  // Started cards count toward the RAM and resources of the rest of the pass.
   const view: SchedulerContext = { ...ctx, cards: ctx.cards.map((c) => ({ ...c })) };
   for (const card of orderTodo(ctx.cards)) {
     const reasons = factors.map((f) => f.check(card, view, running)).filter((r): r is string => r !== null);

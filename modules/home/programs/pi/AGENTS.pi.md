@@ -40,4 +40,3 @@
 ## Session
 
 - When the conversation gets long, its older part is compacted and the work goes on: don't wrap up early or hand the task back because context is filling.
-- `SubagentWorkflow` (orchestrates many subagents, like Claude Code's Workflow tool) isn't loaded at start: when I ask for a workflow, load it with `tool_search`.

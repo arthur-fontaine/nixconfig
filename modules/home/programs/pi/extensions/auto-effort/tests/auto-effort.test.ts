@@ -52,10 +52,15 @@ function harness({ env = ENV, fetch: respond, model = { id: "claude-opus-5-5", r
 	async function emit(type: string, event: object = {}) {
 		for (const handler of handlers.get(type) ?? []) await handler({ type, ...event }, ctx);
 	}
+	const listeners = new Map<string, ((data: unknown) => void)[]>();
 	const pi = {
 		on(type: string, handler: (event: any, ctx: any) => unknown) {
 			handlers.set(type, [...(handlers.get(type) ?? []), handler]);
 			return () => {};
+		},
+		events: {
+			on: (name: string, fn: (data: unknown) => void) => void listeners.set(name, [...(listeners.get(name) ?? []), fn]),
+			emit: (name: string, data: unknown) => void (listeners.get(name) ?? []).forEach((fn) => fn(data)),
 		},
 		registerCommand(name: string, options: any) {
 			commands.set(name, options);
@@ -154,7 +159,7 @@ function harness({ env = ENV, fetch: respond, model = { id: "claude-opus-5-5", r
 	}
 	// The extension's lines in the chat, without the user messages.
 	const lines = () => seen.chat.filter((line) => !line.startsWith("user: "));
-	return { ctx: ctx as any, emit, input, start, deliver, settle, prompt, command, seen, lines, level: () => thinking, setLevel: pi.setThinkingLevel, flush };
+	return { ctx: ctx as any, emit, events: pi.events, input, start, deliver, settle, prompt, command, seen, lines, level: () => thinking, setLevel: pi.setThinkingLevel, flush };
 }
 
 test("a confident Jev answer sets the thinking level of the run, then the session's comes back", async () => {
@@ -238,6 +243,16 @@ test("a low-confidence answer keeps the session effort, and says so every time",
 		"info: Thinking kept at: medium, the picker leaned to low but was unsure",
 		"info: Thinking kept at: medium, the picker leaned to low but was unsure",
 	]);
+});
+
+test("a role that sets the effort keeps it: the picker isn't asked", async () => {
+	const h = harness({ level: "medium" });
+	h.events.emit("role", { name: "worker", fields: { effort: "medium" } });
+	assert.equal(await h.prompt("Audit every endpoint, leave nothing unchecked"), "medium");
+	assert.equal(h.seen.requests.length, 0);
+	// A role without an effort leaves the picker on.
+	h.events.emit("role", { name: "orchestrator", fields: { advisor: "off" } });
+	assert.equal(await h.prompt("Migrate the build to Vite"), "high");
 });
 
 test("a pick equal to the session's level still says so, so you see the picker ran", async () => {

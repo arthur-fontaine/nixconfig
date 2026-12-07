@@ -233,10 +233,22 @@ export default function (api: ExtensionAPI) {
 		},
 	});
 
+	// A session whose role says cacheWarm: off (the roles extension's "role" event, sent after
+	// this session_start) isn't kept warm: a long-lived orchestrator would be pinged for days.
+	let cold = false;
+	pi.events.on("role", (role: unknown) => {
+		cold = (role as { fields?: { cacheWarm?: unknown } } | undefined)?.fields?.cacheWarm === "off";
+		if (!cold || !warmer) return;
+		pinging?.abort();
+		warmer.ended();
+		warmer = undefined;
+	});
+
 	pi.on("session_start", async (event, next) => {
 		ctx = next;
 		cfg = configFrom(settings().cacheWarmer as Record<string, unknown> | undefined);
 		shown = {};
+		if (cold) return;
 		warmer = new Warmer(host, cfg);
 		// A new or forked session starts afresh; only the same session picks its schedule back up.
 		const saved = event.reason === "new" || event.reason === "fork" ? undefined : savedState(next);

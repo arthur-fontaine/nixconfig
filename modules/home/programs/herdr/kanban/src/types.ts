@@ -4,19 +4,17 @@ export type Column = (typeof COLUMNS)[number];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type Priority = 0 | 1 | 2 | 3;
 
-/** What Sonnet predicts a card will need, for the scheduler. */
+/** What a card needs, set by hand on the card, for the scheduler. Nothing predicts it. */
 export interface Factors {
   /** RAM the work will take on top of what's running, in GB. */
   ramGB: number;
   /** Resources only one card may hold at a time: "ios-simulator", "heavy-build", ... */
   exclusive: string[];
   notes: string;
-  /** What the person set by hand (the card's estimate included): a background estimate keeps it. */
-  manual?: ManualField[];
 }
 
-export const MANUAL_FIELDS = ["estimate", "ramGB", "exclusive"] as const;
-export type ManualField = (typeof MANUAL_FIELDS)[number];
+/** The exclusive resources the dialog offers; any lowercase name works. */
+export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
 
 export interface OrchestratorRef {
   terminal: string;
@@ -41,9 +39,6 @@ export interface Card {
   /** A project key (see projects.ts), or null until one is picked. */
   project: string | null;
   priority: Priority;
-  /** Estimated tokens, null until Sonnet has answered. */
-  estimate: number | null;
-  estimating: boolean;
   factors: Factors | null;
   column: Column;
   createdAt: number;
@@ -62,20 +57,12 @@ export interface Settings {
   maxInProgress: number;
   /** Cards start only while at least this much RAM stays free (GB). */
   minFreeRamGB: number;
-  /** Tokens the cards started within the window may add up to. */
-  tokenBudget: number;
-  budgetWindowHours: number;
-  /** What a card not estimated yet counts as. */
-  defaultEstimate: number;
   mcpEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   maxInProgress: 2,
   minFreeRamGB: 4,
-  tokenBudget: 2_000_000,
-  budgetWindowHours: 5,
-  defaultEstimate: 100_000,
   mcpEnabled: false,
 };
 

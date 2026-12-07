@@ -20,7 +20,7 @@ Backlog → **To-do** → **In progress** → **Review** → Done
 - **In progress**: the card's prompt was sent to its project's orchestrator, the Pi
   chat named `<repo>-project-orchestrator` (nix-sidebar's naming). If it isn't
   running, the daemon starts it the way the sidebar does: its own space at the repo's
-  root, `pi --name … --append-system-prompt ~/.pi/agent/orchestrator/project.md`.
+  root, `pi --name … --role project-orchestrator` (herdr/roles/project-orchestrator.md).
 - **Review**: only the orchestrator puts a card there, by running
   `herdr-kanban review <id> "<summary>"` when the work is done (the prompt it gets
   says so).
@@ -39,7 +39,6 @@ clients' token hashes), written atomically (temp file + rename).
 | `HERDR_KANBAN_MCP_PORT` | `7744` | MCP, all interfaces, only while enabled |
 | `HERDR_KANBAN_NAME` | `Herdr Kanban` | the Bonjour instance name |
 | `HERDR_KANBAN_CLI` | `herdr-kanban` | how the orchestrator's prompt says to call `review` |
-| `HERDR_KANBAN_ESTIMATOR` | `pi --print --model sonnet …` | argv, space-separated or a JSON array; the prompt is appended |
 | `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
 
 Why TypeScript without a build: Node 24 strips types itself, so `src/*.ts` run as they
@@ -60,28 +59,19 @@ reasons of those that object are shown on the card (`waiting`). A factor is
   orchestrator isn't `working`, `blocked` or `error` (`herdr-app ls`).
 - **free-ram**: free RAM (`vm_stat`: free + inactive + speculative + purgeable) minus
   what cards started this pass need ≥ `minFreeRamGB` (default 4) + the card's
-  predicted `ramGB`.
-- **token-budget**: estimated tokens of the cards started in the last
-  `budgetWindowHours` (5) + this card's ≤ `tokenBudget` (2M). A card without an
-  estimate counts as `defaultEstimate` (100k).
+  `ramGB`.
 - **exclusive**: no running card holds a resource it needs (`ios-simulator`,
   `android-emulator`, `heavy-build`, `browser`, `docker`).
 - **retry-after-error** (daemon side): a failed dispatch waits 2 minutes.
 
 Dragging a card to In progress by hand starts it at once, whatever the factors say.
 
-**Estimates**: on creation, and when the prompt changes, Sonnet (`pi --print --model
-sonnet`, no session, no tools) answers `{tokens, ramGB, exclusive, notes}` for the
-card, one card at a time in the background; the answer is cached on the card.
-
-**Edited by hand**: the card dialog (or `PATCH`, `update_card`, `herdr-kanban set`)
-changes a card's `estimate`, `factors.ramGB` (0-512) and `factors.exclusive` (lowercase
-slugs, deduplicated; any name works, the ones above are those Sonnet picks from). What
-differs from the card's values is listed in `factors.manual` (`estimate`, `ramGB`,
-`exclusive`): a background estimate keeps those as set and fills in the rest. "Estimate
-again" (`POST /api/cards/:id/estimate`) drops them for Sonnet's answer, and a new prompt
-drops them with the rest of the estimate. The scheduler uses edited values at its next pass,
-which the edit triggers.
+**What a card needs** is set by hand, and by nothing else: no model predicts it, and
+tokens aren't counted at all. The card dialog (or `PATCH`, `update_card`, `herdr-kanban
+set`) sets `factors.ramGB` (0-512) and `factors.exclusive` (lowercase slugs,
+deduplicated; any name works, the dialog offers the ones above). The scheduler uses them at
+its next pass, which the edit triggers. A state file from when Sonnet estimated cards and a
+token budget capped them reads without those fields.
 
 ## Local API
 
@@ -96,14 +86,13 @@ cross-origin without a preflight, which is never answered).
 | `GET /api/cards` | all cards |
 | `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, attachments? }` → the card (201) |
 | `GET /api/cards/:id` | one card |
-| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, attachments?, estimate? (tokens, 1 to 100M), factors?: {ramGB?, exclusive?}}`; `estimate` and `factors` are marked as edited (above) |
+| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, attachments?, factors?: {ramGB?, exclusive?}}` |
 | `DELETE /api/cards/:id` | the card and its attached files |
 | `POST /api/attachments` | `{path, name?}`: copies that local file (absolute path, 512 MB at most) into the staging area → `{id, name, size, mime, path}` (201) |
 | `DELETE /api/attachments/:id` | throws a staged file away |
 | `POST /api/cards/:id/move` | `{column}`: `backlog`, `todo`, `in_progress` (starts it now), `done`. Not `review`. |
 | `POST /api/cards/:id/review` | `{summary}`: the orchestrator's report, the only way to Review |
-| `POST /api/cards/:id/estimate` | ask Sonnet again (202) |
-| `GET /api/settings`, `PATCH /api/settings` | `{maxInProgress, minFreeRamGB, tokenBudget, budgetWindowHours, defaultEstimate, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
+| `GET /api/settings`, `PATCH /api/settings` | `{maxInProgress, minFreeRamGB, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
 | `GET /api/projects` | `[{key, name, root}]`, from Herdr's spaces (`herdr-app ls`), the sidebar's project spaces (`nix.orchestrators` in Herdr's `shared.json`) and repos added by hand |
 | `POST /api/projects` | `{folder}`: add the repo that folder is in |
 | `POST /api/projects/refresh` | look at Herdr's spaces again now |
@@ -113,7 +102,7 @@ cross-origin without a preflight, which is never answered).
 Errors are `{error}` with 400 (bad input), 404, 413, 415, 429 (pairing rate limit) or 500.
 
 A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent),
-estimate (tokens | null), estimating, factors ({ramGB, exclusive, notes, manual?} | null),
+factors ({ramGB, exclusive, notes} | null),
 column, createdAt, updatedAt, movedAt, startedAt, orchestrator ({terminal, name,
 space} | null), review (summary | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
@@ -146,7 +135,7 @@ Pairing, like a Chromecast:
 
 Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, project?}`,
 `get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo}`,
-`update_card {id, title?, prompt?, project?, priority?, estimate?, factors?: {ramGB?, exclusive?}}`, `move_card {id, column}` (not to Review).
+`update_card {id, title?, prompt?, project?, priority?, factors?: {ramGB?, exclusive?}}`, `move_card {id, column}` (not to Review).
 
 ## CLI
 
@@ -156,7 +145,7 @@ herdr-kanban ls [column] [--json]
 herdr-kanban show <id>
 herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo]
 herdr-kanban move <id> <column>
-herdr-kanban set <id> [--tokens 250k] [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none]
+herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none]
 herdr-kanban projects
 herdr-kanban add-project <folder>
 herdr-kanban daemon

@@ -1,0 +1,9 @@
+{
+	"source": "threads/model.json workerRule.measuredBy",
+	"measuredBy": "node token-audit/spend.js 7, et son successeur `spend.js 7 --by-thread`, qui reste à écrire : il regroupe chaque worker sous son thread via le parent hc noté dans session_info (aujourd'hui spend.js ne relie pas un worker à son thread : rôle déduit du nom et du premier message). Cibles : médiane « ctx first » des workers ≤ 25k ; « ctx max » d'un worker ≤ 400k (sa compaction) ; adv = 0 pour les workers ; part « hc worker » ≤ 25 % du total pondéré ; pour un thread avec workers, Σ workers ≤ 50 % du coût du thread lui-même.",
+	"workerFirstCtxMedianMax": 25000,
+	"workerMaxCtxMax": 400000,
+	"workerAdvisorCalls": 0,
+	"workerShareMax": 0.25,
+	"threadWorkersShareMax": 0.5
+}

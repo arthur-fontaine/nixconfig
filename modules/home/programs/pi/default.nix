@@ -28,6 +28,9 @@ let
     # Every message typed during a run reaches the model in its next request, as Claude Code
     # takes every queued message at once; one at a time, a second steer waited a request more.
     steeringMode = "all";
+    # Where pi --role finds its definitions (extensions/roles): the folders other modules
+    # declare, Herdr's roles for one.
+    roles.paths = config.nixconfig.pi.rolePaths;
     # Esc twice on an empty prompt opens Rewind (extensions/rewind), not /tree.
     doubleEscapeAction = "none";
     # Selecting text with the mouse doesn't copy it.
@@ -36,8 +39,8 @@ let
     remoteControlAtStartup = true;
     # Keep the conversation in the Claude apps when Pi exits.
     remoteControlArchiveOnQuit = false;
-    # Pi's tool_search, for the tools kept out of the first request (exposure "deferred"):
-    # pi-subagents' SubagentWorkflow, a quarter of that request on its own (6k tokens).
+    # Pi's tool_search, for the tools kept out of the first request (exposure "deferred"),
+    # MCP servers' tools for one.
     defaultTools = [
       "+tool_search"
       "+codemode"
@@ -61,9 +64,6 @@ let
       # Pasted screenshots as [Image #N] markers with clickable links.
       # Patched (see piImageView below), so a local path rather than npm.
       "${piImageView}"
-      # Claude Code's subagents: the Agent tool, FleetView, /agents, @agent mentions.
-      # Patched (see piSubagents below), so a local path rather than npm.
-      "${piSubagents}"
       # Messages between running sessions. Installed only: extensions/intercom
       # loads it without its commands and adds the @session mentions.
       {
@@ -87,26 +87,6 @@ let
     } -C $out --strip-components=1
     patch -d $out -p1 < ${./patches/pi-image-view-draft-on-submit.patch}
   '';
-  # @tintinweb/pi-subagents 0.22.1 with patches/pi-subagents-fleet-refresh.patch, until a
-  # release fixes FleetView staying hidden for background agents, and
-  # patches/pi-subagents-deferred-workflow.patch: SubagentWorkflow's 6k-token description is
-  # loaded through tool_search when a workflow is asked for, not sent with every request. Pi doesn't patch npm
-  # packages, and a local package brings its own dependencies: croner and nanoid have none.
-  piSubagents =
-    let
-      npm = name: version: hash: pkgs.fetchurl {
-        url = "https://registry.npmjs.org/${name}/-/${baseNameOf name}-${version}.tgz";
-        inherit hash;
-      };
-    in
-    pkgs.runCommand "pi-subagents-0.22.1-patched" { } ''
-      mkdir -p $out/node_modules/croner $out/node_modules/nanoid
-      tar xzf ${npm "@tintinweb/pi-subagents" "0.22.1" "sha256-KB8kkjDbiiXsnbizAhByYNH9Ap900jyvVMTyLRXQe3k="} -C $out --strip-components=1
-      tar xzf ${npm "croner" "10.0.1" "sha256-1tk8KGEl/tVnuYaldv8dqnTnLVa7Y/4oJIyhfPywDO4="} -C $out/node_modules/croner --strip-components=1
-      tar xzf ${npm "nanoid" "5.1.16" "sha256-0/2cvcnmyPlhepLmsGowjFamLHRPdI45PRAgOGbBs/g="} -C $out/node_modules/nanoid --strip-components=1
-      patch -d $out -p1 < ${./patches/pi-subagents-fleet-refresh.patch}
-      patch -d $out -p1 < ${./patches/pi-subagents-deferred-workflow.patch}
-    '';
   # earendil-works/pi-claude-code with its patches: see pi-claude-code.nix.
   piClaudeCode = import ./pi-claude-code.nix { inherit pkgs; };
   # nedleeds/pi-compact-tools 0.16.7 with patches/pi-compact-tools-claude-bash.patch: bash
@@ -159,10 +139,6 @@ let
   autoEffortJson = (pkgs.formats.json { }).generate "pi-auto-effort.json" autoEffort;
   # Likewise auto-compact's, as Claude Code's AUTO_COMPACT_PROVIDER: Spisev.
   autoCompactJson = (pkgs.formats.json { }).generate "pi-auto-compact.json" { provider = "spisev"; };
-  # pi-subagents' global settings: no widget above the editor, since FleetView under it
-  # lists the same agents. Its /agents menu writes the project's .pi/subagents.json, which
-  # overrides this file, and never this file.
-  subagentsJson = (pkgs.formats.json { }).generate "pi-subagents.json" { widgetMode = "off"; };
   # Cmd+C copies Pi's own selection in fullscreen mode (copy-on-select is off), as in any
   # app; Ghostty passes cmd+c through when it has no selection of its own.
   keybindingsJson = (pkgs.formats.json { }).generate "pi-keybindings.json" {
@@ -297,6 +273,9 @@ let
     # The Mac doesn't idle-sleep while a run is going (its own caffeinate -i -w Pi, to agent_end):
     # asleep, the Claude Code stream dies and the run can end for good (extensions/keep-awake).
     keep-awake = ./extensions/keep-awake;
+    # pi --role <name>: a role's model, effort, tools, advisor, compaction and instruction, from
+    # the definitions in the roles.paths setting's folders.
+    roles = ./extensions/roles;
   };
   piVoice = import ./voice.nix { inherit pkgs lib; };
   # Pi loads the folder's extensions in directory order, unsorted, and each tool renderer
@@ -390,16 +369,13 @@ in
       (builtins.readFile ../claude/CLAUDE.md)
       (builtins.readFile ../claude/rules/context7.md)
       (builtins.readFile ./AGENTS.pi.md)
-    ]
-    # Anthropic's suggested executor prompt for the advisor tool, verbatim: without it the
-    # model under-calls the advisor on coding tasks. Only when Pi has an advisor.
-    + lib.optionalString (settings ? advisorModel) (builtins.readFile ./advisor.md);
+    ];
+    # No advisor prompt of our own: Claude Code already adds Anthropic's executor prompt
+    # ("# Advisor Tool") to its requests and pi-claude-code relays it, so appending it here
+    # sent it twice, against once in Claude Code.
     ".pi/agent/extensions".source = pkgs.linkFarm "pi-extensions" (
       extensions // { "package.json" = extensionsManifest; }
     );
-    # Role prompts for the orchestrator chats Herdr's sidebar opens on a worktree or a
-    # project click (pi --append-system-prompt).
-    ".pi/agent/orchestrator".source = ./orchestrator;
     ".pi/agent/skills".source = pkgs.linkFarm "pi-skills" skills;
   };
 
@@ -415,7 +391,6 @@ in
     ${merge mcpJson mcpPath}
     ${merge autoEffortJson "${config.home.homeDirectory}/.pi/agent/auto-effort.json"}
     ${merge autoCompactJson "${config.home.homeDirectory}/.pi/agent/auto-compact/config.json"}
-    ${merge subagentsJson "${config.home.homeDirectory}/.pi/agent/subagents.json"}
     ${merge keybindingsJson "${config.home.homeDirectory}/.pi/agent/keybindings.json"}
     ${merge compactToolsJson "${config.home.homeDirectory}/.pi/agent/compact-tools.json"}
   '';
