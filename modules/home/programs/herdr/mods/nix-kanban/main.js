@@ -322,7 +322,8 @@ export default class Kanban extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); }))
         .child(svg(ICON("loader")).size(11).flex_none().text_color(t.working).spin(900))
-        .child(line(div().flex_1().min_w(0)).child(agent?.name ?? "starting…"))
+        // A thread's own sentence about what it is doing (herdr-kanban status), else who has it.
+        .child(line(div().flex_1().min_w(0)).child(c.line ?? agent?.name ?? "starting…"))
         .when(status === "missing", (e) => e.child(div().flex_none().text_size(11).text_color(t.blocked).child("not running")))))
       .when(c.column === "review" && Boolean(c.review), (e) => e.child(line(div().pl(7).border_l(2).border_color(columnColor(t, "review")).text_color(t.foreground)).child(firstLine(c.review))));
   }

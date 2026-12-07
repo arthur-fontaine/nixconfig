@@ -1,9 +1,14 @@
-// herdr-kanban: talks to the daemon's local API. The orchestrators use `review`.
+// herdr-kanban: talks to the daemon's local API. The orchestrators use `review`; threads use
+// `status`, `claim`, `release` and `review`.
 import { PRIORITIES, type Card } from "./types.ts";
 
 const USAGE = `herdr-kanban: the Herdr kanban, from a shell
 
   herdr-kanban review <id> <summary>     the card's work is done: move it to Review
+  herdr-kanban status <id> <sentence>    what its thread is doing now, shown on its row
+  herdr-kanban claim <id> <resource>     take an exclusive resource (ios-simulator, heavy-build,
+                                         …); refused while another card holds it
+  herdr-kanban release <id> [resource]   give it back (all of them without one)
   herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-kanban show <id>                 one card, as JSON
   herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
@@ -52,6 +57,27 @@ export async function cli(argv: string[]) {
       if (!id || !words.length) throw new Error("usage: herdr-kanban review <id> <summary>");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/review`, { summary: words.join(" ") });
       console.log(`${c.id} moved to Review.`);
+      return;
+    }
+    case "status": {
+      const [id, ...words] = rest;
+      if (!id || !words.length) throw new Error("usage: herdr-kanban status <id> <one sentence>");
+      const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/status`, { line: words.join(" ") });
+      console.log(`${c.id}: ${c.line}`);
+      return;
+    }
+    case "claim": {
+      const [id, resource] = rest;
+      if (!id || !resource) throw new Error("usage: herdr-kanban claim <id> <resource>");
+      const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/claim`, { resource });
+      console.log(`${c.id} holds ${c.claims.join(", ")}`);
+      return;
+    }
+    case "release": {
+      const [id, resource] = rest;
+      if (!id) throw new Error("usage: herdr-kanban release <id> [resource]");
+      const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/release`, resource ? { resource } : {});
+      console.log(c.claims.length ? `${c.id} holds ${c.claims.join(", ")}` : `${c.id} holds nothing`);
       return;
     }
     case "ls": {

@@ -31,6 +31,7 @@ ${card.prompt.trim() || "(no details beyond the title)"}
 ${attachedText(card)}
 Your card id is ${card.id}. Report to the registry with exactly this command (it reaches the daemon that started you):
 ${cli} status ${card.id} "<one sentence>"
+${cli} claim ${card.id} <resource>   (then release ${card.id} <resource>)
 ${cli} review ${card.id} "<summary>"`;
 }
 

@@ -62,6 +62,10 @@ export interface Card {
   launch: Launch;
   orchestrator: OrchestratorRef | null;
   thread: ThreadRef | null;
+  /** What its thread says it is doing, in one sentence (`herdr-kanban status`). */
+  line: string | null;
+  /** Exclusive resources its thread took (`herdr-kanban claim`), freed when it leaves In progress. */
+  claims: string[];
   review: string | null;
   /** Why a To-do card hasn't started, from the last scheduler pass. */
   waiting: string[];

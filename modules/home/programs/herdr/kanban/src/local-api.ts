@@ -48,6 +48,9 @@ export function localApi(k: Kanban, hooks: LocalApiHooks): Server {
         if (id && !action && method === "DELETE") { k.remove(id); return send(res, 200, { ok: true }); }
         if (id && action === "move" && method === "POST") return send(res, 200, k.move(id, body.column as Column));
         if (id && action === "review" && method === "POST") return send(res, 200, k.review(id, body.summary));
+        if (id && action === "status" && method === "POST") return send(res, 200, k.status(id, body.line));
+        if (id && action === "claim" && method === "POST") return send(res, 200, k.claim(id, body.resource));
+        if (id && action === "release" && method === "POST") return send(res, 200, k.release(id, body.resource));
       }
       // A local file copied in for the card dialog; a card adopts it when saved with its id.
       if (what === "attachments") {

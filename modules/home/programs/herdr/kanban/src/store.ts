@@ -30,6 +30,7 @@ export interface CardInput {
 }
 
 const MAX_TEXT = 100_000;
+const MAX_LINE = 300;
 export const MAX_RAM_GB = 512;
 /** An exclusive resource's name: "ios-simulator", "my-gpu". */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -64,6 +65,8 @@ export class Store {
         ...c,
         launch: c.launch ?? "orchestrator",
         thread: c.thread ?? null,
+        line: c.line ?? null,
+        claims: c.claims ?? [],
         attachments: c.attachments ?? [],
         factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], notes: c.factors.notes ?? "" } : null,
       }));
@@ -129,7 +132,7 @@ export class Store {
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, thread: null, review: null, waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, line: null, claims: [], review: null, waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();
@@ -156,6 +159,8 @@ export class Store {
     c.movedAt = c.updatedAt = this.now();
     if (column !== "todo") c.waiting = [];
     if (column === "todo" || column === "backlog") c.error = null;
+    // Out of In progress, its thread's claims go back (claim.release).
+    if (column !== "in_progress") c.claims = [];
     this.changed_();
     return c;
   }
@@ -167,7 +172,41 @@ export class Store {
     c.review = summary.trim().slice(0, MAX_TEXT);
     c.movedAt = c.updatedAt = this.now();
     c.waiting = [];
+    c.claims = [];
     this.changed_();
+    return c;
+  }
+
+  /** The thread's one sentence about what it is doing now; its row shows it. */
+  status(id: string, line: string): Card {
+    const c = this.must(id);
+    if (typeof line !== "string" || !line.trim()) throw new StoreError("a status is one sentence");
+    c.line = line.trim().replace(/\s+/g, " ").slice(0, MAX_LINE);
+    this.changed_();
+    return c;
+  }
+
+  /** Who holds an exclusive resource: a card in progress that declared it or claimed it. */
+  holder(resource: string, except?: string): Card | undefined {
+    return this.state.cards.find((c) => c.id !== except && c.column === "in_progress" && (c.claims.includes(resource) || c.factors?.exclusive.includes(resource)));
+  }
+
+  /** A running card takes an exclusive resource, refused while another holds it (claim.take). */
+  claim(id: string, resource: string): Card {
+    const c = this.must(id);
+    if (typeof resource !== "string" || resource.length > MAX_SLUG || !SLUG.test(resource)) throw new StoreError(`${JSON.stringify(resource)} isn't a resource name (lowercase letters, digits and dashes, ${MAX_SLUG} at most)`);
+    if (c.column !== "in_progress") throw new StoreError(`${id} isn't in progress: only a running thread claims`, 409);
+    const other = this.holder(resource, id);
+    if (other) throw new StoreError(`${resource} is held by ${other.id} (${other.title.slice(0, 80)})`, 409);
+    if (!c.claims.includes(resource)) { c.claims = [...c.claims, resource]; this.changed_(); }
+    return c;
+  }
+
+  /** Gives back one resource, or all of them. */
+  release(id: string, resource?: string): Card {
+    const c = this.must(id);
+    const kept = resource ? c.claims.filter((r) => r !== resource) : [];
+    if (kept.length !== c.claims.length) { c.claims = kept; this.changed_(); }
     return c;
   }
 

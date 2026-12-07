@@ -42,7 +42,15 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
   `pi --name <slug> --role thread "<brief>"`, the brief being the card and the registry
   commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
 - **The card** keeps `thread: {slug, folder, branch, terminal, space}`; `orchestrator` stays
-  null. A thread needs no project, and the `orchestrator-free` factor ignores threads on
+  null.
+- **Its signals** (E12), by the CLI, which the brief gives in full (`--url` included), never by
+  `hc send`: nothing wakes a model.
+  - `status <id> "<one sentence>"`: the card's `line`, what its row shows.
+  - `claim <id> <resource>`: the card's `claims`. Refused (409) while another card in
+    progress holds it, by a claim or by its `factors.exclusive`; the `exclusive` factor counts
+    claims too. `release <id> [resource]` gives one back, or all. Review, Backlog and Done give
+    them all back.
+  - `review <id> "<summary>"`, as before: the only way to Review. A thread needs no project, and the `orchestrator-free` factor ignores threads on
   both sides. A start that fails goes back to To-do with its error.
 
 `kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
@@ -117,6 +125,9 @@ cross-origin without a preflight, which is never answered).
 | `DELETE /api/attachments/:id` | throws a staged file away |
 | `POST /api/cards/:id/move` | `{column}`: `backlog`, `todo`, `in_progress` (starts it now), `done`. Not `review`. |
 | `POST /api/cards/:id/review` | `{summary}`: the orchestrator's report, the only way to Review |
+| `POST /api/cards/:id/status` | `{line}`: what its thread is doing, one sentence (300 characters at most) |
+| `POST /api/cards/:id/claim` | `{resource}`: a running card takes an exclusive resource; 409 while another holds it |
+| `POST /api/cards/:id/release` | `{resource?}`: gives it back, or all of them |
 | `GET /api/settings`, `PATCH /api/settings` | `{maxInProgress, minFreeRamGB, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
 | `GET /api/projects` | `[{key, name, root}]`, from Herdr's spaces (`herdr-app ls`), the sidebar's project spaces (`nix.orchestrators` in Herdr's `shared.json`) and repos added by hand |
 | `POST /api/projects` | `{folder}`: add the repo that folder is in |
@@ -130,7 +141,7 @@ A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent
 factors ({ramGB, exclusive, notes} | null),
 column, launch (orchestrator | thread), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
-space} | null), review (summary | null), waiting (reasons), error, attachments
+space} | null), line (its thread's status | null), claims (resources), review (summary | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
 
 **Attachments**: files are the daemon's own copies. The card dialog stages each file it
@@ -167,6 +178,9 @@ Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, proj
 
 ```
 herdr-kanban review <id> <summary>
+herdr-kanban status <id> <sentence>
+herdr-kanban claim <id> <resource>
+herdr-kanban release <id> [resource]
 herdr-kanban ls [column] [--json]
 herdr-kanban show <id>
 herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]

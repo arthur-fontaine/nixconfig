@@ -56,7 +56,7 @@ export const FACTORS: Factor[] = [
     name: "exclusive",
     check: (c, _ctx, running) => {
       for (const res of c.factors?.exclusive ?? []) {
-        const holder = running.find((r) => r.factors?.exclusive.includes(res));
+        const holder = running.find((r) => r.factors?.exclusive.includes(res) || r.claims?.includes(res));
         if (holder) return `${res} held by ${holder.id}`;
       }
       return null;

@@ -127,6 +127,22 @@ export class Kanban {
     return c;
   }
 
+  // A thread's signals (E12): what it is doing, and the exclusive resources it holds. None
+  // wakes a model: they are recorded, and the UI and the scheduler read them.
+  status(id: string, line: string): Card { return this.store.status(id, line); }
+
+  claim(id: string, resource: string): Card {
+    const c = this.store.claim(id, resource);
+    this.log(`${id} claims ${resource}`);
+    return c;
+  }
+
+  release(id: string, resource?: string): Card {
+    const c = this.store.release(id, resource);
+    this.poke();
+    return c;
+  }
+
   remove(id: string) {
     this.store.remove(id);
     this.attachments.removeCard(id);
