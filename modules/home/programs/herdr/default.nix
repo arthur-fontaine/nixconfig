@@ -60,21 +60,32 @@ let
   # The kanban's daemon and its `herdr-kanban` CLI (kanban/README.md). TypeScript run as it
   # is by Node 24 (type stripping), so there is no build step: nix only fetches the pnpm
   # dependencies (the MCP SDK) and runs the unit tests.
+  # kanban/src imports ../../conventions/*.js: conventions/ sits beside kanban/ in the source
+  # and beside lib/herdr-kanban in $out, so the same relative path resolves in both.
+  kanbanSrc = lib.fileset.toSource {
+    root = ./kanban;
+    fileset = lib.fileset.unions [ ./kanban/package.json ./kanban/pnpm-lock.yaml ./kanban/pnpm-workspace.yaml ./kanban/src ./kanban/test ];
+  };
   kanban = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "herdr-kanban";
     version = "0.1.0";
     src = lib.fileset.toSource {
-      root = ./kanban;
-      fileset = lib.fileset.unions [ ./kanban/package.json ./kanban/pnpm-lock.yaml ./kanban/pnpm-workspace.yaml ./kanban/src ./kanban/test ];
+      root = ./.;
+      fileset = lib.fileset.unions [ ./kanban/package.json ./kanban/pnpm-lock.yaml ./kanban/pnpm-workspace.yaml ./kanban/src ./kanban/test ./conventions ];
     };
+    sourceRoot = "source/kanban";
     nativeBuildInputs = [ pkgs.nodejs_24 pkgs.pnpm_10 pkgs.pnpmConfigHook pkgs.makeWrapper ];
     pnpmDeps = pkgs.fetchPnpmDeps {
-      inherit (finalAttrs) pname version src;
+      inherit (finalAttrs) pname version;
+      # Only the lockfile matters here: kanban/ alone keeps this hash apart from conventions/.
+      src = kanbanSrc;
       pnpm = pkgs.pnpm_10;
       fetcherVersion = 4;
       hash = "sha256-XoeN3WKVfSi95agvcVF7ZLzAn0TgVxAyqlAZnojS/hQ=";
     };
     doCheck = true;
+    # The thread tests make worktrees in scratch repos.
+    nativeCheckInputs = [ pkgs.git ];
     checkPhase = ''
       runHook preCheck
       node --test test/*.test.ts
@@ -84,6 +95,8 @@ let
       runHook preInstall
       mkdir -p $out/lib/herdr-kanban $out/bin
       cp -R package.json src node_modules $out/lib/herdr-kanban/
+      mkdir -p $out/lib/conventions
+      cp ../conventions/*.js ../conventions/*.json $out/lib/conventions/
       makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/herdr-kanban --add-flags $out/lib/herdr-kanban/src/cli.ts
       runHook postInstall
     '';
