@@ -64,7 +64,7 @@ export class Store {
       const cards = (s.cards ?? []).map(({ estimate: _e, estimating: _s, ...c }: Card & { estimate?: unknown; estimating?: unknown }) => ({
         ...c,
         launch: c.launch ?? "orchestrator",
-        thread: c.thread ?? null,
+        thread: c.thread ? { ...c.thread, session: c.thread.session ?? null } : null,
         line: c.line ?? null,
         claims: c.claims ?? [],
         workers: c.workers ?? [],

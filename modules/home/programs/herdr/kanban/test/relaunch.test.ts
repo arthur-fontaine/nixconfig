@@ -1,0 +1,110 @@
+// O15: a card that starts again (back from Review or Backlog) never gets a second
+// `pi --name <slug>`: its Pi still running is shown, a closed one is resumed from its session.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Kanban } from "../src/kanban.ts";
+import type { ThreadHost } from "../src/thread.ts";
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "kanban-relaunch-"));
+  const h = {
+    opened: [] as { slug: string; argv: string[]; space: string | null | undefined }[],
+    focused: [] as string[], killed: [] as string[],
+    // What hc says of each terminal's program: true runs, false exited (or gone), null unknown.
+    running: new Map<string, boolean | null>(),
+  };
+  const host: ThreadHost = {
+    async open(slug, _folder, argv, space) {
+      h.opened.push({ slug, argv, space });
+      const terminal = `t${h.opened.length}`;
+      h.running.set(terminal, true);
+      return { terminal, space: space ?? `sp${h.opened.length}` };
+    },
+    async running(t) { return h.running.has(t) ? h.running.get(t)! : false; },
+    async focus(t) { h.focused.push(t); },
+    async terminals() { return []; },
+    async kill(t) { h.killed.push(t); h.running.delete(t); },
+  };
+  const k = new Kanban({
+    dir, log: () => {}, ram: async () => 64, threads: host, home: join(dir, "home"), cli: "hk",
+    herdr: { ls: async () => null, send: async () => { throw new Error("no"); }, start: async () => { throw new Error("no"); } },
+  });
+  return { k, h, done: async () => { await k.settled(); await k.store.flush(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+async function started(k: Kanban, id: string, terminal: string) {
+  for (let i = 0; i < 100 && k.store.get(id)!.thread?.terminal !== terminal; i++) await new Promise((r) => setTimeout(r, 10));
+  await k.settled();
+  return k.store.get(id)!;
+}
+
+test("a card back from Review whose Pi still runs: its thread is shown, nothing opens", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    const first = (await started(k, c.id, "t1")).thread!;
+    await k.review(c.id, "done");
+    k.move(c.id, "in_progress");
+    await new Promise((r) => setTimeout(r, 50));
+    await k.settled();
+    assert.equal(h.opened.length, 1, "no second pi --name");
+    assert.deepEqual(h.focused, ["t1"]);
+    assert.deepEqual(k.store.get(c.id)!.thread, first);
+    assert.equal(k.store.get(c.id)!.column, "in_progress");
+  } finally { await done(); }
+});
+
+test("a card back from Backlog whose Pi exited: its session is resumed in its space, the old tab's shell closed", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    const first = (await started(k, c.id, "t1")).thread!;
+    k.move(c.id, "backlog");
+    h.running.set("t1", false); // Pi exited; hc keeps the tab's shell
+    k.move(c.id, "todo"); // the scheduler starts it again (no condition)
+    const again = (await started(k, c.id, "t2")).thread!;
+    assert.equal(h.opened.length, 2);
+    const argv = h.opened[1].argv;
+    assert.deepEqual(argv.slice(0, 7), ["pi", "--name", first.slug, "--role", "thread", "--session-id", first.session]);
+    assert.match(argv[7], /back in progress/);
+    assert.doesNotMatch(argv[7], /^Card k1 \(/, "the brief is in the session already");
+    assert.equal(h.opened[1].space, first.space, "back in its own space");
+    assert.deepEqual(h.killed, ["t1"]);
+    assert.deepEqual(again, { ...first, terminal: "t2" });
+    assert.deepEqual(h.focused, []);
+  } finally { await done(); }
+});
+
+test("when hc can't tell whether its Pi runs, nothing opens and the card waits in To-do", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    await started(k, c.id, "t1");
+    k.move(c.id, "backlog");
+    h.running.set("t1", null);
+    k.move(c.id, "in_progress");
+    for (let i = 0; i < 100 && !k.store.get(c.id)!.error; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.opened.length, 1);
+    assert.equal(k.store.get(c.id)!.column, "todo");
+    assert.match(k.store.get(c.id)!.error!, /can't tell whether/);
+  } finally { await done(); }
+});
+
+test("a thread started before sessions were recorded starts afresh, with one now", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Old one", launch: "thread" });
+    k.store.patch(c.id, { thread: { slug: "old-one", folder: "/x", branch: null, terminal: "t0", space: null, session: null } });
+    h.running.set("t0", false);
+    k.move(c.id, "in_progress");
+    const t = (await started(k, c.id, "t1")).thread!;
+    assert.match(String(t.session), /^[0-9a-f-]{36}$/);
+    assert.match(h.opened[0].argv[7], /^Card k1 \(/, "a fresh start gets the brief");
+  } finally { await done(); }
+});

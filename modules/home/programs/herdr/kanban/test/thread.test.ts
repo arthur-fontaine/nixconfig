@@ -47,6 +47,7 @@ test("a thread runs pi --name <slug> --role thread, its brief as the first messa
   const brief = threadBrief(card(), "herdr-kanban --url http://127.0.0.1:1");
   assert.deepEqual(threadArgv("fix", brief), ["pi", "--name", "fix", "--role", "thread", brief]);
   assert.deepEqual(threadArgv("fix", "b", ["node", "fake-pi.mjs"]), ["node", "fake-pi.mjs", "--name", "fix", "--role", "thread", "b"]);
+  assert.deepEqual(threadArgv("fix", "b", ["pi"], "s-1"), ["pi", "--name", "fix", "--role", "thread", "--session-id", "s-1", "b"]);
   assert.match(brief, /^Card k7 \(high priority\): Fix the login button/);
   assert.match(brief, /It does nothing on Safari\./);
   assert.match(brief, /herdr-kanban --url http:\/\/127\.0\.0\.1:1 status k7 "<one sentence>"/);
@@ -89,6 +90,8 @@ function fakeHost(fail = false) {
     },
     async terminals() { return []; },
     async kill() {},
+    async running() { return false; },
+    async focus() {},
   };
   return { host, opened };
 }
@@ -109,9 +112,11 @@ test("a thread card started by hand opens its thread, not an orchestrator", with
   const after = k.store.get(c.id)!;
   assert.equal(after.column, "in_progress");
   assert.equal(after.orchestrator, null);
-  assert.deepEqual(after.thread, { slug: "fix-the-login", folder: join(dir, "home/.herdr/threads/fix-the-login"), branch: null, terminal: "t1", space: "sp1" });
-  assert.deepEqual(opened[0].argv.slice(0, 5), ["pi", "--name", "fix-the-login", "--role", "thread"]);
-  assert.match(opened[0].argv[5], /hk review k1 "<summary>"/);
+  const { session, ...ref } = after.thread!;
+  assert.deepEqual(ref, { slug: "fix-the-login", folder: join(dir, "home/.herdr/threads/fix-the-login"), branch: null, terminal: "t1", space: "sp1" });
+  assert.match(String(session), /^[0-9a-f-]{36}$/, "its Pi session id is recorded, to resume it");
+  assert.deepEqual(opened[0].argv.slice(0, 7), ["pi", "--name", "fix-the-login", "--role", "thread", "--session-id", session]);
+  assert.match(opened[0].argv[7], /hk review k1 "<summary>"/);
   await k.store.flush();
 }));
 

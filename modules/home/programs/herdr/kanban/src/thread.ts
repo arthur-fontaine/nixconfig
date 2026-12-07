@@ -4,7 +4,7 @@
 // dispatch to project orchestrators (herdr.ts) until E19 makes it the only way.
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { CONV_THREAD_SLUG_MAX, convThreadDir, convThreadSlug, convWorktreesDir } from "../../conventions/thread.js";
 import { CONV_ROLES } from "../../conventions/roles.js";
@@ -21,7 +21,17 @@ export function threadSlug(card: Card, taken: Set<string>): string {
   return `${convThreadSlug(base.slice(0, CONV_THREAD_SLUG_MAX - suffix.length))}${suffix}`;
 }
 
-export const threadArgv = (slug: string, brief: string, pi: string[] = ["pi"]) => [...pi, "--name", slug, "--role", CONV_ROLES.thread, brief];
+/**
+ * `pi --name <slug> --role thread "<first message>"`, with `--session-id` when the thread has one:
+ * Pi opens the folder's session of that id, or makes it, so the same argv resumes it (O15).
+ */
+export const threadArgv = (slug: string, brief: string, pi: string[] = ["pi"], session?: string | null) =>
+  [...pi, "--name", slug, "--role", CONV_ROLES.thread, ...(session ? ["--session-id", session] : []), brief];
+
+/** A resumed thread's message: its session holds the brief already. */
+export function threadResumeText(card: Card, cli: string): string {
+  return `Card ${card.id} is back in progress (${card.title}). Pick up where you left off, and report with the same commands: ${cli} status/claim/review ${card.id} …`;
+}
 
 /** The thread's first message: its task, and the registry commands it reports with (thread.md). */
 export function threadBrief(card: Card, cli: string): string {
@@ -81,7 +91,15 @@ export interface HcTerminal { address: string; name?: string | null; parent?: st
 
 /** Where threads run: Herdr's window, and hc for their terminals. */
 export interface ThreadHost {
-  open(slug: string, folder: string, argv: string[]): Promise<{ terminal: string; space: string | null }>;
+  /** A tab running argv: in `space` when it still exists, else in a space of its own. */
+  open(slug: string, folder: string, argv: string[], space?: string | null): Promise<{ terminal: string; space: string | null }>;
+  /**
+   * Whether the terminal's program still runs: false when it's gone, or when only the shell
+   * hc keeps in a Herdr tab after its program exits is left; null when hc can't tell.
+   */
+  running(terminal: string): Promise<boolean | null>;
+  /** Shows the terminal in the window. */
+  focus(terminal: string): Promise<void>;
   terminals(): Promise<HcTerminal[] | null>;
   kill(terminal: string): Promise<void>;
 }
@@ -89,7 +107,13 @@ export interface ThreadHost {
 const json = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
 
 export const threadHost: ThreadHost = {
-  async open(slug, folder, argv) {
+  async open(slug, folder, argv, home) {
+    // A resumed thread goes back to its space, as a new tab.
+    if (home) {
+      const t = await run("herdr-app", ["do", "tab.new", "--space", home, "--name", slug, "--folder", folder, "--argv", JSON.stringify(argv), "--focus", "false"], { timeout: 30_000 });
+      const made = json(t.stdout);
+      if (t.code === 0 && made?.terminal) return { terminal: made.terminal, space: made.space ?? home };
+    }
     // A space of its own, named after it, left in the background: the registry starts it, the
     // person didn't ask to look at it now.
     const r = await run("herdr-app", ["do", "space.new", "--name", slug, "--folder", folder, "--tab", slug, "--argv", JSON.stringify(argv), "--focus", "false"], { timeout: 30_000 });
@@ -104,6 +128,19 @@ export const threadHost: ThreadHost = {
     if (h.code !== 0 || !made?.address) throw new Error(`couldn't start thread ${slug}: ${String(out?.error ?? r.stderr ?? "").slice(0, 200)} / ${(h.stderr || h.stdout).slice(0, 200)}`);
     return { terminal: made.address, space };
   },
+  async running(terminal) {
+    const r = await run("hc", ["get", "--json", terminal], { timeout: 10_000 });
+    const t = json(r.stdout);
+    if (r.code !== 0) return t?.error?.kind === "not_found" ? false : null;
+    if (!t) return null;
+    // A Herdr tab's terminal is a shell that runs the program, then stays (keep): the program
+    // runs while the foreground is another process than that shell.
+    return t.state === "live" && Boolean(t.foreground?.pid) && t.foreground.pid !== t.pid;
+  },
+  async focus(terminal) {
+    const r = await run("herdr-app", ["do", "agent.focus", "--terminal", terminal], { timeout: 10_000 });
+    if (r.code !== 0) throw new Error(`agent.focus ${terminal}: ${(r.stderr || r.stdout).slice(0, 200)}`);
+  },
   async terminals() {
     const r = await run("hc", ["ls", "--json"], { timeout: 10_000 });
     return r.code === 0 ? json(r.stdout)?.terminals ?? null : null;
@@ -114,10 +151,32 @@ export const threadHost: ThreadHost = {
   },
 };
 
-/** Starts a card's thread: its folder, then its tab. */
-export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string }): Promise<ThreadRef> {
-  const slug = card.thread?.slug ?? threadSlug(card, o.taken);
+export type ThreadStart = { ref: ThreadRef; how: "started" | "resumed" | "focused" };
+
+/**
+ * Starts a card's thread: its folder, then its tab. A card that had one (back from Review or
+ * Backlog) never gets a second `pi --name <slug>` (O15): its Pi still running is shown, a
+ * closed one is resumed from its session. When hc can't tell which, it throws, and the card
+ * waits in To-do for the next try.
+ */
+export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void }): Promise<ThreadStart> {
+  const prev = card.thread;
+  if (prev?.terminal) {
+    const running = await o.host.running(prev.terminal);
+    if (running === null) throw new Error(`can't tell whether thread ${prev.slug}'s Pi still runs in ${prev.terminal} (hc get failed)`);
+    if (running) {
+      await o.host.focus(prev.terminal).catch((e) => o.log?.(`${card.id}: ${(e as Error).message}`));
+      return { ref: prev, how: "focused" };
+    }
+  }
+  const slug = prev?.slug ?? threadSlug(card, o.taken);
   const { folder, branch } = await threadFolder(project, slug, o.home);
-  const { terminal, space } = await o.host.open(slug, folder, threadArgv(slug, threadBrief(card, o.cli), o.pi));
-  return { slug, folder, branch, terminal, space };
+  // A thread started before sessions were recorded can't be resumed: it starts afresh.
+  const resumed = Boolean(prev?.session);
+  const session = prev?.session ?? randomUUID();
+  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli);
+  const { terminal, space } = await o.host.open(slug, folder, threadArgv(slug, text, o.pi, session), prev?.space ?? null);
+  // The shell its old tab kept after Pi exited: closed, so the space keeps one tab for it.
+  if (prev?.terminal && prev.terminal !== terminal) await o.host.kill(prev.terminal).catch(() => {});
+  return { ref: { slug, folder, branch, terminal, space, session }, how: resumed ? "resumed" : "started" };
 }

@@ -337,9 +337,9 @@ export class Kanban {
       const project = card.project ? this.store.projects().find((p) => p.key === card.project) : null;
       if (card.project && !project) throw new Error("its project isn't known any more");
       const taken = new Set(this.store.cards().filter((c) => c.id !== card.id && c.thread).map((c) => c.thread!.slug));
-      const ref = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home });
+      const { ref, how } = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log });
       this.store.patch(card.id, { thread: ref });
-      this.log(`${card.id} → thread ${ref.slug} in ${ref.terminal} (${ref.folder})`);
+      this.log(`${card.id} → thread ${ref.slug} ${how} in ${ref.terminal} (${ref.folder})`);
     } catch (e) {
       const msg = (e as Error).message;
       this.log(`${card.id} thread start failed: ${msg}`);

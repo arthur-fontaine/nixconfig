@@ -36,6 +36,8 @@ export interface ThreadRef {
   branch: string | null;
   terminal: string;
   space: string | null;
+  /** Its Pi session id (`pi --session-id`), to resume it when the card starts again (O15). */
+  session: string | null;
 }
 
 export interface OrchestratorRef {

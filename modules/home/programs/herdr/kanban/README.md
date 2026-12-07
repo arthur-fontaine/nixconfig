@@ -39,10 +39,16 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
   `~/.herdr/worktrees/<project>`. Without a project: `~/.herdr/threads/<slug>`. One that is
   there already is reused, so a start that failed can run again.
 - **Its tab**: `herdr-app do space.new` (in the background) running
-  `pi --name <slug> --role thread "<brief>"`, the brief being the card and the registry
-  commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
-- **The card** keeps `thread: {slug, folder, branch, terminal, space}`; `orchestrator` stays
-  null.
+  `pi --name <slug> --role thread --session-id <uuid> "<brief>"`, the brief being the card and
+  the registry commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
+- **The card** keeps `thread: {slug, folder, branch, terminal, space, session}`; `orchestrator`
+  stays null.
+- **Starting again** (O15), back from Review or Backlog: never a second `pi --name <slug>`. If its
+  Pi still runs (`hc get`: the terminal's foreground is another process than the shell a Herdr
+  tab keeps after its program exits), `herdr-app do agent.focus` shows it. Otherwise the same
+  argv with the same `--session-id` resumes its session (Pi opens the folder's session of that
+  id), in a new tab of its space, with a short "back in progress" message; the old tab's shell
+  is closed. When hc can't tell, nothing opens and the card waits in To-do with why.
 - **Its signals** (E12), by the CLI, which the brief gives in full (`--url` included), never by
   `hc send`: nothing wakes a model.
   - `status <id> "<one sentence>"`: the card's `line`, what its row shows.
