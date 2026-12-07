@@ -123,7 +123,22 @@ export class Kanban {
     return c;
   }
 
-  review(id: string, summary: string): Card {
+  /**
+   * The thread's own way to Review, refused while hc shows it live workers (O14): their exit
+   * notes would wake it, at full context, right after its review, and hc has no silent kill.
+   * When hc can't be read the review goes through: the reap stays the safety net.
+   */
+  async review(id: string, summary: string): Promise<Card> {
+    const before = this.store.get(id);
+    if (!before) throw new StoreError(`no card ${id}`, 404);
+    const t = before.column === "in_progress" ? Kanban.threadTerminal(before) : null;
+    if (t) {
+      const alive = ((await this.threads.terminals()) ?? []).filter((x) => x.parent === t && x.address !== t);
+      if (alive.length) {
+        const names = alive.map((w) => `${w.address}${w.name ? ` (${w.name})` : ""}`).join(", ");
+        throw new StoreError(`${id} still has live workers: ${names}. Stop them first (hc kill <t> for each), then run review again.`, 409);
+      }
+    }
     const c = this.store.review(id, summary);
     this.log(`${id} → review: ${summary.slice(0, 120)}`);
     this.reap(c);

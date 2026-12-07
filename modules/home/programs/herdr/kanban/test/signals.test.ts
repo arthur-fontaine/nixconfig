@@ -50,7 +50,7 @@ test("a claim is refused while another running card holds the resource, by claim
   assert.throws(() => k.claim(idle.id, "docker"), /isn't in progress/);
 }));
 
-test("release gives back one resource or all; leaving In progress gives them all back", withKanban((k) => {
+test("release gives back one resource or all; leaving In progress gives them all back", withKanban(async (k) => {
   const a = running(k, "a");
   k.claim(a.id, "docker"); k.claim(a.id, "browser");
   assert.deepEqual(k.release(a.id, "docker").claims, ["browser"]);
@@ -59,7 +59,7 @@ test("release gives back one resource or all; leaving In progress gives them all
   for (const leave of [(id: string) => k.review(id, "done"), (id: string) => k.move(id, "backlog"), (id: string) => k.move(id, "done")]) {
     const c = running(k, "x");
     k.claim(c.id, "docker");
-    leave(c.id);
+    await leave(c.id);
     assert.deepEqual(k.store.get(c.id)!.claims, [], k.store.get(c.id)!.column);
   }
 }));

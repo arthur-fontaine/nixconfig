@@ -35,6 +35,8 @@ written to cache, plus brief and report).
   Workers share your worktree and claims: give them disjoint files.
 - hc is the only channel between you and workers: `hc wait <t>`, not polling; `hc send <t>`
   to answer one; stop the ones that are done.
+- **Stop every worker before `review`** (`hc kill <t>` for each child `hc ls` still shows):
+  the registry refuses a review while one is alive, since its exit note would wake you after.
 
 **A different task turns up**: propose a thread rather than doing it. The registry's
 `propose` command doesn't exist yet (it comes with step E16): until it does, ask the person

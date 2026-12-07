@@ -51,14 +51,29 @@ test("a thread's workers are hc's children of its terminal; a blocked thread nee
   assert.equal(k.store.get(b.id)!.needsYou, false);
 }));
 
-test("a thread's review closes its live workers, and only those", withHc(async (k, hc) => {
+test("a thread's review is refused while it has live workers, and goes through once they're stopped (O14)", withHc(async (k, hc) => {
   const a = running(k, thread("t1"));
-  hc.terminals = [live("t1", null), live("t5", "t1"), live("t6", "t1"), live("t7", "t2"), live("t8", null)];
-  await k.tick();
-  k.review(a.id, "done");
+  hc.terminals = [live("t1", null), live("t5", "t1", "working", "fix-tests"), live("t6", "t1"), live("t7", "t2"), live("t8", null)];
+  await assert.rejects(k.review(a.id, "done"), (e: any) => e.status === 409 && /t5 \(fix-tests\), t6/.test(e.message) && /hc kill/.test(e.message));
+  assert.equal(k.store.get(a.id)!.column, "in_progress");
+  assert.deepEqual(hc.killed, [], "the registry kills nothing on a refused review");
+  // The thread stops its own workers; others' children don't count.
+  hc.terminals = hc.terminals.filter((t) => t.parent !== "t1");
+  await k.review(a.id, "done");
   await k.settled();
-  assert.deepEqual(hc.killed.sort(), ["t5", "t6"]);
-  assert.deepEqual(k.store.get(a.id)!.workers, []);
+  assert.equal(k.store.get(a.id)!.column, "review");
+  assert.deepEqual(hc.killed, []);
+}));
+
+test("a review goes through when hc can't be read: the reap is the safety net", withHc(async (k, hc) => {
+  const a = running(k, thread("t1"));
+  let reads = 0;
+  (k as any).threads.terminals = async () => (reads++ === 0 ? null : hc.terminals.map((t) => ({ ...t })));
+  hc.terminals = [live("t1", null), live("t5", "t1")];
+  await k.review(a.id, "done");
+  await k.settled();
+  assert.equal(k.store.get(a.id)!.column, "review");
+  assert.deepEqual(hc.killed, ["t5"], "the reap closed the worker the review couldn't see");
 }));
 
 test("stop (to Backlog), Done and delete reap too; other moves don't", withHc(async (k, hc) => {
@@ -82,7 +97,7 @@ test("a card without a thread terminal reaps nothing, whatever runs without a pa
   const orch = running(k, { orchestrator: { terminal: "t1", name: "app-project-orchestrator", space: null } });
   const empty = running(k, { launch: "thread", thread: { slug: "s", folder: "/f", branch: null, terminal: "", space: null } });
   const none = running(k, { launch: "thread", thread: null });
-  for (const c of [orch, empty, none]) k.review(c.id, "done");
+  for (const c of [orch, empty, none]) await k.review(c.id, "done");
   await k.settled();
   assert.deepEqual(hc.killed, []);
 }));

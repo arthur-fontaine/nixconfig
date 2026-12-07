@@ -50,12 +50,14 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
     progress holds it, by a claim or by its `factors.exclusive`; the `exclusive` factor counts
     claims too. `release <id> [resource]` gives one back, or all. Review, Backlog and Done give
     them all back.
-  - `review <id> "<summary>"`, as before: the only way to Review.
+  - `review <id> "<summary>"`, as before: the only way to Review. Refused (409) while hc shows
+    the thread live workers (O14): their exit notes would wake it right after its review. The
+    thread stops them first; when hc can't be read, the review goes through.
 - **Its workers** (E13): at every pass, the registry reads `hc ls --json`. The terminals whose
   `parent` is the thread's are its `workers` (`{terminal, name, status}`), and a thread that is
   `blocked` in hc `needsYou` (the registry's own rule until `conventions/status.js`, E27).
   When the thread leaves In progress (review, Backlog, Done, deleted), the registry reads hc
-  again and closes its live workers with `hc kill` (`worker.reap`). Only the children of a
+  again and closes its live workers with `hc kill` (`worker.reap`), a safety net behind O14. Only the children of a
   thread card's own terminal: an orchestrator card, or a thread card without a terminal,
   closes nothing. A thread needs no project, and the `orchestrator-free` factor ignores threads on
   both sides. A start that fails goes back to To-do with its error.
@@ -208,7 +210,7 @@ pnpm test                          # unit: scheduler, pairing, store, adapters, 
 node test/live/mcp-check.ts        # a real daemon on 17742/17743: Bonjour, pairing, auth, MCP on/off
 node test/live/dispatch-check.ts   # Herdr open: a card to a scratch repo's orchestrator and back to Review
 node test/live/thread-start.ts --port 17752   # E11: a thread card gets its worktree and pi --role thread
-node test/live/workers.ts --port 17752        # E13: a thread's hc child is its worker, reaped at review
+node test/live/workers.ts --port 17752        # E13, O14: a thread's hc child is its worker; review refused while it lives, reaped at a stop
 ```
 
 The thread checks start their own daemon (`--bin` for an installed one; from `src/` it needs
