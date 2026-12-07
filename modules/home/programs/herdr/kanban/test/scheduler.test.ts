@@ -8,7 +8,7 @@ const NOW = 1_800_000_000_000;
 let n = 0;
 const card = (o: Partial<Card> = {}): Card => ({
   id: `k${++n}`, title: "t", prompt: "p", project: "repo-a", priority: 1,
-  estimate: 10_000, estimating: false, factors: { ramGB: 0, exclusive: [], notes: "" },
+  factors: { ramGB: 0, exclusive: [], notes: "" },
   column: "todo", createdAt: NOW - HOUR, updatedAt: NOW - HOUR, movedAt: NOW - HOUR,
   startedAt: null, orchestrator: null, review: null, waiting: [], error: null, ...o,
 });
@@ -76,21 +76,8 @@ test("free RAM must stay above the threshold plus what the card needs", () => {
   assert.deepEqual(ids(plan(ctx([x, y], { freeRamGB: 8 })).start), [x.id]);
 });
 
-test("the token budget counts what started in the window", () => {
-  const settings = { ...DEFAULT_SETTINGS, tokenBudget: 100_000, budgetWindowHours: 5, maxInProgress: 9 };
-  const spent = card({ project: "z", column: "done", startedAt: NOW - HOUR, estimate: 70_000 });
-  const old = card({ project: "y", column: "done", startedAt: NOW - 6 * HOUR, estimate: 500_000 });
-  const fits = card({ project: "a", estimate: 30_000 });
-  const tooBig = card({ project: "b", priority: 3, estimate: 40_000 });
-  const r = plan(ctx([spent, old, fits, tooBig], { settings }));
-  assert.deepEqual(ids(r.start), [fits.id]);
-  assert.match(r.waiting.get(tooBig.id)!.join(), /token/i);
-});
-
-test("a card not estimated yet counts as the default estimate", () => {
-  const settings = { ...DEFAULT_SETTINGS, tokenBudget: 50_000, defaultEstimate: 60_000 };
-  const a = card({ estimate: null });
-  assert.match(plan(ctx([a], { settings })).waiting.get(a.id)!.join(), /token/i);
+test("no factor is about tokens: nothing predicts them", () => {
+  assert.deepEqual(FACTORS.map((f) => f.name), ["project", "max-in-progress", "orchestrator-free", "free-ram", "exclusive"]);
 });
 
 test("cards needing the same exclusive resource never run together", () => {

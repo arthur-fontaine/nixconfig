@@ -10,7 +10,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, settings, run, props, shared, setShared, spaces, openOverlay, closeOverlay, notify, pickFolder, layout, nextCommand, exec, appHome } from "herdr";
-import { KNOWN_EXCLUSIVE, estimateDraft, estimateEdits, isEdited, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, kTokens, ago, byColumn, neighbor, projectName, factorChips, livePending, spacedCode, parseNumber, unrecordedSpaces, SIDE_ORDER, isFolded, waitLabel, waitLabels, firstLine } from "./model.js";
+import { KNOWN_EXCLUSIVE, factorsDraft, factorsEdits, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, ago, byColumn, neighbor, projectName, factorChips, livePending, spacedCode, parseNumber, unrecordedSpaces, SIDE_ORDER, isFolded, waitLabel, waitLabels, firstLine } from "./model.js";
 import { paneRadius } from "../_lib/pane.js";
 import { tipText } from "../_lib/tip.js";
 
@@ -127,7 +127,6 @@ export default class Kanban extends View {
 
   react(s, cx) {
     if (this.mode === "edit" && !this.loaded) this.fillEditor(s, cx);
-    else if (this.mode === "edit") this.followEstimate(s);
     if (this.mode === "settings" && !this.fields) this.fillSettings(s);
     // For the sidebar switcher's needs-you dot.
     const review = s.cards.filter((c) => c.column === "review").length;
@@ -310,9 +309,7 @@ export default class Kanban extends View {
         .child(h_flex().flex_none().gap(4).items_center()
           .child(div().size(6).rounded(3).bg(prio))
           .child(div().text_color(c.priority === 3 ? t.blocked : t.dim).child(PRIORITIES[c.priority])))
-        .child(div().flex_1())
-        .when(c.estimate != null, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).opacity(0.8).tooltip("Estimated tokens").child(`~${kTokens(c.estimate)}`)))
-        .when(c.estimating, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).frames(["·", "··", "···"], 400))))
+        .child(div().flex_1()))
       .when(c.column === "todo", (e) => e.child(c.error
         ? line(div().text_color(t.blocked)).child(c.error)
         : h_flex().gap(5).items_center().text_color(c.waiting.length ? t.muted : t.foreground)
@@ -451,12 +448,9 @@ export default class Kanban extends View {
           .when(Boolean(back), (e) => e.child(this.iconButton(`back-${c.id}`, "chevron-left", `To ${COLUMNS.find((x) => x.id === back).name}`, (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: back }), t, { size: 18, iconSize: 11 })))
           .when(Boolean(next), (e) => e.child(this.iconButton(`next-${c.id}`, "chevron-right", `To ${COLUMNS.find((x) => x.id === next).name}`, (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: next }), t, { size: 18, iconSize: 11 })))))
       .child(div().text_size(13).text_color(c.column === "done" ? t.muted : t.foreground).child(c.title))
-      .when(chips.length > 0 || c.estimating, (e) => e.child(h_flex().flex_wrap().gap(4)
+      .when(chips.length > 0, (e) => e.child(h_flex().flex_wrap().gap(4)
         .children(chips.map((x, i) => div().id(`chip-${c.id}-${i}`).h(18).px(6).rounded(4).bg(t.raised).flex().items_center().text_size(10.5).text_color(t.muted)
-          .when(i === 0 && Boolean(c.factors?.notes), (e) => e.tooltip(tipText(c.factors.notes))).child(x)))
-        .when(isEdited(c), (e) => e.child(div().id(`edited-${c.id}`).h(18).flex().items_center().text_color(t.dim).tooltip("Estimate set by hand")
-          .child(svg(ICON("pen")).size(10))))
-        .when(c.estimating, (e) => e.child(div().h(18).px(6).flex().items_center().text_size(10.5).text_color(t.dim).frames(["sizing up", "sizing up.", "sizing up..", "sizing up..."], 400)))))
+          .when(i === 0 && Boolean(c.factors?.notes), (e) => e.tooltip(tipText(c.factors.notes))).child(x)))))
       .when(c.column === "todo" && c.waiting.length > 0, (e) => e.child(v_flex().gap(2)
         .tooltip(tipText(c.waiting.join("\n")))
         .children(waitLabels(c).map((w) => h_flex().gap(5).items_start().text_size(11.5).text_color(t.muted)
@@ -498,12 +492,10 @@ export default class Kanban extends View {
     this.project = null;
     this.priority = 1;
     this.column = p.column === "backlog" ? "backlog" : "todo";
-    // The estimate's fields: what they showed when filled (`sized`), to send only what changed.
-    this.tokens = InputState.new({ placeholder: "not sized" });
+    // What the card needs: what the fields showed when filled (`sized`), to send only what changed.
     this.ram = InputState.new({ placeholder: "0" });
     this.exclusive = [];
     this.sized = null;
-    this.sizedFrom = null;
     this.adding = false;
     this.other = InputState.new({ placeholder: "another…" });
     this.other.on("submit", (_e, cx) => this.addOther(cx));
@@ -520,32 +512,22 @@ export default class Kanban extends View {
     this.priority = c.priority;
     this.column = c.column;
     this.files = (c.attachments ?? []).map((a) => ({ ...a }));
-    this.fillEstimate(c);
+    this.fillFactors(c);
     cx.spawn(async (cx) => {
       for (const f of this.files) await this.preview(f);
       cx.notify();
     });
   }
 
-  // ---- The estimate ----
+  // ---- What the card needs ----
 
-  fillEstimate(c) {
-    this.sized = estimateDraft(c);
-    this.sizedFrom = JSON.stringify([c.estimate, c.factors]);
-    this.tokens.set_value(this.sized.tokens);
+  fillFactors(c) {
+    this.sized = factorsDraft(c);
     this.ram.set_value(this.sized.ram);
     this.exclusive = [...this.sized.exclusive];
   }
 
-  draftNow() { return { tokens: this.tokens.value(), ram: this.ram.value(), exclusive: this.exclusive }; }
-
-  // A new estimate (Estimate again, Sonnet answering) shows in fields the person hasn't touched.
-  followEstimate(s) {
-    const c = s.cards.find((x) => x.id === this.cardId);
-    if (!c || !this.sized || JSON.stringify([c.estimate, c.factors]) === this.sizedFrom) return;
-    const e = estimateEdits(this.draftNow(), this.sized);
-    if (!e.error && !Object.keys(e.body).length) this.fillEstimate(c);
-  }
+  draftNow() { return { ram: this.ram.value(), exclusive: this.exclusive }; }
 
   addResource(name, cx) {
     if (!this.exclusive.includes(name)) this.exclusive = [...this.exclusive, name];
@@ -563,7 +545,7 @@ export default class Kanban extends View {
     this.addResource(name, cx);
   }
 
-  estimateSection(c, t) {
+  factorsSection(c, t) {
     const small = (state, w) => Input.new(state).w(w).h(28).px(8).items_center().rounded(6).border_1().border_color(t.input).bg(t.background).text_size(12.5);
     const unit = (text) => div().text_size(11.5).text_color(t.dim).child(text);
     const resource = (x) => h_flex().id(`ex-${x}`).h(24).pl(8).pr(3).gap(4).flex_none().items_center().rounded(5).bg(t.raised).text_size(11.5)
@@ -576,24 +558,10 @@ export default class Kanban extends View {
       .text_size(11.5).text_color(t.muted).cursor_pointer().hover((h) => h.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => this.addResource(x, cx)).child(x);
     const missing = KNOWN_EXCLUSIVE.filter((x) => !this.exclusive.includes(x));
-    const edited = isEdited(c);
     return v_flex().gap(8)
+      .child(div().text_size(12).font_medium().text_color(t.muted).child("Needs"))
       .child(h_flex().gap(8).items_center()
-        .child(div().text_size(12).font_medium().text_color(t.muted).child("Estimate"))
-        .when(edited, (e) => e.child(h_flex().id("edited").h(18).px(6).gap(4).items_center().rounded(4).border_1().border_color(t.border)
-          .text_size(10.5).text_color(t.muted).tooltip(`Set by hand: ${c.factors.manual.map((m) => ({ estimate: "tokens", ramGB: "RAM", exclusive: "resources" })[m] ?? m).join(", ")}. Kept when Sonnet estimates in the background; Estimate again replaces it.`)
-          .child(svg(ICON("pen")).size(9)).child("edited")))
-        .when(c.estimating, (e) => e.child(div().text_size(11).text_color(t.dim).child("Sonnet is sizing it up…")))
-        .child(div().flex_1())
-        .child(div().id("reestimate").text_size(11).text_color(t.accent).cursor_pointer().hover((x) => x.opacity(0.8))
-          .tooltip(edited ? "Ask Sonnet again: its answer replaces the values set by hand" : "Ask Sonnet again")
-          .on_click((_e, cx) => this.act(cx, "POST", `/cards/${c.id}/estimate`, {})).child("Estimate again")))
-      .child(h_flex().gap(8).items_center()
-        .child(small(this.tokens, 96)).child(unit("tokens"))
-        .child(div().w(10))
-        .child(small(this.ram, 60)).child(unit("GB of RAM"))
-        .child(div().flex_1())
-        .child(div().text_size(11).text_color(t.dim).child("250k, 1.5M or 250000")))
+        .child(small(this.ram, 60)).child(unit("GB of RAM")))
       .child(h_flex().id("exclusive").gap(6).items_center().flex_wrap()
         .child(div().text_size(11.5).text_color(t.dim).tooltip("Only one running card may hold each").child("Holds"))
         .children(this.exclusive.map(resource))
@@ -730,7 +698,7 @@ export default class Kanban extends View {
       attachments: this.files.map((f) => f.id) };
     if (!body.title) { this.error = "A card needs a title."; cx.notify(); return; }
     if (this.cardId && this.sized) {
-      const e = estimateEdits(this.draftNow(), this.sized);
+      const e = factorsEdits(this.draftNow(), this.sized);
       if (e.error) { this.error = e.error; cx.notify(); return; }
       Object.assign(body, e.body);
     }
@@ -779,7 +747,7 @@ export default class Kanban extends View {
       .child(h_flex().gap(18).items_end()
         .child(field("Priority", this.segmented("prio", PRIORITIES.map((n, i) => [i, n]), this.priority, (v) => { this.priority = v; }, t)))
         .when(!c, (e) => e.child(field("Start", this.segmented("col", [["todo", "As soon as possible"], ["backlog", "Keep as an idea"]], this.column, (v) => { this.column = v; }, t)))))
-      .when(Boolean(c), (e) => e.child(this.estimateSection(c, t)))
+      .when(Boolean(c), (e) => e.child(this.factorsSection(c, t)))
       .when(Boolean(c?.review), (e) => e.child(div().pl(8).border_l(2).border_color(columnColor(t, "review")).text_size(12).child(c.review)))
       .when(Boolean(this.error), (e) => e.child(div().text_size(12).text_color(t.blocked).child(this.error))))
       .child(h_flex().gap(8).items_center()
@@ -796,9 +764,6 @@ export default class Kanban extends View {
     this.fields = {
       maxInProgress: InputState.new({ value: String(st.maxInProgress) }),
       minFreeRamGB: InputState.new({ value: String(st.minFreeRamGB) }),
-      tokenBudget: InputState.new({ value: kTokens(st.tokenBudget) }),
-      budgetWindowHours: InputState.new({ value: String(st.budgetWindowHours) }),
-      defaultEstimate: InputState.new({ value: kTokens(st.defaultEstimate) }),
     };
   }
 
@@ -807,12 +772,9 @@ export default class Kanban extends View {
     const v = {
       maxInProgress: parseNumber(f.maxInProgress.value(), { min: 1, integer: true }),
       minFreeRamGB: parseNumber(f.minFreeRamGB.value()),
-      tokenBudget: parseNumber(f.tokenBudget.value(), { min: 1, integer: true }),
-      budgetWindowHours: parseNumber(f.budgetWindowHours.value(), { min: 0.25 }),
-      defaultEstimate: parseNumber(f.defaultEstimate.value(), { integer: true }),
     };
     const bad = Object.entries(v).find(([, x]) => x === null);
-    if (bad) { this.error = "Each limit is a number (200k and 1.5M work too)."; cx.notify(); return; }
+    if (bad) { this.error = "Each limit is a number."; cx.notify(); return; }
     this.act(cx, "PATCH", "/settings", v, () => { this.saved = Date.now(); });
   }
 
@@ -856,11 +818,7 @@ export default class Kanban extends View {
       .child(section("When To-do cards start",
         h_flex().gap(12)
           .child(limit("maxInProgress", "Cards in progress at once", "across all projects"))
-          .child(limit("minFreeRamGB", "Free RAM to keep (GB)", "plus what a card needs")),
-        h_flex().gap(12)
-          .child(limit("tokenBudget", "Token budget", "estimated tokens per window"))
-          .child(limit("budgetWindowHours", "Budget window (hours)", "cards started within it count"))
-          .child(limit("defaultEstimate", "Card not sized yet", "counts as this many tokens"))))
+          .child(limit("minFreeRamGB", "Free RAM to keep (GB)", "plus what a card needs"))))
       .when(Boolean(this.error), (e) => e.child(div().text_size(12).text_color(t.blocked).child(this.error)))
       .child(div().flex_1())
       .child(h_flex().gap(8).items_center()

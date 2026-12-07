@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseVmStat } from "../src/system.ts";
-import { parseEstimate } from "../src/estimator.ts";
 import { distinct, projectOf, repoName, repoPath } from "../src/projects.ts";
 import { dispatchText, finishedTurn, sendArgs, findOrchestrator, orchestratorArgv, orchestratorName, type LsSpace } from "../src/herdr.ts";
 import type { Card } from "../src/types.ts";
@@ -16,15 +15,6 @@ Pages purgeable:                               65536.
 `;
   assert.equal(parseVmStat(text), 4);
   assert.equal(parseVmStat("nonsense"), null);
-});
-
-test("Sonnet's estimate is read from the first JSON object, cleaned", () => {
-  const r = parseEstimate('Sure!\n{"tokens": 120000.4, "ramGB": 6, "exclusive": ["ios-simulator", "a-spaceship"], "notes": "Xcode build"}');
-  assert.deepEqual(r, { tokens: 120000, factors: { ramGB: 6, exclusive: ["ios-simulator"], notes: "Xcode build" } });
-  assert.equal(parseEstimate("no idea"), null);
-  assert.equal(parseEstimate('{"a": 1} then {"tokens": 9, "notes": "x}y"} {"b": 2}')?.tokens, 9);
-  assert.equal(parseEstimate('{"tokens": "lots"}'), null);
-  assert.deepEqual(parseEstimate('{"tokens": 5000}')?.factors, { ramGB: 0, exclusive: [], notes: "" });
 });
 
 test("projects are named as nix-sidebar names them", () => {

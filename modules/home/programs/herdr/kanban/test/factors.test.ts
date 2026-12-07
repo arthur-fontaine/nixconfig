@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
 import { Store, StoreError } from "../src/store.ts";
 import { localApi } from "../src/local-api.ts";
-import type { Ask } from "../src/estimator.ts";
 
 function withDir(fn: (dir: string) => void | Promise<void>) {
   return async () => {
@@ -18,14 +17,11 @@ function withDir(fn: (dir: string) => void | Promise<void>) {
   };
 }
 
-const SONNET = '{"tokens": 400000, "ramGB": 6, "exclusive": ["ios-simulator", "heavy-build"], "notes": "an iOS build"}';
-
-// A kanban that never reaches Herdr; Sonnet answers what `answer` holds, when `gate` lets it.
-function kanban(dir: string, o: { answer?: () => string; ask?: Ask } = {}) {
+// A kanban that never reaches Herdr.
+function kanban(dir: string) {
   const started: string[] = [];
   const k = new Kanban({
     dir, log: () => {}, ram: async () => 64,
-    ask: o.ask ?? (async () => (o.answer ?? (() => SONNET))()),
     herdr: {
       ls: async () => null,
       send: async () => { throw new Error("no"); },
@@ -35,127 +31,63 @@ function kanban(dir: string, o: { answer?: () => string; ask?: Ask } = {}) {
   return { k, started };
 }
 
-const sized = (s: Store, title = "x") => {
-  const c = s.create({ title, prompt: "p" });
-  s.setEstimate(c.id, 400_000, { ramGB: 6, exclusive: ["ios-simulator", "heavy-build"], notes: "an iOS build" });
-  return c.id;
-};
-
-test("the estimate and factors can be edited, and are marked as edited", withDir((dir) => {
+test("a card's factors are set by hand, and nothing sets them otherwise", withDir((dir) => {
   const s = new Store(dir);
-  const id = sized(s);
-  const c = s.update(id, { estimate: 250_000, factors: { exclusive: ["heavy-build"] } });
-  assert.equal(c.estimate, 250_000);
-  assert.deepEqual(c.factors!.exclusive, ["heavy-build"]);
-  assert.equal(c.factors!.ramGB, 6);
-  assert.equal(c.factors!.notes, "an iOS build");
-  assert.deepEqual([...c.factors!.manual!].sort(), ["estimate", "exclusive"]);
-  s.update(id, { factors: { ramGB: 0 } });
-  assert.equal(s.get(id)!.factors!.ramGB, 0);
-  assert.deepEqual([...s.get(id)!.factors!.manual!].sort(), ["estimate", "exclusive", "ramGB"]);
+  const c = s.create({ title: "x", prompt: "p" });
+  assert.equal(c.factors, null);
+  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["heavy-build"] } }).factors, { ramGB: 0, exclusive: ["heavy-build"], notes: "" });
+  assert.deepEqual(s.update(c.id, { factors: { ramGB: 6 } }).factors, { ramGB: 6, exclusive: ["heavy-build"], notes: "" });
+  s.update(c.id, { title: "y" });
+  assert.equal(s.get(c.id)!.factors!.ramGB, 6);
 }));
 
-test("saving the same values marks nothing", withDir((dir) => {
+test("a prompt change keeps the factors the person set", withDir((dir) => {
   const s = new Store(dir);
-  const id = sized(s);
-  s.update(id, { title: "y", estimate: 400_000, factors: { ramGB: 6, exclusive: ["heavy-build", "ios-simulator"] } });
-  assert.equal(s.get(id)!.factors!.manual, undefined);
-  // A card not sized yet keeps no factors when nothing is set.
-  const b = s.create({ title: "b" });
-  s.update(b.id, { title: "bb" });
-  assert.equal(s.get(b.id)!.factors, null);
+  const c = s.create({ title: "x", prompt: "p" });
+  s.update(c.id, { factors: { ramGB: 2 } });
+  s.update(c.id, { prompt: "something else" });
+  assert.equal(s.get(c.id)!.factors!.ramGB, 2);
 }));
 
 test("exclusive names are deduplicated", withDir((dir) => {
   const s = new Store(dir);
-  const id = sized(s);
-  assert.deepEqual(s.update(id, { factors: { exclusive: ["docker", "docker", "my-gpu"] } }).factors!.exclusive, ["docker", "my-gpu"]);
+  const c = s.create({ title: "x" });
+  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["docker", "docker", "my-gpu"] } }).factors!.exclusive, ["docker", "my-gpu"]);
 }));
 
-test("bad estimates and factors are refused", withDir((dir) => {
+test("bad factors are refused, and a card has no estimate to set", withDir((dir) => {
   const s = new Store(dir);
-  const id = sized(s);
+  const c = s.create({ title: "x" });
   const bad: any[] = [
-    { estimate: 0 }, { estimate: -5 }, { estimate: 1.5 }, { estimate: "250k" }, { estimate: null }, { estimate: 1e9 },
+    { estimate: 250_000 },
     { factors: null }, { factors: [] }, { factors: { ramGB: -1 } }, { factors: { ramGB: 513 } }, { factors: { ramGB: "2" } },
     { factors: { exclusive: "ios-simulator" } }, { factors: { exclusive: ["iOS Simulator"] } }, { factors: { exclusive: [""] } },
     { factors: { exclusive: ["x".repeat(41)] } }, { factors: { exclusive: [3] } }, { factors: { notes: "mine" } }, { factors: { manual: [] } },
   ];
-  for (const b of bad) assert.throws(() => s.update(id, b), StoreError, JSON.stringify(b));
-  assert.equal(s.get(id)!.estimate, 400_000);
-  // A new card has no estimate to edit yet.
-  assert.throws(() => s.create({ title: "n", estimate: 5 } as any), StoreError);
+  for (const b of bad) assert.throws(() => s.update(c.id, b), StoreError, JSON.stringify(b));
+  assert.equal(s.get(c.id)!.factors, null);
+  assert.throws(() => s.create({ title: "n", factors: { ramGB: 1 } } as any), StoreError);
 }));
 
-test("a prompt change still drops the estimate, edited values included", withDir((dir) => {
-  const s = new Store(dir);
-  const id = sized(s);
-  s.update(id, { factors: { exclusive: [] } });
-  s.update(id, { prompt: "something else" });
-  assert.equal(s.get(id)!.estimate, null);
-  assert.equal(s.get(id)!.factors, null);
-}));
-
-test("a background estimate keeps the edited values", withDir(async (dir) => {
-  const s = new Store(dir);
-  const c = s.create({ title: "x" });
-  // Edited before Sonnet answered: only RAM.
-  s.update(c.id, { factors: { ramGB: 1 } });
-  s.setEstimate(c.id, 400_000, { ramGB: 6, exclusive: ["ios-simulator"], notes: "n" });
-  const f = s.get(c.id)!.factors!;
-  assert.equal(s.get(c.id)!.estimate, 400_000);
-  assert.equal(f.ramGB, 1);
-  assert.deepEqual(f.exclusive, ["ios-simulator"]);
-  assert.deepEqual(f.manual, ["ramGB"]);
-}));
-
-test("the daemon's background estimate never overwrites an edit made while Sonnet was thinking", withDir(async (dir) => {
-  let release!: () => void;
-  const gate = new Promise<void>((r) => { release = r; });
-  const { k } = kanban(dir, { ask: async () => { await gate; return SONNET; } });
-  const c = k.create({ title: "x", prompt: "p" });
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(k.store.get(c.id)!.estimating, true);
-  k.update(c.id, { estimate: 50_000, factors: { exclusive: [] } });
-  release();
-  await new Promise((r) => setTimeout(r, 20));
-  const after = k.store.get(c.id)!;
-  assert.equal(after.estimating, false);
-  assert.equal(after.estimate, 50_000);
-  assert.deepEqual(after.factors!.exclusive, []);
-  assert.equal(after.factors!.ramGB, 6); // not edited: Sonnet's
-  assert.equal(after.factors!.notes, "an iOS build");
-}));
-
-test("Estimate again replaces the edited values with Sonnet's", withDir(async (dir) => {
+test("PATCH /api/cards/:id takes the factors and refuses bad ones; there is no estimate route", withDir(async (dir) => {
   const { k } = kanban(dir);
-  const id = sized(k.store);
-  k.update(id, { estimate: 50_000, factors: { exclusive: [] } });
-  k.reestimate(id);
-  await new Promise((r) => setTimeout(r, 20));
-  const c = k.store.get(id)!;
-  assert.equal(c.estimate, 400_000);
-  assert.deepEqual(c.factors!.exclusive, ["ios-simulator", "heavy-build"]);
-  assert.equal(c.factors!.manual, undefined);
-}));
-
-test("PATCH /api/cards/:id takes the estimate and factors, and refuses bad ones", withDir(async (dir) => {
-  const { k } = kanban(dir);
-  const id = sized(k.store);
+  const id = k.store.create({ title: "x" }).id;
   const server = localApi(k, { onSettings: async () => {}, mcp: () => ({ enabled: false, listening: false, port: 0, error: null }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as any).port;
-  const patch = (body: unknown) => fetch(`http://127.0.0.1:${port}/api/cards/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const url = `http://127.0.0.1:${port}/api/cards/${id}`;
+  const patch = (body: unknown) => fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   try {
-    const ok = await patch({ estimate: 250_000, factors: { ramGB: 2, exclusive: ["heavy-build"] } });
+    const ok = await patch({ factors: { ramGB: 2, exclusive: ["heavy-build"] } });
     assert.equal(ok.status, 200);
     const c = await ok.json() as any;
-    assert.equal(c.estimate, 250_000);
-    assert.deepEqual(c.factors.exclusive, ["heavy-build"]);
-    assert.equal(c.factors.ramGB, 2);
+    assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["heavy-build"], notes: "" });
+    assert.equal("estimate" in c, false);
     const bad = await patch({ factors: { ramGB: 1000 } });
     assert.equal(bad.status, 400);
     assert.match((await bad.json() as any).error, /ramGB/);
+    assert.equal((await patch({ estimate: 5 })).status, 400);
+    assert.notEqual((await fetch(`${url}/estimate`, { method: "POST" })).status, 202);
   } finally {
     k.stop();
     await new Promise((r) => server.close(r));
@@ -168,9 +100,9 @@ test("a card waiting on ios-simulator starts once that resource is removed", wit
   k.store.setProjects([{ key: "a", name: "A", root: "/a" }, { key: "b", name: "B", root: "/b" }]);
   k.store.setSettings({ maxInProgress: 5 });
   const holder = k.store.create({ title: "holder", project: "a", column: "in_progress" });
-  k.store.setEstimate(holder.id, 10_000, { ramGB: 0, exclusive: ["ios-simulator"], notes: "" });
-  const id = sized(k.store, "waits");
-  k.store.update(id, { project: "b", column: "todo" });
+  k.store.update(holder.id, { factors: { exclusive: ["ios-simulator"] } });
+  const id = k.store.create({ title: "waits" }).id;
+  k.store.update(id, { project: "b", column: "todo", factors: { ramGB: 6, exclusive: ["ios-simulator", "heavy-build"] } });
   await k.tick();
   assert.equal(k.store.get(id)!.column, "todo");
   assert.match(k.store.get(id)!.waiting.join(), /ios-simulator held by/);
@@ -180,22 +112,20 @@ test("a card waiting on ios-simulator starts once that resource is removed", wit
   assert.deepEqual(started, ["b"]);
 }));
 
-test("state files from before edits load as they are", withDir((dir) => {
+test("a state file with Sonnet's estimates and the token budget reads without them", withDir(async (dir) => {
   writeFileSync(join(dir, "state.json"), JSON.stringify({
-    next: 2, settings: {}, projects: [], clients: [],
-    cards: [{ id: "k1", title: "old", prompt: "", project: null, priority: 1, estimate: 1000, estimating: false,
-      factors: { ramGB: 2, exclusive: ["docker"], notes: "" }, column: "todo", createdAt: 1, updatedAt: 1, movedAt: 1,
+    next: 2, settings: { maxInProgress: 3, tokenBudget: 2_000_000, budgetWindowHours: 5, defaultEstimate: 100_000 }, projects: [], clients: [],
+    cards: [{ id: "k1", title: "old", prompt: "", project: null, priority: 1, estimate: 1000, estimating: true,
+      factors: { ramGB: 2, exclusive: ["docker"], notes: "", manual: ["estimate"] }, column: "todo", createdAt: 1, updatedAt: 1, movedAt: 1,
       startedAt: null, orchestrator: null, review: null, waiting: [], error: null }],
   }));
   const s = new Store(dir);
-  assert.equal(s.get("k1")!.factors!.manual, undefined);
-  assert.deepEqual(s.update("k1", { factors: { exclusive: [] } }).factors!.manual, ["exclusive"]);
+  const c = s.get("k1") as any;
+  assert.equal("estimate" in c || "estimating" in c, false);
+  assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["docker"], notes: "" });
+  assert.deepEqual(s.settings(), { maxInProgress: 3, minFreeRamGB: 4, mcpEnabled: false });
+  assert.throws(() => s.setSettings({ tokenBudget: 1 } as any), StoreError);
+  s.update("k1", { title: "renamed" });
+  await s.flush();
+  assert.doesNotMatch(readFileSync(join(dir, "state.json"), "utf8"), /estimat|tokenBudget|budgetWindowHours|defaultEstimate/);
 }));
-
-test("the CLI reads 250k, 1.5M and plain token counts", async () => {
-  const { tokenCount } = await import("../src/cli.ts");
-  assert.equal(tokenCount("250k"), 250_000);
-  assert.equal(tokenCount("1.5M"), 1_500_000);
-  assert.equal(tokenCount("120000"), 120_000);
-  assert.ok(Number.isNaN(tokenCount("lots")));
-});

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { readBody, send } from "./http.ts";
 import { CODE_TTL_MS, PairingError } from "./pairing.ts";
 import { StoreError } from "./store.ts";
-import { KNOWN_EXCLUSIVE } from "./estimator.ts";
+import { KNOWN_EXCLUSIVE } from "./types.ts";
 import type { Kanban } from "./kanban.ts";
 import { COLUMNS, type PairedClient } from "./types.ts";
 
@@ -60,7 +60,7 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     inputSchema: { column: column.optional(), project: z.string().optional() },
   }, authed(({ column: col, project }: { column?: string; project?: string }) =>
     k.store.cards().filter((c) => (!col || c.column === col) && (!project || c.project === project))));
-  server.registerTool("get_card", { description: "One card, with its estimate, factors, waiting reasons and review summary.", inputSchema: { id: z.string() } },
+  server.registerTool("get_card", { description: "One card, with its factors, waiting reasons and review summary.", inputSchema: { id: z.string() } },
     authed(({ id }: { id: string }) => k.store.get(id) ?? (() => { throw new StoreError(`no card ${id}`, 404); })()));
   server.registerTool("create_card", {
     description: "A new card. In `todo`, it is sent to the project's orchestrator as soon as the scheduler allows; `backlog` (default) keeps it as an idea.",
@@ -71,10 +71,9 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     },
   }, authed((a: any) => k.create(a)));
   server.registerTool("update_card", {
-    description: "Change a card's title, prompt, project or priority, or correct its estimate: tokens, RAM and the exclusive resources it holds (e.g. drop \"ios-simulator\" when it needs none). Edited values are kept by background estimates. A new prompt is estimated again.",
+    description: "Change a card's title, prompt, project or priority, or what it needs: RAM and the exclusive resources it holds (e.g. \"ios-simulator\"). Nothing sets these but you and the person.",
     inputSchema: {
       id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(),
-      estimate: z.number().int().positive().optional().describe("Tokens the card will take"),
       factors: z.object({
         ramGB: z.number().min(0).max(512).optional(),
         exclusive: z.array(z.string()).optional().describe(`Resources only one running card may hold, e.g. ${KNOWN_EXCLUSIVE.join(", ")}`),

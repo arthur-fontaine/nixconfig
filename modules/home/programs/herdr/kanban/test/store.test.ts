@@ -65,15 +65,12 @@ test("moving stamps the time; Review is reachable only through review()", withDi
   assert.equal(r.movedAt, 3000);
 }));
 
-test("editing the prompt drops the cached estimate", withDir((dir) => {
+test("editing the prompt keeps the factors", withDir((dir) => {
   const s = new Store(dir);
   const c = s.create({ title: "x", prompt: "a" });
-  s.setEstimate(c.id, 1234, { ramGB: 2, exclusive: ["heavy-build"], notes: "" });
-  s.update(c.id, { priority: 3 });
-  assert.equal(s.get(c.id)!.estimate, 1234);
+  s.update(c.id, { factors: { ramGB: 2, exclusive: ["heavy-build"] } });
   s.update(c.id, { prompt: "b" });
-  assert.equal(s.get(c.id)!.estimate, null);
-  assert.equal(s.get(c.id)!.factors, null);
+  assert.deepEqual(s.get(c.id)!.factors, { ramGB: 2, exclusive: ["heavy-build"], notes: "" });
 }));
 
 test("bad input is refused", withDir((dir) => {

@@ -49,13 +49,6 @@ export const firstLine = (text) => (text ?? "").split("\n").map((l) => l.trim())
 export const columnColor = (t, column) =>
   ({ backlog: t.dim, todo: t.muted, in_progress: t.ansi3, review: t.ansi2, done: t.accent })[column] ?? t.dim;
 
-export function kTokens(n) {
-  if (n == null) return null;
-  if (n >= 1e6) return `${Math.round(n / 1e5) / 10}M`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
-  return String(n);
-}
-
 export function ago(ms, now = Date.now()) {
   const m = Math.floor((now - ms) / 60000);
   return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
@@ -89,10 +82,9 @@ export function projectName(projects, key) {
   return projects.find((p) => p.key === key)?.name ?? null;
 }
 
-/** What a card shows of Sonnet's prediction: "~120k", "6 GB", "ios-simulator". */
+/** What a card shows of what it needs, as set on it: "6 GB", "ios-simulator". */
 export function factorChips(card) {
   const out = [];
-  if (card.estimate != null) out.push(`~${kTokens(card.estimate)} tokens`);
   if (card.factors?.ramGB > 0) out.push(`${Math.round(card.factors.ramGB * 10) / 10} GB`);
   for (const x of card.factors?.exclusive ?? []) out.push(x);
   return out;
@@ -153,38 +145,25 @@ export function pastedName(d = new Date()) {
   return `Pasted image ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} at ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`;
 }
 
-// ---- A card's estimate, edited in its dialog ----
+// ---- What a card needs, set in its dialog ----
 
-/** The names Sonnet picks exclusive resources from: the daemon's estimator.ts KNOWN_EXCLUSIVE. */
+/** The exclusive resources the dialog offers: the daemon's types.ts KNOWN_EXCLUSIVE. */
 export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
-// The daemon's bounds (kanban/src/store.ts).
-const MAX_ESTIMATE = 100_000_000;
+// The daemon's bound (kanban/src/store.ts).
 const MAX_RAM_GB = 512;
 
-/** Whether the person set some of the card's estimate by hand. */
-export const isEdited = (card) => (card.factors?.manual?.length ?? 0) > 0;
-
-/** The dialog's fields for a card's estimate, as text and a list. */
-export function estimateDraft(card) {
+/** The dialog's fields for what a card needs, as text and a list. */
+export function factorsDraft(card) {
   return {
-    tokens: card.estimate != null ? kTokens(card.estimate) : "",
     ram: card.factors ? String(Math.round(card.factors.ramGB * 10) / 10) : "",
     exclusive: [...(card.factors?.exclusive ?? [])],
   };
 }
 
-/**
- * What Save sends for the estimate: only the fields that differ from what the dialog
- * showed (the tokens field shows "412k", not the exact count), or the first error.
- */
-export function estimateEdits(draft, initial) {
+/** What Save sends for the card's needs: only the fields that differ from what the dialog showed, or the first error. */
+export function factorsEdits(draft, initial) {
   const body = {};
   const factors = {};
-  if (draft.tokens.trim() !== initial.tokens) {
-    const n = parseNumber(draft.tokens, { min: 1, integer: true });
-    if (n === null || n > MAX_ESTIMATE) return { error: "Tokens: a whole number, as 250k, 1.5M or 250000 (100M at most)." };
-    body.estimate = n;
-  }
   if (draft.ram.trim() !== initial.ram) {
     const n = parseNumber(draft.ram);
     if (n === null || n > MAX_RAM_GB) return { error: `RAM: a number of GB, 0 to ${MAX_RAM_GB}.` };
