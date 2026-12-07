@@ -39,16 +39,14 @@ let
   # into each mod folder, so the folders themselves must stay writable.
   # Herdr refuses an import whose file resolves outside the mod's folder, and
   # every linked file resolves into the store. So a mod split into modules is
-  # joined into one main.js here: the shared mods/_lib files it imports, then its
-  # own modules (both without `export`; "../nix-editor/nvim.js" names another mod's), then
-  # main.js without those imports.
-  # Kept apart in the repo so `node --test` runs them.
+  # joined into one main.js here (scripts/bundle.sh, which sandbox and check-mods share):
+  # the shared mods/_lib files it imports, then its own modules ("../nix-editor/nvim.js"
+  # names another mod's), then main.js. Kept apart in the repo so `node --test` runs them.
   bundle = mod: { shared ? [ ], modules ? [ ] }: pkgs.runCommand "herdr-${mod}-main.js" { } ''
-    {
-      ${lib.concatMapStrings (f: "sed 's/^export //' ${./mods/_lib/${f}}\n") shared}
-      ${lib.concatMapStrings (f: "sed -e 's/^export //' -e '/^import .* from \"\\.\\.\\{0,1\\}\\//d' ${./mods/${mod}/${f}}\n") modules}
-      grep -v -E '^import .* from "(\./|\.\./)' ${./mods/${mod}/main.js}
-    } > $out
+    bash ${./scripts/bundle.sh} \
+      ${lib.concatMapStrings (f: "shared=${./mods/_lib/${f}} ") shared} \
+      ${lib.concatMapStrings (f: "module=${./mods/${mod}/${f}} ") modules} \
+      main=${./mods/${mod}/main.js} > $out
   '';
   # The mods, and the files joined into each (mods.nix; scripts/sandbox reads it too).
   mods = import ./mods.nix;

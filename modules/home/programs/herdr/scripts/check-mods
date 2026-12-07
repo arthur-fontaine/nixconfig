@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Every mod of mods.nix checked as Herdr gets it: bundled by bundle.sh, read for what the
+# bundle can break (imports, names), then loaded by `herdr-app check` in a throwaway home.
+#
+#   check-mods [<mod> ...]    all of mods.nix, or only these; exit 1 on any problem
+#
+# Run it after any change to a mod, _lib, conventions or mods.nix.
+set -euo pipefail
+exec node "$(dirname "${BASH_SOURCE[0]}")/check-mods.mjs" "$@"

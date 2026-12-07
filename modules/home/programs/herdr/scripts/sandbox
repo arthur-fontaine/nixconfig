@@ -37,18 +37,8 @@ running() {
   ps eww -p "$pid" -o command= 2>/dev/null | grep -q "^$bin.*HERDR_APP_HOME=$home\b"
 }
 
-# default.nix's bundle: shared _lib files and the mod's modules without `export` (and the
-# modules without their relative imports), then main.js without its relative imports.
-bundle() {
-  local mod=$1 spec=$2 f
-  {
-    for f in $(jq -r '.shared // [] | .[]' <<<"$spec"); do sed 's/^export //' "$herdr/mods/_lib/$f"; done
-    for f in $(jq -r '.modules // [] | .[]' <<<"$spec"); do
-      sed -e 's/^export //' -e '/^import .* from "\.\.\{0,1\}\//d' "$herdr/mods/$mod/$f"
-    done
-    grep -v -E '^import .* from "(\./|\.\./)' "$herdr/mods/$mod/main.js"
-  }
-}
+# default.nix's bundle.
+bundle() { bash "$herdr/scripts/bundle.sh" mod "$1" "$2"; }
 
 deploy() {
   local mods mod spec
