@@ -1,6 +1,6 @@
 // What a worktree row does (k31): a click goes there and starts nothing; the worktree's
 // orchestrator is started on demand. Pure: it returns the commands to run. nix joins it
-// into nix-sidebar, nix-menu and nix-new (no imports, `wt` prefix).
+// into nix-menu and nix-new (no imports, `wt` prefix).
 
 // Orchestrator tabs, both scopes: "<worktree>-orchestrator", "<repo>-project-orchestrator",
 // and "Orchestrator" from before they were named. kanban/src/herdr.ts has the same rule
@@ -14,7 +14,7 @@ export const sessionHidden = (name) => ORCHESTRATOR_RE.test(name ?? "") || /#[0-
 export const wtSessionDirName = (path) => `--${String(path).replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`;
 
 const wtName = (label) => `${String(label).replace(/[^A-Za-z0-9._-]+/g, "-")}-orchestrator`;
-// As nix-sidebar's orchestratorArgv("worktree", label): Pi named after it, with its role.
+// Pi named after the worktree, with its role prompt.
 export const wtArgv = (label, home) => ["pi", "--name", wtName(label), "--append-system-prompt", `${home}/.pi/agent/orchestrator/worktree.md`];
 
 // A click: its space as it was left (Herdr shows its last tab); without one, a plain shell.
