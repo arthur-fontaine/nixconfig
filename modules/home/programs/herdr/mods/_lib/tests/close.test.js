@@ -42,7 +42,7 @@ for (const [what, scope, items, extra, asks] of cases)
 const zsh = { shell: true, agent: false, name: "zsh" };
 // What resolves Pi's resumability: the + popover's rule (sessionHidden, wtSessionDirName),
 // and the git top of each Pi pane's folder (tops), all given by nix-status.
-const rules = { hidden: (n) => /-orchestrator$|#[0-9a-f]{6,}$/.test(n ?? ""), dirName: (p) => `--${p.replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`, tops: { a2: "/r/wt" } };
+const rules = { hidden: (n) => /-orchestrator$/.test(n ?? ""), dirName: (p) => `--${p.replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`, tops: { a2: "/r/wt" } };
 const world = {
   ...rules,
   spaces: [
@@ -135,7 +135,6 @@ test("resumable: an idle Pi chat in its worktree's folder, in a tab with others 
 test("resumable: idle main-orchestrator in a tab with others → asks", () => assert.equal(asks(piWorld({ tab: { named: true, name: "main-orchestrator" }, title: "π - main-orchestrator - main" })), true));
 test("resumable: a project orchestrator's tab → asks", () => assert.equal(asks(piWorld({ tab: { named: true, name: "repo-project-orchestrator" } })), true));
 test("resumable: a session named like an orchestrator in an unnamed tab → asks", () => assert.equal(asks(piWorld({ title: "π - wt-orchestrator - wt" })), true));
-test("resumable: a pi-subagents worker given a pane → asks", () => assert.equal(asks(piWorld({ title: "π - general-purpose#534df88b - wt" })), true));
 test("resumable: a session filed under another folder than the worktree's → asks", () =>
   assert.equal(asks(piWorld({ labels: { "pi.session": "/h/.pi/agent/sessions/--r-wt-src--/s.jsonl" } })), true));
 test("resumable: no session label → asks", () => assert.equal(asks(piWorld({ labels: {} })), true));

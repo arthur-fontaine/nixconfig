@@ -7,9 +7,9 @@
 // (isOrchestratorTab); a test keeps them in step.
 export const ORCHESTRATOR_RE = /^Orchestrator$|-(project-)?orchestrator$/;
 
-// The sessions the + popover leaves out of its resume list: orchestrators, and pi-subagents'
-// workers ("general-purpose#534df88b"). A close can't call those resumable.
-export const sessionHidden = (name) => ORCHESTRATOR_RE.test(name ?? "") || /#[0-9a-f]{6,}$/.test(name ?? "");
+// The sessions the + popover leaves out of its resume list: orchestrators. A close can't call
+// those resumable.
+export const sessionHidden = (name) => ORCHESTRATOR_RE.test(name ?? "");
 // Pi's folder for a cwd's sessions, as nix-new reads it: "/Users/a/x" → "--Users-a-x--".
 export const wtSessionDirName = (path) => `--${String(path).replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`;
 
