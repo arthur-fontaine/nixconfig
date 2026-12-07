@@ -14,6 +14,22 @@ export const THREAD_STATUSES = [
   { id: "backlog", name: "Backlog" },
   { id: "done", name: "Done" },
 ];
+// The status bar's segments on one line (A19), in pixels: each as wide as its words (12 px text,
+// counted generously, since nothing here can measure text), plus its padding, the count, and
+// the 2 px gap after it; when they all fit in `inside`, the spare width shared out in
+// proportion, so the bar ends flush with the track. [[name, count]] -> widths.
+// Per character, at the picked segment's medium weight; and slack for the widest letters.
+const THREAD_CHAR = 7.5, THREAD_SLACK = 6;
+export function threadBarWidths(segments, inside) {
+  const widths = segments.map(([name, count], i) => 8 + 5 + THREAD_SLACK + THREAD_CHAR * (String(name).length + String(count).length) + (i < segments.length - 1 ? 2 : 0));
+  const total = widths.reduce((a, b) => a + b, 0);
+  if (!(inside > total)) return widths;
+  // Whole pixels, the last taking what rounding left, so the sum is exactly `inside`.
+  const out = widths.map((w) => Math.floor((w * inside) / total));
+  out[out.length - 1] += inside - out.reduce((a, b) => a + b, 0);
+  return out;
+}
+
 // A card's column, as a status of the bar (O9): To-do is Up next.
 const THREAD_CARD_STATUS = { in_progress: "in_progress", review: "review", todo: "up_next", backlog: "backlog", done: "done" };
 

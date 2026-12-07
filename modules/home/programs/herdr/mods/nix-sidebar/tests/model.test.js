@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -81,6 +81,15 @@ test("sidebar: the filter keeps a row by its title, its folder's label or a work
 test("sidebar: the filter keeps a row by its branch", () =>
   assert.equal(threadMatches({ kind: "session", title: "x", branch: "feat/ui-left2" }, "nixconfig", "ui-left2"), true));
 
+test("sidebar: the status bar's segments grow with their words, and fill a wide bar exactly (A19)", () => {
+  const segs = [["In progress", "5"], ["Done", "9"]];
+  const [a, b] = threadBarWidths(segs, 0);
+  assert.ok(a > b);
+  assert.equal(threadBarWidths(segs, 100).reduce((x, y) => x + y, 0), a + b);
+  const wide = threadBarWidths(segs, 400);
+  assert.equal(wide.reduce((x, y) => x + y, 0), 400);
+  assert.ok(wide[0] > wide[1]);
+});
 test("sidebar: a row's second line is its folder's label, then its branch (A18)", () => {
   assert.equal(threadSubLabel("monorepo", "master"), "monorepo · master");
   assert.equal(threadSubLabel("monorepo", null), "monorepo");

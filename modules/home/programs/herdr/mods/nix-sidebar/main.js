@@ -3,12 +3,12 @@
 // rows, and kanban cards (O9). A row reads as its name, its folder's label (_lib/folder.js,
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -16,8 +16,6 @@ const PI = { icon: "icons/pi.svg", tint: true };
 // A folder's repo and branch are read again this rarely (a cd lands on a new key, read at once;
 // a turn ending reads its folder again, since an agent is what switches branches).
 const STALE = 60000;
-// The sidebar's width from which the status bar has three a line.
-const WIDE = 330;
 const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet." };
 
 function find(node, id) {
@@ -42,6 +40,8 @@ export default class Sidebar extends View {
     this.filter = "";
     this.picked = localStorage.getItem("status") ?? "in_progress";
     if (!THREAD_STATUSES.some((s) => s.id === this.picked)) this.picked = "in_progress";
+    this.bar = VirtualListScrollHandle.new(); // the status bar's scroll, moved to show the pick
+    this.barShown = null; // the bar's segments on screen at the last frame
     this.input = InputState.new({ placeholder: "Filter" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value().trim().toLowerCase(); cx.notify(); });
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
@@ -60,6 +60,8 @@ export default class Sidebar extends View {
       }
     });
     cx.spawn(async (cx) => this.poll(cx));
+    // The pick kept from last time, scrolled to once the bar has been laid out.
+    cx.timer.after(300, () => this.reveal());
     cx.timer.every(1000, (cx) => this.tick(cx));
     cx.timer.every(30000, (cx) => cx.notify());
   }
@@ -68,6 +70,15 @@ export default class Sidebar extends View {
     if (!THREAD_STATUSES.some((s) => s.id === id)) return;
     this.picked = id;
     localStorage.setItem("status", id);
+    this.reveal();
+  }
+
+  // The picked status into view when it is cut by the bar's edge (or not drawn yet): to the
+  // middle, so its neighbours show which way the rest lies. One fully shown stays put.
+  reveal() {
+    const i = THREAD_STATUSES.findIndex((s) => s.id === this.picked), r = this.barShown;
+    if (r && i > r.start && i < r.end - 1) return;
+    this.bar.scroll_to_item(i, "center");
   }
 
   // The kanban daemon's long poll, as nix-kanban reads it: an answer as soon as anything changes.
@@ -250,23 +261,32 @@ export default class Sidebar extends View {
   }
 
   // The statuses, in the old switcher's vocabulary (a raised track, the picked one lifted), no
-  // colours: In progress, Need you and Review on the first line, the board's order on the second;
-  // two a line where three wouldn't fit their words.
+  // colours, on one line (A19) that scrolls sideways when the sidebar is too narrow for it. A
+  // virtual list because it is the one row Herdr can scroll to an item: its segments are as wide
+  // as their words (threadBarWidths), the spare width shared when they all fit.
   statusBar(buckets, t) {
-    // Each as wide as its words, the spare width shared: "In progress" needs more than "Done".
-    const seg = ({ id, name }) => h_flex().id(`status-${id}`).flex_auto().min_w(0).h_full().gap(5).px(4).items_center().justify_center().rounded(5)
-      .text_size(12).cursor_pointer()
-      .when(this.picked === id, (e) => e.bg(t.background).border_1().border_color(t.border).text_color(t.foreground).font_medium())
-      .when(this.picked !== id, (e) => e.text_color(t.muted).hover((x) => x.text_color(t.foreground)))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { this.pick(id); cx.notify(); })
-      .child(div().min_w(0).truncate().child(name))
-      .child(div().flex_none().font_normal().text_color(this.picked === id ? t.muted : t.dim).child(String(buckets[id].length)));
-    const line = (list) => h_flex().h(24).gap(2).children(list.map(seg));
-    const n = (find(layout(), "sidebar")?.size?.px ?? Infinity) < WIDE ? 2 : 3;
-    const lines = [];
-    for (let i = 0; i < THREAD_STATUSES.length; i += n) lines.push(line(THREAD_STATUSES.slice(i, i + n)));
-    return v_flex().id("statuses").flex_none().p(2).gap(2).rounded(7).bg(t.raised).children(lines);
+    const counts = THREAD_STATUSES.map((s) => String(buckets[s.id].length));
+    // The track's inside: the sidebar less the list's edges (px 6) and the track's padding (p 2).
+    const inside = (find(layout(), "sidebar")?.size?.px ?? 0) - 16;
+    const widths = threadBarWidths(THREAD_STATUSES.map((s, i) => [s.name, counts[i]]), inside);
+    const last = THREAD_STATUSES.length - 1;
+    // Built in the list's layout: no handlers here, the list's on_item_click picks.
+    const seg = (i) => {
+      const { id, name } = THREAD_STATUSES[i], on = this.picked === id;
+      return h_flex().w(widths[i]).h(24).flex_none().when(i < last, (e) => e.pr(2))
+        .child(h_flex().flex_1().min_w(0).h_full().gap(5).px(4).items_center().justify_center().rounded(5).text_size(12).cursor_pointer()
+          .when(on, (e) => e.bg(t.background).border_1().border_color(t.border).text_color(t.foreground).font_medium())
+          .when(!on, (e) => e.text_color(t.muted).hover((x) => x.text_color(t.foreground)))
+          .child(div().min_w(0).truncate().child(name))
+          .child(div().flex_none().font_normal().text_color(on ? t.muted : t.dim).child(counts[i])));
+    };
+    return div().id("statuses").flex_none().h(28).p(2).rounded(7).bg(t.raised)
+      .child(h_virtual_list("status-bar", THREAD_STATUSES.length, widths, (i) => THREAD_STATUSES[i].id, (range) => {
+        this.barShown = { start: range.start, end: range.end };
+        const out = [];
+        for (let i = range.start; i < range.end; i++) out.push(seg(i));
+        return out;
+      }).track_scroll(this.bar).on_item_click((id, cx) => { this.pick(id); cx.notify(); }).size_full());
   }
 
   // A session: its name over its folder's label and its branch, its state at the end; workers under it.
