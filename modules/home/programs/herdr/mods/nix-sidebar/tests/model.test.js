@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
 
 test("sidebar: the bar's statuses, in A15's order", () =>
-  assert.deepEqual(THREAD_STATUSES.map((x) => x.name), ["In progress", "Need you", "Review", "Up next", "Backlog", "Done"]));
+  assert.deepEqual(THREAD_STATUSES.map((x) => x.name), ["In progress", "Need you", "Review", "Up next", "Backlog", "Done", "Idle"]));
 
 test("sidebar: every live session is In progress, one that needs you there too (O8)", () => {
   const b = threadBuckets([s("a", "working"), s("b", "blocked", 2), s("c", null), s("d", "done", 5)], []);
@@ -18,8 +18,45 @@ test("sidebar: cards go to the status of their column; To-do is Up next (O9)", (
   const cards = [card("k1", "in_progress"), card("k2", "review"), card("k3", "todo"), card("k4", "backlog"), card("k5", "done")];
   const b = threadBuckets([], cards);
   assert.deepEqual(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.map((r) => r.card.id)])),
-    { in_progress: ["k1"], need_you: [], review: ["k2"], up_next: ["k3"], backlog: ["k4"], done: ["k5"] });
+    { in_progress: ["k1"], need_you: [], review: ["k2"], up_next: ["k3"], backlog: ["k4"], done: ["k5"], idle: [] });
 });
+
+const wt = (path, branch, on = null) => ({ on, path, branch, folder: "/c/repo" });
+const sp = (id, place, extra = {}) => ({ id, name: id, on: null, place, folder: "/c/repo", branch: "main", ...extra });
+
+test("sidebar: git worktree list, without bare or prunable entries", () => {
+  const out = "worktree /c/repo/.bare\nbare\n\nworktree /c/repo/main\nHEAD 1\nbranch refs/heads/main\n\nworktree /c/repo/x\nHEAD 2\ndetached\n\nworktree /c/repo/gone\nHEAD 3\nbranch refs/heads/gone\nprunable gitdir file points to non-existent location\n";
+  assert.deepEqual(threadParseWorktrees(out), [{ path: "/c/repo/main", branch: "main" }, { path: "/c/repo/x", branch: "" }]);
+});
+
+test("sidebar: a folder's worktree is the deepest holding it, on the same machine", () => {
+  const list = [wt("/c/repo", "main"), wt("/c/repo/wt-a", "a"), wt("/c/repo", "main", "box")];
+  assert.equal(threadWorktreeOf(list, null, "/c/repo/wt-a/src").branch, "a");
+  assert.equal(threadWorktreeOf(list, null, "/c/repo/docs"), list[0]);
+  assert.equal(threadWorktreeOf(list, "box", "/c/repo/wt-a"), list[2]);
+  assert.equal(threadWorktreeOf(list, null, "/c/repo-other"), null);
+});
+
+test("sidebar: Idle is the spaces without a session, then the worktrees nothing is open in (A20)", () => {
+  const rows = threadIdle({
+    spaces: [sp("s1", "/c/repo/wt-a"), sp("s2", "/c/repo/main"), sp("home", "/u/.herdr/home"), sp("s3", "/tmp/notes", { folder: "/tmp/notes", branch: "" })],
+    worktrees: [wt("/c/repo/main", "main"), wt("/c/repo/wt-a", "a"), wt("/c/repo/wt-b", "b"), wt("/c/repo/wt-c", "c")],
+    sessions: [{ space: "s2", on: null, cwd: "/c/repo/main" }, { space: "s9", on: null, cwd: "/c/repo/wt-c/src" }],
+    home: "/u",
+  });
+  assert.deepEqual(rows.map((r) => r.key), ["space:s1", "space:s3", "worktree::/c/repo/wt-b"]);
+  assert.deepEqual(rows.map((r) => [r.title, r.branch, r.space]), [["s1", "main", "s1"], ["s3", null, "s3"], ["wt-b", "b", null]]);
+});
+
+test("sidebar: an Idle row's click goes to its space, else opens one with Pi in the worktree (A20)", () => {
+  assert.deepEqual(threadIdleCommands({ space: "s1", path: "/c/repo/wt-a" }), [["space.select", { id: "s1" }]]);
+  assert.deepEqual(threadIdleCommands({ space: null, path: "/c/repo/wt-b", on: null }),
+    [["space.new", { folder: "/c/repo/wt-b", machine: "", tab: "Pi", argv: ["pi"] }]]);
+  assert.deepEqual(threadIdleCommands({ space: null, path: "/w", on: "box" })[0][1].machine, "box");
+});
+
+test("sidebar: Idle rows are the last status's", () =>
+  assert.deepEqual(threadBuckets([], [], [{ kind: "idle", key: "space:s1" }]).idle.map((r) => r.key), ["space:s1"]));
 
 test("sidebar: Up next in the order the scheduler picks, sessions before cards In progress", () => {
   const b = threadBuckets([s("a", "working")], [card("lo", "todo", { priority: 0 }), card("hi", "todo", { priority: 3 }), card("k", "in_progress")]);

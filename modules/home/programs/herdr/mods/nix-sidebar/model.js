@@ -13,6 +13,7 @@ export const THREAD_STATUSES = [
   { id: "up_next", name: "Up next" },
   { id: "backlog", name: "Backlog" },
   { id: "done", name: "Done" },
+  { id: "idle", name: "Idle" },
 ];
 // The status bar's segments on one line (A19), in pixels: each as wide as its words (12 px text,
 // counted generously, since nothing here can measure text), plus its padding, the count, and
@@ -72,16 +73,66 @@ export function threadTopSessions(sessions, terminals) {
 // A session's workers: the live terminals it started with hc.
 export const threadWorkers = (terminals, address) => terminals.filter((x) => x.state === "live" && x.parent === address);
 
+// The worktree a folder is in: the deepest one holding it (worktrees nest: a bare clone's
+// container holds its linked worktrees). worktrees: [{ on, path }]; null when none does.
+export function threadWorktreeOf(worktrees, on, dir) {
+  let best = null;
+  for (const w of worktrees) if ((w.on ?? null) === (on ?? null) && threadInside(dir, w.path) && (!best || w.path.length > best.path.length)) best = w;
+  return best;
+}
+
+// The worktrees of `git worktree list --porcelain`: [{ path, branch }], bare and prunable ones
+// left out (nothing to open there), branch "" when detached.
+export function threadParseWorktrees(out) {
+  const list = [];
+  for (const block of String(out ?? "").split(/\n\n+/)) {
+    const lines = block.split("\n");
+    const path = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+    if (!path || lines.some((l) => l === "bare" || l.startsWith("prunable"))) continue;
+    list.push({ path, branch: lines.find((l) => l.startsWith("branch "))?.slice(7).replace(/^refs\/heads\//, "") ?? "" });
+  }
+  return list;
+}
+
+// Idle (A20): what no agent session runs in, so it stays reachable. spaces: [{ id, name, on,
+// place, folder, branch, active }] (place: where its first terminal is); worktrees: [{ on, path,
+// branch, folder }] of the repos open; sessions: [{ space, on, cwd }]. Every space without a session
+// (the home page's aside), then every worktree with neither a session nor a space in it.
+export function threadIdle({ spaces, worktrees, sessions, home }) {
+  const busySpace = new Set(sessions.map((s) => s.space).filter(Boolean));
+  const rows = [];
+  const base = (p) => String(p ?? "").replace(/\/+$/, "").split("/").pop() || "/";
+  for (const s of spaces) {
+    if (busySpace.has(s.id) || (s.place && threadIsHome(s.place, home))) continue;
+    rows.push({ kind: "idle", key: `space:${s.id}`, title: s.name || base(s.place), path: s.place, on: s.on ?? null, space: s.id, active: Boolean(s.active), folder: s.folder ?? null, branch: s.branch || null });
+  }
+  const taken = (on, dir) => dir && threadWorktreeOf(worktrees, on, dir);
+  const used = new Set([...sessions.map((s) => taken(s.on, s.cwd)), ...spaces.map((s) => taken(s.on, s.place))].filter(Boolean));
+  for (const w of worktrees) {
+    if (used.has(w)) continue;
+    rows.push({ kind: "idle", key: `worktree:${w.on ?? ""}:${w.path}`, title: base(w.path), path: w.path, on: w.on ?? null, space: null, active: false, folder: w.folder ?? null, branch: w.branch || null });
+  }
+  return rows;
+}
+
+// An Idle row's click: its space as it was left; without one, a space on the worktree with Pi
+// in it, as the old tree's + on a worktree started it (nix-new: space.new with tab and argv).
+export function threadIdleCommands(row) {
+  if (row.space) return [["space.select", { id: row.space }]];
+  return [["space.new", { folder: row.path, machine: row.on ?? "", tab: "Pi", argv: ["pi"] }]];
+}
+
 // Rows by status (O8, O9). sessions: live agent sessions in the window's order ({ address,
 // status, seq, ... }); cards: the daemon's. In progress is every session (one that needs you
 // keeps its place there) and the cards In progress; Need you is jump's list; the rest are cards.
-export function threadBuckets(sessions, cards) {
+export function threadBuckets(sessions, cards, idle = []) {
   const out = Object.fromEntries(THREAD_STATUSES.map((s) => [s.id, []]));
   const session = (s) => ({ kind: "session", ...s });
   out.in_progress.push(...sessions.map(session));
   out.need_you.push(...attentionList(sessions).map(session));
   const col = byColumn(cards ?? []);
   for (const [column, id] of Object.entries(THREAD_CARD_STATUS)) out[id].push(...col[column].map((card) => ({ kind: "card", card, folder: threadCardFolder(card) })));
+  out.idle.push(...idle);
   return out;
 }
 
