@@ -6,15 +6,19 @@
 //   worktree  the worktree dialog (new), worktrees (open)
 //   review    the diff of the focused checkout, in the middle
 //   editor    the focused checkout in Zed, else $VISUAL's GUI editor, else a Neovim tab
+//   terminal  a terminal split under the selected session, in its folder: opens it, goes to it,
+//             or closes it when it is focused (_lib/terminal.js; the Terminal button)
 //   close-pane[:<pane>], close-tab[:<tab>], close-space[:<space>], close-spaces:<id>,<id>: every
 //             close in the nix-* mods and ⌘W/⌘⇧W, asking only when something would be lost
 //             (_lib/close.js); close-confirmed runs the one asked about
-// Left: machine, branch, then the agents that matter (need you, done, working). Right: key hints.
+// Left: Terminal, the machine when not this computer, branch, then the agents that matter (need
+// you, done, working). Right: key hints.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, focused, theme, run, window, keys, nextCommand, openOverlay, exec, shared, setShared, layout, terminals, props } from "herdr";
 import { sessionHidden, wtSessionDirName } from "../_lib/worktree.js";
 import { closeAsk, closePlan, closeQuestion, closeTarget } from "../_lib/close.js";
+import { terminalSplitStep, terminalSplitTip, terminalSplitsLive } from "../_lib/terminal.js";
 
 const RANK = { blocked: 2, done: 1 };
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
@@ -78,7 +82,7 @@ export default class Status extends View {
     openOverlay({ mod: "confirm", kind: "dialog", width: 380, height: 170, props: { ...closeQuestion(plan.scope, lost), command: { name: "nix-status.close-confirmed" } } });
   }
 
-  async command(c) {
+  async command(c, cx) {
     const { space, cwd, on } = place();
     const f = focused();
     const target = closeTarget(c, { pane: f?.pane, tab: f?.tab, space: space?.id });
@@ -103,6 +107,25 @@ export default class Status extends View {
       const kanban = find(layout(), "sidebar-body")?.active === "sidebar-kanban";
       if (find(layout(), "sidebar")?.hidden) { run("layout.show", { id: "sidebar" }); if (kanban) return; }
       run("layout.select", { stack: "sidebar-body", child: kanban ? "sidebar-tree" : "sidebar-kanban" });
+    } else if (c === "terminal") {
+      const ps = panes(), tab = f?.tab;
+      const splits = terminalSplitsLive(shared("nix.terminalSplits"), ps);
+      const step = terminalSplitStep({ panes: ps, tab, focusedPane: f?.pane, splits });
+      if (!step) return;
+      if (step.focus) return run("pane.focus", { pane: step.focus });
+      // As ⌘⇧W would: asking only when something would be lost.
+      if (step.close) return this.closeTarget({ pane: step.close });
+      // terminal.open splits the focused pane: the session's first.
+      if (step.open.pane !== f?.pane) run("pane.focus", { pane: step.open.pane });
+      const before = new Set(ps.map((p) => p.pane));
+      run("terminal.open", { place: "down", folder: step.open.cwd || space?.folder });
+      // The new pane shows in panes() a moment later, not on return: up to a second for it.
+      let added = null;
+      for (let i = 0; i < 20 && !added; i++) {
+        await cx?.sleep(50);
+        added = panes().find((p) => p.tab === tab && p.terminal && !before.has(p.pane));
+      }
+      setShared("nix.terminalSplits", added?.terminal ? { ...splits, [tab]: added.terminal } : splits);
     } else if (c === "back") {
       const pane = shared("nix.jumpBack");
       if (pane && panes().some((p) => p.pane === pane)) run("pane.focus", { pane });
@@ -132,17 +155,19 @@ export default class Status extends View {
     }
   }
 
-  // The keys as actually bound, not hardcoded ones: [[keys, label]].
-  hints() {
+  // The key bound to an action, as actually bound (not hardcoded), or null.
+  keyOf(action) {
     const mac = window()?.platform === "macos";
     const mod = { cmd: mac ? "⌘" : "Ctrl+", ctrl: mac ? "⌃" : "Ctrl+", shift: mac ? "⇧" : "Shift+", alt: mac ? "⌥" : "Alt+", option: mac ? "⌥" : "Alt+" };
-    const show = (action) => {
-      const b = keys().find((k) => k.section === "global" && k.action === action);
-      const parts = b && b.keys.endsWith("--") ? [...b.keys.slice(0, -2).split("-"), "-"] : b?.keys.split("-");
-      return parts && parts.map((p) => mod[p.toLowerCase()] ?? p.toUpperCase()).join("");
-    };
+    const b = keys().find((k) => k.section === "global" && k.action === action);
+    const parts = b && b.keys.endsWith("--") ? [...b.keys.slice(0, -2).split("-"), "-"] : b?.keys.split("-");
+    return parts ? parts.map((p) => mod[p.toLowerCase()] ?? p.toUpperCase()).join("") : null;
+  }
+
+  // The key hints: [[keys, label, action]].
+  hints() {
     return [["nix-status.dispatch", "New worktree"], ["nix-status.jump", "Needs you"], ["app.palette", "Commands"]]
-      .flatMap(([a, label]) => (show(a) ? [[show(a), label, a]] : []));
+      .flatMap(([a, label]) => (this.keyOf(a) ? [[this.keyOf(a), label, a]] : []));
   }
 
   render() {
@@ -153,6 +178,15 @@ export default class Status extends View {
     const done = list.filter((a) => a.status === "done").length;
     const working = list.filter((a) => a.status === "working").length;
     const label = (icon, text) => h_flex().gap(5).items_center().child(svg(ICON(icon)).size(12).flex_none().text_color(t.dim)).child(text);
+    // A16/O12: in place of "This computer"; the machine stays beside it when it is another one.
+    const f = focused(), ps = panes();
+    const step = terminalSplitStep({ panes: ps, tab: f?.tab, focusedPane: f?.pane, splits: shared("nix.terminalSplits") });
+    const tip = terminalSplitTip(step, { folder: step?.open?.cwd || space?.folder, machine: space?.machine, key: this.keyOf("nix-status.terminal") });
+    const terminal = h_flex().id("terminal").gap(5).items_center().cursor_pointer().tooltip(tip)
+      // Its text as bright as the hints' hover while the split is open.
+      .when(Boolean(step?.focus || step?.close), (x) => x.text_color(t.foreground))
+      .hover((x) => x.text_color(t.foreground)).active((x) => x.opacity(0.7)).on_click(() => run("nix-status.terminal"))
+      .child(svg(ICON("terminal")).size(12).flex_none().text_color(t.dim)).child("Terminal");
     const count = (id, n, word, color) => h_flex().id(id).gap(5).items_center().cursor_pointer().text_color(color ?? t.muted)
       .hover((x) => x.opacity(0.75)).active((x) => x.opacity(0.55))
       .on_click(() => this.command("jump")).when(Boolean(color), (el) => el.child(div().size(6).flex_none().rounded(3).bg(color))).child(`${n} ${word}`);
@@ -161,7 +195,8 @@ export default class Status extends View {
       .when(!props()?.onWell, (el) => el.bg(t.chrome).border_t(1).border_color(t.border))
       // On the well: pushed down so the text sits midway between the islands and the window's bottom.
       .when(Boolean(props()?.onWell), (el) => el.pt(6.5)).text_size(11).text_color(t.muted)
-      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
+      .child(terminal)
+      .when(Boolean(space?.machine), (el) => el.child(label("server", space.machine)))
       .when(Boolean(space?.branch), (el) => el.child(label("git-branch", space.branch)))
       .when(needs > 0, (el) => el.child(count("agents-need", needs, needs === 1 ? "needs you" : "need you", t.blocked)))
       .when(done > 0, (el) => el.child(count("agents-done", done, "done", t.done)))

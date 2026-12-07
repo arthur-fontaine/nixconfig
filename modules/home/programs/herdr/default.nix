@@ -106,8 +106,9 @@ let
     minimum_contrast = 1;
     sounds.enabled = true;
   };
-  # Keys for the nix-* mods, all on cmd (terminals never get it, so nothing is
-  # taken from typing). nix-status is always shown, so it runs them.
+  # Keys for the nix-* mods, on cmd (terminals never get it, so nothing is
+  # taken from typing) except ⌃⇧S, which a terminal no longer receives. nix-status
+  # is always shown, so it runs them.
   keys.global = {
     "cmd-shift-n" = "nix-status.dispatch"; # new worktree
     "cmd-j" = "nix-status.jump";
@@ -119,6 +120,8 @@ let
     "cmd-shift-f" = "nix-sidebar.filter";
     # Switches the sidebar: Repos ⇄ Kanban, two sidebars in one place.
     "cmd-shift-k" = "nix-status.kanban";
+    # The terminal split under the session (the status bar's Terminal).
+    "ctrl-shift-s" = "nix-status.terminal";
   };
   # ⌘W and ⌘⇧W close as the × do: asking only when something would be lost (nix-status).
   # Per layout, so a layout without nix-status keeps Herdr's own close.

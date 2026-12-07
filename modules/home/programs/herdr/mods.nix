@@ -30,6 +30,7 @@
     shared = [
       "worktree.js"
       "close.js"
+      "terminal.js"
     ];
   };
   nix-pane = {
