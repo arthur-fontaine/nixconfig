@@ -41,21 +41,21 @@ const threadInside = (p, dir) => {
   const a = String(p ?? "").replace(/\/+$/, ""), b = String(dir).replace(/\/+$/, "");
   return a === b || a.startsWith(b + "/");
 };
-export const threadHomeDir = (home) => `${home}/.herdr/home`;
-// The home page's session (O11) is the Herdr row, not a row of the list.
-export const threadIsHome = (cwd, home) => threadInside(cwd, threadHomeDir(home));
+export const threadDispatcherDir = (home) => `${home}/.herdr/dispatcher`;
+// The dispatcher's session (O11) is the Dispatcher row, not a row of the list.
+export const threadIsDispatcher = (cwd, home) => threadInside(cwd, threadDispatcherDir(home));
 
-// The Herdr row's click: its Pi session if one runs, else Pi in the space on its folder, else a
+// The Dispatcher row's click: its Pi session if one runs, else Pi in the space on its folder, else a
 // space for it. Herdr's own commands, run in order.
-export function threadHomeCommands({ spaces, panes, home }) {
-  const dir = threadHomeDir(home);
-  const argv = ["pi", "--name", "Herdr"];
-  const pane = panes.find((p) => threadIsAgent(p) && threadIsHome(p.cwd, home));
+export function threadDispatcherCommands({ spaces, panes, home }) {
+  const dir = threadDispatcherDir(home);
+  const argv = ["pi", "--name", "dispatcher"];
+  const pane = panes.find((p) => threadIsAgent(p) && threadIsDispatcher(p.cwd, home));
   const spaceOf = (tab) => spaces.find((s) => (s.tabs ?? []).some((t) => t.id === tab));
   if (pane && spaceOf(pane.tab)) return [["space.select", { id: spaceOf(pane.tab).id }], ["tab.select", { id: pane.tab }], ["pane.focus", { pane: pane.pane }]];
   const space = spaces.find((s) => !s.machine && String(s.folder ?? "").replace(/\/+$/, "") === dir);
-  if (space) return [["space.select", { id: space.id }], ["tab.new", { space: space.id, name: "Herdr", folder: dir, argv }]];
-  return [["space.new", { name: "Herdr", folder: dir, tab: "Herdr", argv, machine: "" }]];
+  if (space) return [["space.select", { id: space.id }], ["tab.new", { space: space.id, name: "Dispatcher", folder: dir, argv }]];
+  return [["space.new", { name: "Dispatcher", folder: dir, tab: "Dispatcher", argv, machine: "" }]];
 }
 
 // A card's folder: its project's repo (a key `[machine, common dir]`), null without one.
@@ -97,13 +97,13 @@ export function threadParseWorktrees(out) {
 // Idle (A20): what no agent session runs in, so it stays reachable. spaces: [{ id, name, on,
 // place, folder, branch, active }] (place: where its first terminal is); worktrees: [{ on, path,
 // branch, folder }] of the repos open; sessions: [{ space, on, cwd }]. Every space without a session
-// (the home page's aside), then every worktree with neither a session nor a space in it.
+// (the dispatcher's aside), then every worktree with neither a session nor a space in it.
 export function threadIdle({ spaces, worktrees, sessions, home }) {
   const busySpace = new Set(sessions.map((s) => s.space).filter(Boolean));
   const rows = [];
   const base = (p) => String(p ?? "").replace(/\/+$/, "").split("/").pop() || "/";
   for (const s of spaces) {
-    if (busySpace.has(s.id) || (s.place && threadIsHome(s.place, home))) continue;
+    if (busySpace.has(s.id) || (s.place && threadIsDispatcher(s.place, home))) continue;
     rows.push({ kind: "idle", key: `space:${s.id}`, title: s.name || base(s.place), path: s.place, on: s.on ?? null, space: s.id, active: Boolean(s.active), folder: s.folder ?? null, branch: s.branch || null });
   }
   const taken = (on, dir) => dir && threadWorktreeOf(worktrees, on, dir);

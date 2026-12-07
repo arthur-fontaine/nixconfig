@@ -1,4 +1,4 @@
-// The left sidebar (A15): the Herdr row (the home page's Pi, O11), a bar of statuses, and under
+// The left sidebar (A15): the Dispatcher row (the dispatcher's Pi, O11), a bar of statuses, and under
 // it a flat list of what the picked status holds: agent sessions, their hc workers as child
 // rows, kanban cards (O9), and under Idle the spaces and worktrees no session runs in (A20). A row reads as its name, its folder's label (_lib/folder.js,
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -228,7 +228,7 @@ export default class Sidebar extends View {
     const spaceOfTab = new Map();
     for (const s of sp) for (const t of s.tabs ?? []) spaceOfTab.set(t.id, s);
     const seq = new Map(agents().map((a) => [a.address, a.seq]));
-    return ps.filter((p) => threadIsAgent(p) && spaceOfTab.has(p.tab) && !threadIsHome(p.cwd, h)).map((p) => {
+    return ps.filter((p) => threadIsAgent(p) && spaceOfTab.has(p.tab) && !threadIsDispatcher(p.cwd, h)).map((p) => {
       const s = spaceOfTab.get(p.tab), tab = s.tabs.find((t) => t.id === p.tab);
       const on = s.machine ?? null, cwd = p.cwd || s.folder;
       const git = this.git[JSON.stringify([on, cwd])] ?? null;
@@ -238,15 +238,15 @@ export default class Sidebar extends View {
     });
   }
 
-  // The home page's Pi, if it runs: its status shows on the Herdr row.
+  // The dispatcher's Pi, if it runs: its status shows on the Dispatcher row.
   homePane() {
     const h = home();
-    return panes().find((p) => threadIsAgent(p) && threadIsHome(p.cwd, h)) ?? null;
+    return panes().find((p) => threadIsAgent(p) && threadIsDispatcher(p.cwd, h)) ?? null;
   }
 
-  // The Herdr row: its Pi, started in ~/.herdr/home (made first) when there is none.
+  // The Dispatcher row: its Pi, started in ~/.herdr/dispatcher (made first) when there is none.
   openHome(cx) {
-    const commands = threadHomeCommands({ spaces: spaces(), panes: panes(), home: home() });
+    const commands = threadDispatcherCommands({ spaces: spaces(), panes: panes(), home: home() });
     const made = commands.find(([name]) => name === "space.new" || name === "tab.new");
     if (!made) return this.runAll(commands);
     cx.spawn(async () => {
@@ -308,15 +308,15 @@ export default class Sidebar extends View {
       .child(svg(ICON(icon)).size(12));
   }
 
-  // The Herdr row, first: the home page (O11), drawn as a project row was.
+  // The Dispatcher row, first (O11): it turns what you ask into threads, drawn as a project row was.
   homeRow(t) {
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
-    return this.hoverable("herdr", h_flex().h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer()
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
-      .tooltip("Herdr's home: a Pi in ~/.herdr/home")
+      .tooltip("The dispatcher: a Pi in ~/.herdr/dispatcher that turns what you ask into threads")
       .on_click((_e, cx) => this.openHome(cx))
       .child(this.mark(PI, t, 14, true))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child("Herdr"))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child("Dispatcher"))
       .when(Boolean(this.status(t, p?.status)), (e) => e.child(this.status(t, p.status))));
   }
 

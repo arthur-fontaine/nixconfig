@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -39,7 +39,7 @@ test("sidebar: a folder's worktree is the deepest holding it, on the same machin
 
 test("sidebar: Idle is the spaces without a session, then the worktrees nothing is open in (A20)", () => {
   const rows = threadIdle({
-    spaces: [sp("s1", "/c/repo/wt-a"), sp("s2", "/c/repo/main"), sp("home", "/u/.herdr/home"), sp("s3", "/tmp/notes", { folder: "/tmp/notes", branch: "" })],
+    spaces: [sp("s1", "/c/repo/wt-a"), sp("s2", "/c/repo/main"), sp("home", "/u/.herdr/dispatcher"), sp("s3", "/tmp/notes", { folder: "/tmp/notes", branch: "" })],
     worktrees: [wt("/c/repo/main", "main"), wt("/c/repo/wt-a", "a"), wt("/c/repo/wt-b", "b"), wt("/c/repo/wt-c", "c")],
     sessions: [{ space: "s2", on: null, cwd: "/c/repo/main" }, { space: "s9", on: null, cwd: "/c/repo/wt-c/src" }],
     home: "/u",
@@ -82,21 +82,21 @@ test("sidebar: agents are sessions; shells and panels aren't (O12)", () => {
   assert.equal(threadIsAgent({ terminal: null, mod: "nix-diff", app: null }), false);
 });
 
-test("sidebar: the Herdr row focuses its Pi when it runs", () => {
-  const spaces = [{ id: "s1", folder: "/h/.herdr/home", tabs: [{ id: "t1" }] }];
-  const panes = [{ terminal: "x", app: "pi", cwd: "/h/.herdr/home", tab: "t1", pane: "p1" }];
-  assert.deepEqual(threadHomeCommands({ spaces, panes, home: "/h" }), [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]]);
+test("sidebar: the Dispatcher row focuses its Pi when it runs", () => {
+  const spaces = [{ id: "s1", folder: "/h/.herdr/dispatcher", tabs: [{ id: "t1" }] }];
+  const panes = [{ terminal: "x", app: "pi", cwd: "/h/.herdr/dispatcher", tab: "t1", pane: "p1" }];
+  assert.deepEqual(threadDispatcherCommands({ spaces, panes, home: "/h" }), [["space.select", { id: "s1" }], ["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]]);
 });
-test("sidebar: the Herdr row starts Pi in the space on its folder", () =>
-  assert.deepEqual(threadHomeCommands({ spaces: [{ id: "s1", folder: "/h/.herdr/home/", tabs: [] }], panes: [], home: "/h" }),
-    [["space.select", { id: "s1" }], ["tab.new", { space: "s1", name: "Herdr", folder: "/h/.herdr/home", argv: ["pi", "--name", "Herdr"] }]]));
-test("sidebar: the Herdr row opens a space for it when there is none", () =>
-  assert.deepEqual(threadHomeCommands({ spaces: [{ id: "s1", folder: "/h/x", tabs: [] }], panes: [], home: "/h" }),
-    [["space.new", { name: "Herdr", folder: "/h/.herdr/home", tab: "Herdr", argv: ["pi", "--name", "Herdr"], machine: "" }]]));
-test("sidebar: the home session is the Herdr row, not a row of the list", () => {
-  assert.equal(threadIsHome("/h/.herdr/home", "/h"), true);
-  assert.equal(threadIsHome("/h/.herdr/home/sub", "/h"), true);
-  assert.equal(threadIsHome("/h/.herdr/homework", "/h"), false);
+test("sidebar: the Dispatcher row starts Pi in the space on its folder", () =>
+  assert.deepEqual(threadDispatcherCommands({ spaces: [{ id: "s1", folder: "/h/.herdr/dispatcher/", tabs: [] }], panes: [], home: "/h" }),
+    [["space.select", { id: "s1" }], ["tab.new", { space: "s1", name: "Dispatcher", folder: "/h/.herdr/dispatcher", argv: ["pi", "--name", "dispatcher"] }]]));
+test("sidebar: the Dispatcher row opens a space for it when there is none", () =>
+  assert.deepEqual(threadDispatcherCommands({ spaces: [{ id: "s1", folder: "/h/x", tabs: [] }], panes: [], home: "/h" }),
+    [["space.new", { name: "Dispatcher", folder: "/h/.herdr/dispatcher", tab: "Dispatcher", argv: ["pi", "--name", "dispatcher"], machine: "" }]]));
+test("sidebar: the dispatcher's session is the Dispatcher row, not a row of the list", () => {
+  assert.equal(threadIsDispatcher("/h/.herdr/dispatcher", "/h"), true);
+  assert.equal(threadIsDispatcher("/h/.herdr/dispatcher/sub", "/h"), true);
+  assert.equal(threadIsDispatcher("/h/.herdr/dispatcherwork", "/h"), false);
 });
 
 test("sidebar: a session another shown one started is its child row, not a row of its own", () => {
