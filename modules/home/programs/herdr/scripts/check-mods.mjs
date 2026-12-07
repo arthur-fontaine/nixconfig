@@ -12,6 +12,7 @@ const bundleSh = path.join(herdr, "scripts/bundle.sh");
 export function partsOf(root, mod, spec) {
   if (!spec || Object.keys(spec).length === 0) return [];
   return [
+    ...(spec.conventions ?? []).map((f) => ["convention", path.join(root, "conventions", f)]),
     ...(spec.shared ?? []).map((f) => ["shared", path.join(root, "mods/_lib", f)]),
     ...(spec.modules ?? []).map((f) => ["module", path.resolve(root, "mods", mod, f)]),
     ["main", path.join(root, "mods", mod, "main.js")],
@@ -65,7 +66,7 @@ export function staticProblems(root, mod, parts) {
     const own = fs.readFileSync(file, "utf8");
     for (const spec of relativeImports(own)) {
       const target = path.resolve(path.dirname(file), spec);
-      if (kind === "shared") problems.push(`${rel(file)} imports ${spec}: a shared file keeps its imports, so it can't have relative ones`);
+      if (kind === "shared" || kind === "convention") problems.push(`${rel(file)} imports ${spec}: a ${kind} file keeps its imports, so it can't have relative ones`);
       else if (!joined.has(target)) problems.push(`${rel(file)} imports ${spec}, which mods.nix doesn't join into ${mod}`);
     }
   }

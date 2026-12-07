@@ -40,10 +40,12 @@ let
   # Herdr refuses an import whose file resolves outside the mod's folder, and
   # every linked file resolves into the store. So a mod split into modules is
   # joined into one main.js here (scripts/bundle.sh, which sandbox and check-mods share):
-  # the shared mods/_lib files it imports, then its own modules ("../nix-editor/nvim.js"
-  # names another mod's), then main.js. Kept apart in the repo so `node --test` runs them.
-  bundle = mod: { shared ? [ ], modules ? [ ] }: pkgs.runCommand "herdr-${mod}-main.js" { } ''
+  # the conventions and shared mods/_lib files it imports, then its own modules
+  # ("../nix-editor/nvim.js" names another mod's), then main.js. Kept apart in the repo so
+  # `node --test` runs them.
+  bundle = mod: { conventions ? [ ], shared ? [ ], modules ? [ ] }: pkgs.runCommand "herdr-${mod}-main.js" { } ''
     bash ${./scripts/bundle.sh} \
+      ${lib.concatMapStrings (f: "convention=${./conventions/${f}} ") conventions} \
       ${lib.concatMapStrings (f: "shared=${./mods/_lib/${f}} ") shared} \
       ${lib.concatMapStrings (f: "module=${./mods/${mod}/${f}} ") modules} \
       main=${./mods/${mod}/main.js} > $out

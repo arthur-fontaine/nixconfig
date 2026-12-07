@@ -1,6 +1,6 @@
-# The mods deployed to Herdr's home, and how each main.js is made (default.nix's bundle):
-# shared mods/_lib files and the mod's own modules joined before main.js. Kept apart so
-# scripts/sandbox deploys the same set.
+# The mods deployed to Herdr's home, and how each main.js is made (scripts/bundle.sh):
+# herdr/conventions files (conventions), shared mods/_lib files (shared) and the mod's own
+# modules joined before main.js. Kept apart so scripts/sandbox and check-mods use the same set.
 {
   # The patched copies of shipped mods, and nix-diff (the diff tab nix-changes opens).
   # The left sidebar: folder.js (labels) and attention.js (what needs you); nix-kanban's

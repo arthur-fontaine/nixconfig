@@ -3,7 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { partsOf, relativeImports, staticProblems, topLevelNames } from "../check-mods.mjs";
+
+const bundleSh = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../bundle.sh");
 
 test("top-level names: imports, functions, classes, and what a declaration line binds", () => {
   const text = [
@@ -67,4 +71,20 @@ test("a shared file can't import, and an unbundled mod can't either", (t) => {
   assert.ok(staticProblems(root, "m", bundled(root, "m", { shared: ["a.js", "b.js"] })).some((x) => /a shared file keeps its imports/.test(x)));
   const main = path.join(root, "mods/n/main.js");
   assert.ok(staticProblems(root, "n", [["main", main, fs.readFileSync(main, "utf8")]]).some((x) => /which mods\.nix doesn't join into n/.test(x)));
+});
+
+test("bundle.sh joins conventions, then _lib, then modules, then main.js", (t) => {
+  const root = fixture({
+    "conventions/c.js": "export const CONV_X = 1;\n",
+    "mods/_lib/a.js": "export const a = CONV_X;\n",
+    "mods/m/model.js": 'import { a } from "../_lib/a.js";\nexport const b = a;\n',
+    "mods/m/main.js": 'import { View } from "gpui-kit";\nimport { CONV_X } from "../../conventions/c.js";\nimport { b } from "./model.js";\nconst m = b + CONV_X;\n',
+  });
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const spec = { conventions: ["c.js"], shared: ["a.js"], modules: ["model.js"] };
+  assert.deepEqual(partsOf(root, "m", spec).map(([k, f]) => [k, path.relative(root, f)]),
+    [["convention", "conventions/c.js"], ["shared", "mods/_lib/a.js"], ["module", "mods/m/model.js"], ["main", "mods/m/main.js"]]);
+  const out = execFileSync("bash", [bundleSh, ...partsOf(root, "m", spec).map(([k, f]) => `${k}=${f}`)], { encoding: "utf8" });
+  assert.equal(out, 'const CONV_X = 1;\nconst a = CONV_X;\nconst b = a;\nimport { View } from "gpui-kit";\nconst m = b + CONV_X;\n');
+  assert.deepEqual(staticProblems(root, "m", partsOf(root, "m", spec).map(([k, f]) => [k, f, execFileSync("bash", [bundleSh, `${k}=${f}`], { encoding: "utf8" })])), []);
 });
