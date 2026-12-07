@@ -86,6 +86,19 @@ export async function threadFolder(project: Project | null, slug: string, home =
   return { folder, branch: slug };
 }
 
+/**
+ * Whether a terminal's program still runs, from `hc get --json`. A Herdr tab's terminal is
+ * `zsh -lic '"$@"; exec "$0" -li' … <argv>`, kept after its program: hc shows no foreground
+ * while it starts, then the program's, then the shell's own, `zsh -li`, once the program exited.
+ * Seen on Herdr's sandbox (phase 2c).
+ */
+export function programRuns(t: { state?: string; pid?: number; argv?: string[]; foreground?: { pid?: number; argv?: string[] } | null }): boolean {
+  if (t.state !== "live") return false;
+  const fg = t.foreground;
+  if (!fg?.pid) return true;
+  return fg.pid !== t.pid || JSON.stringify(fg.argv) === JSON.stringify(t.argv);
+}
+
 /** hc's view of a terminal (`hc ls --json`): a thread's workers are its children. */
 export interface HcTerminal { address: string; name?: string | null; parent?: string | null; status?: string | null; state?: string; cwd?: string }
 
@@ -133,9 +146,7 @@ export const threadHost: ThreadHost = {
     const t = json(r.stdout);
     if (r.code !== 0) return t?.error?.kind === "not_found" ? false : null;
     if (!t) return null;
-    // A Herdr tab's terminal is a shell that runs the program, then stays (keep): the program
-    // runs while the foreground is another process than that shell.
-    return t.state === "live" && Boolean(t.foreground?.pid) && t.foreground.pid !== t.pid;
+    return programRuns(t);
   },
   async focus(terminal) {
     const r = await run("herdr-app", ["do", "agent.focus", "--terminal", terminal], { timeout: 10_000 });

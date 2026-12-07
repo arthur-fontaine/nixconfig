@@ -6,7 +6,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
-import type { ThreadHost } from "../src/thread.ts";
+import { programRuns, type ThreadHost } from "../src/thread.ts";
+
+test("a thread's program runs while starting and running; not once only the tab's shell is left", () => {
+  // As `hc get --json` showed them on Herdr's sandbox, for `sh -c "sleep 4"` in a tab.
+  const argv = ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", "sh", "-c", "sleep 4"];
+  assert.equal(programRuns({ state: "live", pid: 84489, argv }), true, "starting: no foreground yet");
+  assert.equal(programRuns({ state: "live", pid: 84489, argv, foreground: { pid: 84489, argv } }), true, "the shell, still launching");
+  assert.equal(programRuns({ state: "live", pid: 84489, argv, foreground: { pid: 84554, argv: ["sleep", "4"] } }), true);
+  assert.equal(programRuns({ state: "live", pid: 84489, argv, foreground: { pid: 84489, argv: ["/bin/zsh", "-li"] } }), false, "exited");
+  assert.equal(programRuns({ state: "finished", pid: 84489, argv }), false);
+});
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "kanban-relaunch-"));
