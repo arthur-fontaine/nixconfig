@@ -1,23 +1,29 @@
 // The left sidebar (A15): the Herdr row (the home page's Pi, O11), a bar of statuses, and under
 // it a flat list of what the picked status holds: agent sessions, their hc workers as child
-// rows, and kanban cards (O9). A row reads as its name, its folder's label (_lib/folder.js,
+// rows, kanban cards (O9), and under Idle the spaces and worktrees no session runs in (A20). A row reads as its name, its folder's label (_lib/folder.js,
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
 const PI = { icon: "icons/pi.svg", tint: true };
-// A folder's repo is read again this rarely (a cd lands on a new key, read at once).
-const STALE = 300000;
-// The sidebar's width from which the status bar has three a line.
-const WIDE = 330;
-const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet." };
+// A folder's repo and branch are read again this rarely (a cd lands on a new key, read at once;
+// a turn ending reads its folder again, since an agent is what switches branches).
+const STALE = 60000;
+// The title line of a two-line row: 12.5 px text's line box.
+const TITLE = 18;
+// A space's place: where its first terminal is, else the folder it was made on.
+function placeOf(s, ps) {
+  const tabs = new Set((s.tabs ?? []).map((x) => x.id));
+  return ps.find((p) => tabs.has(p.tab) && p.terminal && p.cwd)?.cwd || s.folder || null;
+}
+const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet.", idle: "Nothing idle." };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -32,7 +38,11 @@ const base = (p) => String(p).replace(/\/+$/, "").split("/").pop();
 
 export default class Sidebar extends View {
   init(_props, cx) {
-    this.git = {}; // JSON [machine, cwd] -> its common git dir, or null outside git
+    this.git = {}; // JSON [machine, cwd] -> { common, branch } (branch "" when detached), or null outside git
+    this.working = {}; // session address -> working at the last look
+    this.trees = {}; // JSON [machine, common dir] -> its worktrees [{ on, path, branch, folder }]
+    this.treesAt = {};
+    this.listing = new Set(); // repos whose worktrees are being read
     this.checked = {};
     this.checking = new Set();
     this.cards = null; // the kanban daemon's, null while it doesn't answer
@@ -40,6 +50,8 @@ export default class Sidebar extends View {
     this.filter = "";
     this.picked = localStorage.getItem("status") ?? "in_progress";
     if (!THREAD_STATUSES.some((s) => s.id === this.picked)) this.picked = "in_progress";
+    this.bar = VirtualListScrollHandle.new(); // the status bar's scroll, moved to show the pick
+    this.barShown = null; // the bar's segments on screen at the last frame
     this.input = InputState.new({ placeholder: "Filter" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value().trim().toLowerCase(); cx.notify(); });
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
@@ -54,10 +66,17 @@ export default class Sidebar extends View {
         else if (command.startsWith("filter:")) { this.input.set_value(command.slice(7)); this.filter = command.slice(7).trim().toLowerCase(); }
         // status:<id>: the bar's pick, by script (in_progress, need_you, review, up_next, backlog, done).
         else if (command.startsWith("status:")) this.pick(command.slice(7));
+        // open:<path>: an Idle row's click, by its folder (scripts, checks).
+        else if (command.startsWith("open:")) {
+          const row = this.model().buckets.idle.find((r) => r.path === command.slice(5).replace(/\/+$/, ""));
+          if (row) this.openRow(row);
+        }
         cx.notify();
       }
     });
     cx.spawn(async (cx) => this.poll(cx));
+    // The pick kept from last time, scrolled to once the bar has been laid out.
+    cx.timer.after(300, () => this.reveal());
     cx.timer.every(1000, (cx) => this.tick(cx));
     cx.timer.every(30000, (cx) => cx.notify());
   }
@@ -66,6 +85,15 @@ export default class Sidebar extends View {
     if (!THREAD_STATUSES.some((s) => s.id === id)) return;
     this.picked = id;
     localStorage.setItem("status", id);
+    this.reveal();
+  }
+
+  // The picked status into view when it is cut by the bar's edge (or not drawn yet): to the
+  // middle, so its neighbours show which way the rest lies. One fully shown stays put.
+  reveal() {
+    const i = THREAD_STATUSES.findIndex((s) => s.id === this.picked), r = this.barShown;
+    if (r && i > r.start && i < r.end - 1) return;
+    this.bar.scroll_to_item(i, "center");
   }
 
   // The kanban daemon's long poll, as nix-kanban reads it: an answer as soon as anything changes.
@@ -89,14 +117,62 @@ export default class Sidebar extends View {
     }
   }
 
-  // The repo of each session's folder: new folders at once, the others now and then.
+  // The repo of each session's folder: new folders at once, those where a turn just ended, the
+  // others now and then.
+  // Spaces' places too, for Idle; and each repo's worktrees, as often.
   tick(cx) {
-    const now = Date.now();
+    // A resized sidebar can push the picked status out of the bar: scrolled back into view.
+    const width = find(layout(), "sidebar")?.size?.px ?? 0;
+    if (width !== this.barWidth) { this.barWidth = width; this.barShown = null; this.reveal(); }
+    const now = Date.now(), working = {};
+    const due = (k, ended = false) => !this.checking.has(k) && (!(k in this.git) || ended || now - (this.checked[k] ?? 0) > STALE);
     for (const s of this.sessions()) {
       const k = JSON.stringify([s.on, s.cwd]);
-      if (this.checking.has(k)) continue;
-      if (!(k in this.git) || now - (this.checked[k] ?? 0) > STALE) this.check(k, cx);
+      working[s.address] = s.status === "working";
+      if (due(k, this.working[s.address] && !working[s.address])) this.check(k, cx);
     }
+    this.working = working;
+    const ps = panes();
+    for (const s of spaces()) {
+      const place = placeOf(s, ps);
+      const k = JSON.stringify([s.machine ?? null, place]);
+      if (place && due(k)) this.check(k, cx);
+    }
+    for (const repo of this.repos()) if (!this.listing.has(repo) && now - (this.treesAt[repo] ?? 0) > STALE) this.loadTrees(repo, cx);
+  }
+
+  // The repos open: those of the folders read (sessions' and spaces'), as [machine, common] keys.
+  repos() {
+    const out = new Set();
+    for (const [k, g] of Object.entries(this.git)) if (g?.common) out.add(JSON.stringify([JSON.parse(k)[0], g.common]));
+    return [...out];
+  }
+
+  loadTrees(repo, cx) {
+    this.listing.add(repo);
+    this.treesAt[repo] = Date.now();
+    const [on, common] = JSON.parse(repo);
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("git", ["--git-dir", common, "worktree", "list", "--porcelain"], { cwd: common, on });
+        const folder = folderOf({ cwd: common, common });
+        this.trees[repo] = r.code === 0 ? threadParseWorktrees(r.stdout).map((w) => ({ ...w, on, folder })) : [];
+        cx.notify();
+      } catch { this.trees[repo] ??= []; }
+      finally { this.listing.delete(repo); }
+    });
+  }
+
+  // Idle's rows (A20): spaces with no session, worktrees of the open repos with nothing in them.
+  idle(sessions) {
+    const ps = panes();
+    const list = spaces().map((s) => {
+      const place = placeOf(s, ps), on = s.machine ?? null;
+      const git = this.git[JSON.stringify([on, place])] ?? null;
+      return { id: s.id, name: s.name, on, place, active: s.active, folder: place ? folderOf({ cwd: place, common: git?.common }) : null, branch: git?.branch };
+    });
+    const worktrees = this.repos().flatMap((r) => this.trees[r] ?? []);
+    return threadIdle({ spaces: list, worktrees, sessions, home: home() });
   }
 
   check(key, cx) {
@@ -107,7 +183,11 @@ export default class Sidebar extends View {
       try {
         const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
         const common = r.code === 0 ? r.stdout.trim() : null;
-        if (this.git[key] !== common) { this.git[key] = common; cx.notify(); }
+        // Apart from rev-parse: --show-current also answers in a repo with no commit yet.
+        const b = common ? await exec("git", ["branch", "--show-current"], { cwd, on }).catch(() => null) : null;
+        const next = common ? { common, branch: b?.code === 0 ? b.stdout.trim() : "" } : null;
+        const was = this.git[key];
+        if (was?.common !== next?.common || was?.branch !== next?.branch || was === undefined) { this.git[key] = next; cx.notify(); }
       } catch { this.git[key] ??= null; }
       finally { this.checking.delete(key); }
     });
@@ -151,10 +231,10 @@ export default class Sidebar extends View {
     return ps.filter((p) => threadIsAgent(p) && spaceOfTab.has(p.tab) && !threadIsHome(p.cwd, h)).map((p) => {
       const s = spaceOfTab.get(p.tab), tab = s.tabs.find((t) => t.id === p.tab);
       const on = s.machine ?? null, cwd = p.cwd || s.folder;
-      const common = this.git[JSON.stringify([on, cwd])] ?? null;
+      const git = this.git[JSON.stringify([on, cwd])] ?? null;
       // As the tab bar names it (_lib/tabs.js): the session's name for Pi.
       const title = tabLabel({ named: tab.named, name: tab.name, lead: p, folder: s.folder });
-      return { address: p.terminal, pane: p.pane, tab: p.tab, space: s.id, on, cwd, status: p.status, seq: seq.get(p.terminal) ?? 0, title, lead: p, folder: cwd ? folderOf({ cwd, common }) : null };
+      return { address: p.terminal, pane: p.pane, tab: p.tab, space: s.id, on, cwd, status: p.status, seq: seq.get(p.terminal) ?? 0, title, lead: p, folder: cwd ? folderOf({ cwd, common: git?.common }) : null, branch: git?.branch || null };
     });
   }
 
@@ -177,6 +257,7 @@ export default class Sidebar extends View {
 
   openRow(row) {
     if (row.kind === "card") return this.openCard(row.card);
+    if (row.kind === "idle") return this.runAll(threadIdleCommands(row));
     this.runAll([["space.select", { id: row.space }], ["tab.select", { id: row.tab }], ["pane.focus", { pane: row.pane }]]);
   }
 
@@ -240,37 +321,71 @@ export default class Sidebar extends View {
   }
 
   // The statuses, in the old switcher's vocabulary (a raised track, the picked one lifted), no
-  // colours: In progress, Need you and Review on the first line, the board's order on the second;
-  // two a line where three wouldn't fit their words.
+  // colours, on one line (A19) that scrolls sideways when the sidebar is too narrow for it. A
+  // virtual list because it is the one row Herdr can scroll to an item: its segments are as wide
+  // as their words (threadBarWidths), the spare width shared when they all fit.
   statusBar(buckets, t) {
-    // Each as wide as its words, the spare width shared: "In progress" needs more than "Done".
-    const seg = ({ id, name }) => h_flex().id(`status-${id}`).flex_auto().min_w(0).h_full().gap(5).px(4).items_center().justify_center().rounded(5)
-      .text_size(12).cursor_pointer()
-      .when(this.picked === id, (e) => e.bg(t.background).border_1().border_color(t.border).text_color(t.foreground).font_medium())
-      .when(this.picked !== id, (e) => e.text_color(t.muted).hover((x) => x.text_color(t.foreground)))
+    const counts = THREAD_STATUSES.map((s) => String(buckets[s.id].length));
+    // The track's inside: the sidebar less the list's edges (px 6) and the track's padding (p 2).
+    const inside = (find(layout(), "sidebar")?.size?.px ?? 0) - 16;
+    const widths = threadBarWidths(THREAD_STATUSES.map((s, i) => [s.name, counts[i]]), inside);
+    const last = THREAD_STATUSES.length - 1;
+    // Built in the list's layout: no handlers here, the list's on_item_click picks.
+    const seg = (i) => {
+      const { id, name } = THREAD_STATUSES[i], on = this.picked === id;
+      return h_flex().w(widths[i]).h(24).flex_none().when(i < last, (e) => e.pr(2))
+        .child(h_flex().flex_1().min_w(0).h_full().gap(5).px(4).items_center().justify_center().rounded(5).text_size(12).cursor_pointer()
+          .when(on, (e) => e.bg(t.background).border_1().border_color(t.border).text_color(t.foreground).font_medium())
+          .when(!on, (e) => e.text_color(t.muted).hover((x) => x.text_color(t.foreground)))
+          .child(div().min_w(0).truncate().child(name))
+          .child(div().flex_none().font_normal().text_color(on ? t.muted : t.dim).child(counts[i])));
+    };
+    return div().id("statuses").flex_none().h(28).p(2).rounded(7).bg(t.raised)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { this.pick(id); cx.notify(); })
-      .child(div().min_w(0).truncate().child(name))
-      .child(div().flex_none().font_normal().text_color(this.picked === id ? t.muted : t.dim).child(String(buckets[id].length)));
-    const line = (list) => h_flex().h(24).gap(2).children(list.map(seg));
-    const n = (find(layout(), "sidebar")?.size?.px ?? Infinity) < WIDE ? 2 : 3;
-    const lines = [];
-    for (let i = 0; i < THREAD_STATUSES.length; i += n) lines.push(line(THREAD_STATUSES.slice(i, i + n)));
-    return v_flex().id("statuses").flex_none().p(2).gap(2).rounded(7).bg(t.raised).children(lines);
+      .child(h_virtual_list("status-bar", THREAD_STATUSES.length, widths, (i) => THREAD_STATUSES[i].id, (range) => {
+        this.barShown = { start: range.start, end: range.end };
+        const out = [];
+        for (let i = range.start; i < range.end; i++) out.push(seg(i));
+        return out;
+      }).track_scroll(this.bar).on_item_click((id, cx) => { this.pick(id); cx.notify(); }).size_full());
   }
 
-  // A session: its name over its folder's label, its state at the end; workers under it.
-  sessionRow(row, label, t) {
-    const id = `session-${row.address}`, on = focused()?.terminal === row.address;
-    return this.hoverable(id, h_flex().h(40).px(10).gap(8).items_center().rounded(6).cursor_pointer()
-      .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
+  // A row's background by its focus (A22): the focused row's selected color, its family's the
+  // same token at half strength, the others only on hover.
+  focusBg(el, state, t) {
+    if (state === "on") return el.bg(t.selected);
+    if (state === "near") return el.bg(t.selected + "80").hover((x) => x.bg(t.selected)).active((x) => x.bg(t.selected));
+    return el.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected));
+  }
+
+  // On a two-line row, what sits beside the title (mark, state, action) is centred on the
+  // title's line, not on both lines (A22): a box the title line's height.
+  onTitle(el) { return div().h(TITLE).flex_none().flex().items_center().child(el); }
+
+  // A session: its name over its folder's label and its branch, its state at the end.
+  sessionRow(row, label, state, t) {
+    const sub = threadSubLabel(label, row.branch);
+    const id = `session-${row.address}`, mark = this.status(t, row.status);
+    return this.hoverable(id, this.focusBg(h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer(), state, t)
       .on_click(() => this.openRow(row))
-      .child(this.picture(row.lead, t, 14, true))
+      .child(this.onTitle(this.picture(row.lead, t, 14, true)))
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title))
-        .when(Boolean(label), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(label))))
-      .when(this.hovered === id, (e) => e.child(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t)))
-      .when(Boolean(this.status(t, row.status)), (e) => e.child(this.status(t, row.status))));
+        .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title)))
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
+      .when(this.hovered === id, (e) => e.child(this.onTitle(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t))))
+      .when(Boolean(mark), (e) => e.child(this.onTitle(mark))));
+  }
+
+  // A session and its workers, as one group (A22): the workers indented under its title, on a
+  // guide line from its mark down, so they read as its own.
+  sessionGroup(row, label, t) {
+    const focus = threadFocus(row.address, row.workers.map((x) => x.address), focused()?.terminal ?? null);
+    const head = this.sessionRow(row, label, focus.get(row.address), t);
+    if (!row.workers.length) return head;
+    return v_flex().gap(2).child(head)
+      .child(v_flex().relative().gap(2)
+        .child(div().absolute().top(0).bottom(6).left(16).w(1).bg(t.border))
+        .children(row.workers.map((x) => this.workerRow(x, focus.get(x.address), t))));
   }
 
   // A card: its title over its project's label (and why it waits, for Up next), its column's mark.
@@ -278,21 +393,36 @@ export default class Sidebar extends View {
     const c = row.card, id = `card-${c.id}`;
     const icon = COLUMNS.find((x) => x.id === c.column)?.icon ?? "circle";
     const sub = [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
-    return this.hoverable(id, h_flex().h(40).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    return this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
       .on_click(() => this.openCard(c))
-      .child(svg(ICON(icon)).size(14).flex_none().text_color(t.muted))
+      .child(this.onTitle(svg(ICON(icon)).size(14).flex_none().text_color(t.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title))
+        .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title)))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
-      .when(Boolean(c.movedAt), (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt)))));
+      .when(Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
   }
 
-  // A worker hc started: no pane of its own; a click peeks at it.
-  workerRow(x, t) {
+  // An Idle row: a space (its folder's mark) or a worktree with nothing open (a branch's), named
+  // by its folder over its repo's label and branch, as a session is.
+  idleRow(row, label, t) {
+    const sub = threadSubLabel(label, row.branch);
+    const tip = row.space ? "Go to this space" : "Open a space with Pi in this worktree";
+    return this.hoverable(`idle-${row.key}`, this.focusBg(h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer(), row.active ? "on" : null, t)
+      .tooltip(tip)
+      .on_click(() => this.openRow(row))
+      .child(this.onTitle(svg(ICON(row.space ? "folder" : "git-branch")).size(14).flex_none().text_color(t.muted)))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(row.space ? t.foreground : t.muted).child(row.title)))
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))));
+  }
+
+  // A worker hc started: a click peeks at it. Its mark under its session's title (pl 32), as the
+  // old tree put a tab under its worktree's name; the tree's 28 px row.
+  workerRow(x, state, t) {
     const status = ["working", "blocked", "done"].includes(x.status) ? x.status : null;
-    return h_flex().id(`worker-${x.address}`).h(26).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
-      .text_size(12).text_color(t.muted).hover((e) => e.bg(t.hover).text_color(t.foreground)).active((e) => e.bg(t.selected))
+    return this.focusBg(h_flex().id(`worker-${x.address}`).h(28).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .text_size(12.5).text_color(state ? t.foreground : t.muted).hover((e) => e.text_color(t.foreground)), state, t)
       .tooltip(`Peek at ${x.name ?? x.address}`)
       .on_click(() => run("terminal.peek", { terminal: x.address }))
       // hc leaves `agent` empty for a worker it started: Pi is known by its command too.
@@ -305,7 +435,7 @@ export default class Sidebar extends View {
   model() {
     const terms = terminals();
     const top = threadTopSessions(this.sessions(), terms).map((s) => ({ ...s, workers: threadWorkers(terms, s.address) }));
-    const buckets = threadBuckets(top, this.cards);
+    const buckets = threadBuckets(top, this.cards, this.idle(this.sessions()));
     const rows = buckets[this.picked];
     const labels = folderLabels(rows.map((r) => r.folder).filter(Boolean));
     const label = (r) => (r.folder ? labels.get(r.folder) : null);
@@ -337,9 +467,9 @@ export default class Sidebar extends View {
     // ⌘1…9 and agent.next go down the sessions as In progress lists them.
     setAgentOrder(sessions.map((s) => s.address));
     this.first = shown[0]?.row ?? null;
-    const body = shown.flatMap(({ row, label }) => row.kind === "card" ? [this.cardRow(row, label, t)]
-      : [this.sessionRow(row, label, t), ...row.workers.map((x) => this.workerRow(x, t))]);
-    const cardsOnly = !["in_progress", "need_you"].includes(this.picked);
+    const body = shown.map(({ row, label }) => row.kind === "card" ? this.cardRow(row, label, t)
+      : row.kind === "idle" ? this.idleRow(row, label, t) : this.sessionGroup(row, label, t));
+    const cardsOnly = !["in_progress", "need_you", "idle"].includes(this.picked);
     const remote = machines().filter((m) => m.name && m.layout === "loading");
     const filled = Boolean(this.input.value());
     const note = (text) => div().px(10).py(8).text_size(12).text_color(t.dim).child(text);
@@ -369,7 +499,8 @@ export default class Sidebar extends View {
       .child(v_flex().flex_none().px(6).pb(8).gap(6)
         .child(this.homeRow(t))
         .child(this.statusBar(buckets, t)))
-      .child(v_flex().id("sidebar-list").flex_1().min_h(0).px(6).overflow_y_scrollbar()
+      // Air between groups (A22): the old tree's 6 px between projects.
+      .child(v_flex().id("sidebar-list").flex_1().min_h(0).px(6).gap(6).overflow_y_scrollbar()
         .children(body)
         .when(cardsOnly && this.cards === null, (e) => e.child(note("The kanban daemon isn't answering.")))
         .when(!body.length && !(cardsOnly && this.cards === null), (e) => e.child(note(this.filter ? "Nothing matches." : EMPTY[this.picked])))
