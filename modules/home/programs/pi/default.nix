@@ -403,9 +403,6 @@ in
     ".pi/agent/extensions".source = pkgs.linkFarm "pi-extensions" (
       extensions // { "package.json" = extensionsManifest; }
     );
-    # Role prompts for the orchestrator chats Herdr's sidebar opens on a worktree or a
-    # project click (pi --append-system-prompt).
-    ".pi/agent/orchestrator".source = ./orchestrator;
     ".pi/agent/skills".source = pkgs.linkFarm "pi-skills" skills;
   };
 

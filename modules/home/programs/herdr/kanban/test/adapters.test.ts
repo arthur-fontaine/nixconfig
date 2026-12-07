@@ -39,7 +39,7 @@ test("projects are named as nix-sidebar names them", () => {
 
 test("orchestrators are named and started as the sidebar starts them", () => {
   assert.equal(orchestratorName("application/monorepo"), "application-monorepo-project-orchestrator");
-  assert.deepEqual(orchestratorArgv("app", "/h"), ["pi", "--name", "app-project-orchestrator", "--append-system-prompt", "/h/.pi/agent/orchestrator/project.md"]);
+  assert.deepEqual(orchestratorArgv("app", "/h"), ["pi", "--name", "app-project-orchestrator", "--role", "project-orchestrator"]);
 });
 
 const ls: LsSpace[] = [

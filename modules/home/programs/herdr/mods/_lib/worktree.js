@@ -14,8 +14,11 @@ export const sessionHidden = (name) => ORCHESTRATOR_RE.test(name ?? "") || /#[0-
 export const wtSessionDirName = (path) => `--${String(path).replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`;
 
 const wtName = (label) => `${String(label).replace(/[^A-Za-z0-9._-]+/g, "-")}-orchestrator`;
-// Pi named after the worktree, with its role prompt.
-export const wtArgv = (label, home) => ["pi", "--name", wtName(label), "--append-system-prompt", `${home}/.pi/agent/orchestrator/worktree.md`];
+// Pi named after the worktree, in its role (herdr/roles/worktree-orchestrator.md, Pi's roles
+// extension). kanban/src/herdr.ts starts the project's; tests/roles.test.js keeps both in step.
+// The home argument is no longer used; its callers still pass it.
+export const WT_ROLE = "worktree-orchestrator";
+export const wtArgv = (label, _home) => ["pi", "--name", wtName(label), "--role", WT_ROLE];
 
 // A click: its space as it was left (Herdr shows its last tab); without one, a plain shell.
 export function wtClick({ space, path, machine }) {

@@ -20,7 +20,7 @@ Backlog → **To-do** → **In progress** → **Review** → Done
 - **In progress**: the card's prompt was sent to its project's orchestrator, the Pi
   chat named `<repo>-project-orchestrator` (nix-sidebar's naming). If it isn't
   running, the daemon starts it the way the sidebar does: its own space at the repo's
-  root, `pi --name … --append-system-prompt ~/.pi/agent/orchestrator/project.md`.
+  root, `pi --name … --role project-orchestrator` (herdr/roles/project-orchestrator.md).
 - **Review**: only the orchestrator puts a card there, by running
   `herdr-kanban review <id> "<summary>"` when the work is done (the prompt it gets
   says so).

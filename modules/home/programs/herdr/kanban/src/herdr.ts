@@ -8,8 +8,10 @@ import { PRIORITIES } from "./types.ts";
 
 // As nix-sidebar's orchestratorName / orchestratorArgv / isOrchestrator (keep them in step).
 export const orchestratorName = (label: string) => `${label.replace(/[^A-Za-z0-9._-]+/g, "-")}-project-orchestrator`;
-export const orchestratorArgv = (label: string, home = homedir()) =>
-  ["pi", "--name", orchestratorName(label), "--append-system-prompt", `${home}/.pi/agent/orchestrator/project.md`];
+// In its role (herdr/roles/project-orchestrator.md, Pi's roles extension); _lib/worktree.js's
+// wtArgv starts a worktree's, and mods/_lib/tests/roles.test.js keeps both in step.
+export const PROJECT_ROLE = "project-orchestrator";
+export const orchestratorArgv = (label: string, _home = homedir()) => ["pi", "--name", orchestratorName(label), "--role", PROJECT_ROLE];
 export const isOrchestratorTab = (name: string) => /^Orchestrator$|-(project-)?orchestrator$/.test(name);
 
 export interface LsTerminal { terminal: string; status: string | null; app: string | null }

@@ -5,7 +5,8 @@
 //   name: worker            (default: the file's name)
 //   model: claude-sonnet-5  (an id, or provider/id)
 //   effort: medium          (Pi's thinking level)
-//   tools: [codemode, read, bash, mcp__*]   (an allow-list; globs with *; absent: all)
+//   tools: [codemode, read, bash, mcp__*]   (an allow-list; globs with *; absent: all;
+//                                            only !exclusions, like [!edit, !write]: all but those)
 //   advisor: off            (off, or an advisor model)
 //   compactAt: 400k         (compact once the context reaches it)
 //   ---
@@ -23,6 +24,8 @@ export type Role = {
 	advisor?: string;
 	compactAt?: number;
 	prompt: string;
+	/** Every frontmatter field, for other extensions (the "role" event): cacheWarm: off, say. */
+	fields?: Record<string, string | string[]>;
 };
 
 /** "100k", "1.5M", "40000" as tokens; anything else is undefined. */
@@ -82,6 +85,7 @@ export function parseRole(text: string, file: string): Role {
 		advisor: str("advisor"),
 		compactAt,
 		prompt: body.trim(),
+		fields,
 	};
 }
 
@@ -106,10 +110,14 @@ export function findRole(name: string, paths: string[]): Role | undefined {
 	return undefined;
 }
 
-/** Whether a tool's name is in the role's allow-list (no list: every tool). */
+const matches = (pattern: string, tool: string) =>
+	pattern.includes("*") ? new RegExp(`^${pattern.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(tool) : pattern === tool;
+
+/** Whether the role lets a tool run: in its allow-list and not excluded (no list: every tool). */
 export function allows(role: Pick<Role, "tools">, tool: string): boolean {
 	if (!role.tools) return true;
-	return role.tools.some((pattern) =>
-		pattern.includes("*") ? new RegExp(`^${pattern.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(tool) : pattern === tool,
-	);
+	const excluded = role.tools.filter((p) => p.startsWith("!")).map((p) => p.slice(1));
+	const allowed = role.tools.filter((p) => !p.startsWith("!"));
+	if (excluded.some((p) => matches(p, tool))) return false;
+	return allowed.length === 0 ? excluded.length > 0 : allowed.some((p) => matches(p, tool));
 }

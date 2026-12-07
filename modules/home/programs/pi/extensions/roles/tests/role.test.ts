@@ -18,7 +18,9 @@ test("a definition's frontmatter sets the role and its body is the instruction",
 		"---\nmodel: claude-sonnet-5\neffort: medium\ntools:\n  - codemode\n  - mcp__*\nadvisor: off\ncompactAt: 400k\n---\nReport to your thread.\n",
 		"/r/worker.md",
 	);
-	assert.deepEqual(role, { name: "worker", file: "/r/worker.md", model: "claude-sonnet-5", effort: "medium", tools: ["codemode", "mcp__*"], advisor: "off", compactAt: 400_000, prompt: "Report to your thread." });
+	const { fields, ...rest } = role;
+	assert.equal(fields?.compactAt, "400k");
+	assert.deepEqual(rest, { name: "worker", file: "/r/worker.md", model: "claude-sonnet-5", effort: "medium", tools: ["codemode", "mcp__*"], advisor: "off", compactAt: 400_000, prompt: "Report to your thread." });
 	assert.deepEqual(parseRole("Only a body", "/r/plain.md").tools, undefined);
 	assert.deepEqual(frontmatter("---\ntools: [read, 'bash']\n---\nx").fields.tools, ["read", "bash"]);
 	assert.throws(() => parseRole("---\ncompactAt: lots\n---\n", "/r/x.md"), /compactAt/);
@@ -33,6 +35,10 @@ test("the allow-list takes exact names and globs; no list allows everything", ()
 	assert.ok(!allows(role, "readx"));
 	assert.ok(allows({}, "edit"));
 	assert.ok(!allows({ tools: [] }, "read"));
+	const orchestrator = { tools: ["!edit", "!write"] };
+	assert.ok(allows(orchestrator, "bash") && allows(orchestrator, "codemode"));
+	assert.ok(!allows(orchestrator, "edit") && !allows(orchestrator, "write"));
+	assert.ok(!allows({ tools: ["mcp__*", "!mcp__blender*"] }, "mcp__blender_render"));
 });
 
 test("a role is found by file name, then by its name field, in the first folder that has it", () => {

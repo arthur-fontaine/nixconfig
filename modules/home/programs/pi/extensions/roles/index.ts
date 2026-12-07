@@ -55,6 +55,7 @@ export default function roles(pi: ExtensionAPI) {
 		if (!found) {
 			// Fails closed: a role meant to restrict the session mustn't run unrestricted.
 			role = { name, file: "", tools: [], prompt: "", missing: true };
+			pi.events.emit("role", { name, fields: {} });
 			notify(ctx, `roles: no role "${name}" in ${paths().join(", ") || "roles.paths (unset)"}; every tool is refused`, "error");
 			return;
 		}
@@ -68,6 +69,8 @@ export default function roles(pi: ExtensionAPI) {
 		if (role.effort) pi.setThinkingLevel(role.effort as Parameters<typeof pi.setThinkingLevel>[0]);
 		if (role.tools) pi.setActiveTools(pi.getActiveTools().filter((t) => allows(role!, t)));
 		if (role.advisor) pi.events.emit(ADVISOR_EVENT, role.advisor);
+		// For other extensions with a setting of their own in the definition.
+		pi.events.emit("role", { name: role.name, fields: role.fields ?? {} });
 	}
 
 	pi.on("session_start", async (_event, ctx) => {
