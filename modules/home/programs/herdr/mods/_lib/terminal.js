@@ -12,11 +12,12 @@ export function terminalSplitOf(panes, tab, splits) {
   return (id && panes.find((p) => p.terminal === id && p.tab === tab)) || null;
 }
 
-// The pane a new split goes under: the focused pane of the tab unless it is the split, else the
-// tab's first terminal pane, else its first pane. Null for a tab with no pane.
+// The pane a new split goes under: the focused terminal of the tab unless it is the split, else
+// the tab's first terminal (a focused diff or board isn't the session), else its first pane.
+// Null for a tab with no pane.
 export function terminalSplitHost(panes, tab, focusedPane, split) {
   const own = panes.filter((p) => p.tab === tab && p.pane !== split?.pane);
-  return own.find((p) => p.pane === focusedPane) ?? own.find((p) => p.terminal) ?? own[0] ?? null;
+  return own.find((p) => p.pane === focusedPane && p.terminal) ?? own.find((p) => p.terminal) ?? own[0] ?? null;
 }
 
 // What a press does: { open: host } when the tab has no split, { focus: pane } when it has one

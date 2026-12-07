@@ -12,8 +12,9 @@ test("no split yet: a press opens one under the focused session pane", () => {
 });
 
 test("focus outside the tab's terminals: the split goes under its first terminal pane", () => {
-  assert.equal(terminalSplitHost([diff, pi], "t1", "p3", null), diff);
+  assert.equal(terminalSplitHost([diff, pi], "t1", "p3", null), pi);
   assert.equal(terminalSplitHost([diff, pi], "t1", null, null), pi);
+  assert.equal(terminalSplitHost([diff], "t1", "p3", null), diff);
   assert.equal(terminalSplitHost([other], "t1", null, null), null);
 });
 
