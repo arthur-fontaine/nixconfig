@@ -35,6 +35,7 @@
       "worktree.js"
       "close.js"
       "terminal.js"
+      "attention.js"
     ];
   };
   nix-pane = {

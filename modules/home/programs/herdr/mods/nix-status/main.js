@@ -19,8 +19,8 @@ import { spaces, agents, panes, focused, theme, run, window, keys, nextCommand, 
 import { sessionHidden, wtSessionDirName } from "../_lib/worktree.js";
 import { closeAsk, closePlan, closeQuestion, closeTarget } from "../_lib/close.js";
 import { terminalSplitStep, terminalSplitTip, terminalSplitsLive } from "../_lib/terminal.js";
+import { attentionNext } from "../_lib/attention.js";
 
-const RANK = { blocked: 2, done: 1 };
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 
 // The focused checkout: the focused pane's folder, else a terminal of the tab, else the space's.
@@ -95,8 +95,7 @@ export default class Status extends View {
       return;
     }
     if (c === "jump") {
-      const list = agents().filter((a) => RANK[a.status]).sort((a, b) => RANK[b.status] - RANK[a.status] || b.seq - a.seq);
-      const target = list.find((a) => !a.focused) ?? list[0];
+      const target = attentionNext(agents());
       if (!target) return;
       const f = focused();
       if (f?.pane) setShared("nix.jumpBack", f.pane);
