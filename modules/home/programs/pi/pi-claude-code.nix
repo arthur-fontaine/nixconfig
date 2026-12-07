@@ -54,6 +54,10 @@
 # one isn't), or, with nothing said, "stream ended before message_stop", which Pi retries. It read
 # "assistant, message_stop and one result required", which Pi doesn't retry, so the run ended (Nov 3,
 # Nov 11, Dec 1, and Dec 3 at 00:04 during dark wakes; what Claude Code said then wasn't kept).
+# patches/pi-claude-code-advisor-session.patch: the advisor is set per session. Another extension
+# (roles) emits "pi-claude-code:advisor" on pi.events with a model or "off", PI_ADVISOR sets it for
+# the process, and both win over the advisorModel setting; read at each request. Off, Claude Code
+# sends neither the advisor tool nor its "# Advisor Tool" prompt (tests/advisor-request.mjs).
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
@@ -76,4 +80,5 @@ pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-cache.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-live-row.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-incomplete-response.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-session.patch}
 ''
