@@ -39,6 +39,10 @@
 # patches/pi-claude-code-advisor-context.patch: a turn with an advisor call makes two requests and
 # Claude Code sums them, so Pi saw the conversation twice and compacted at half its window. The
 # turn's totalTokens (what Pi compacts on) is now its last request; the billed components stay summed.
+# patches/pi-claude-code-advisor-cache.patch: the advisor tool gets its own prompt cache
+# (caching 1h, set on every request), which Claude Code doesn't send: each advisor call
+# re-read the whole transcript at Fable's full input price. Replayed on Pi's real advisor calls
+# since 16/11: about −15 % of the advisor's spend.
 # patches/pi-claude-code-advisor-live-row.patch: the Advisor row is drawn as soon as the advisor
 # starts reading (its server_tool_use streams seconds to minutes before its result, with nothing
 # else on screen meanwhile), running with compact-tools' dot and the time so far, and turns into
@@ -69,6 +73,7 @@ pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   patch -d $out -p1 < ${./patches/pi-claude-code-relay-failure.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-scope.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-context.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-cache.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-live-row.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-incomplete-response.patch}
 ''

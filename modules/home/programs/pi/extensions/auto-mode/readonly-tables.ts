@@ -462,6 +462,9 @@ export const READONLY_COMMANDS = [
 export const BARE_ONLY = new Set(["pwd", "whoami", "alias"]);
 
 export const EXACT_COMMANDS = [
+	["hc", "--skill"],
+	["hc", "--help"],
+	["hc", "-h"],
 	["claude", "-h"],
 	["claude", "--help"],
 	["node", "-v"],
@@ -568,6 +571,16 @@ const DOCKER_COMMANDS: Record<string, CommandConfig> = {
 	"docker inspect": { safeFlags: { "--format": "string", "-f": "string", "--type": "string", "--size": "none", "-s": "none" }, isDangerous: dockerIsDangerous },
 };
 
+// Not Claude Code's: Herdr's `hc`, which Pi's orchestrators poll their workers with. These
+// subcommands only look (list, show, print a screen, wait); `--on` (another machine) and every
+// subcommand that acts (run, send, keys, kill, rm…) still go to the classifier.
+const HC_COMMANDS: Record<string, CommandConfig> = {
+	"hc ls": { safeFlags: { "--all": "none", "--json": "none", "--label": "string" } },
+	"hc get": { safeFlags: { "--json": "none" } },
+	"hc read": { safeFlags: { "--json": "none", "--lines": "number" } },
+	"hc wait": { safeFlags: { "--children": "string", "--json": "none", "--output": "string", "--timeout": "number" } },
+};
+
 const RIPGREP: Record<string, CommandConfig> = {
 	"rg": { safeFlags: { "-e": "string", "--regexp": "string", "-f": "string", "-i": "none", "--ignore-case": "none", "-S": "none", "--smart-case": "none", "-F": "none", "--fixed-strings": "none", "-w": "none", "--word-regexp": "none", "-v": "none", "--invert-match": "none", "-c": "none", "--count": "none", "-l": "none", "--files-with-matches": "none", "--files-without-match": "none", "-n": "none", "--line-number": "none", "-o": "none", "--only-matching": "none", "-A": "number", "--after-context": "number", "-B": "number", "--before-context": "number", "-C": "number", "--context": "number", "-H": "none", "-h": "none", "--heading": "none", "--no-heading": "none", "-q": "none", "--quiet": "none", "--column": "none", "-g": "string", "--glob": "string", "-t": "string", "--type": "string", "-T": "string", "--type-not": "string", "--type-list": "none", "--hidden": "none", "--no-ignore": "none", "-u": "none", "-m": "number", "--max-count": "number", "-d": "number", "--max-depth": "number", "-a": "none", "--text": "none", "-L": "none", "--follow": "none", "--color": "string", "--json": "none", "--stats": "none", "--help": "none", "--version": "none", "--debug": "none", "--": "none" } },
 };
@@ -600,5 +613,6 @@ export const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
 	"fd": { safeFlags: { ...FD_FLAGS } },
 	"fdfind": { safeFlags: { ...FD_FLAGS } },
 	...DOCKER_COMMANDS,
+	...HC_COMMANDS,
 	"test": { safeFlags: { "-b": "string", "-c": "string", "-d": "string", "-e": "string", "-f": "string", "-g": "string", "-G": "string", "-h": "string", "-k": "string", "-L": "string", "-N": "string", "-O": "string", "-p": "string", "-r": "string", "-s": "string", "-S": "string", "-t": "string", "-u": "string", "-w": "string", "-x": "string", "-z": "string", "-n": "string", "-eq": "string", "-ne": "string", "-lt": "string", "-le": "string", "-gt": "string", "-ge": "string", "-nt": "string", "-ot": "string", "-ef": "string" }, respectsDoubleDash: false, isDangerous: testIsDangerous },
 };

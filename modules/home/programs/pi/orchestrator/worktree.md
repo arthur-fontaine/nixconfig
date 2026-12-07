@@ -20,6 +20,21 @@ manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
   agents. Report with hc send $HC_TERMINAL_ID when done or stuck."` (`--approve`: a
   worker must never wait at Pi's trust prompt for the person). It shows under you in
   Herdr's sidebar. Pi only.
+- **Briefs carry what you already know**: the files, functions or lines the task touches,
+  what was already tried or ruled out, and the check. Everything a worker reads to find
+  its way stays in its context and is paid again on each later request, so each fact you
+  give saves that. Don't read files only to write a brief: your context costs more than
+  a worker's.
+- **Pick each worker's model** with `pi --model claude-code/<id>`, from these three only
+  (Fable is everyone's advisor, never a worker), as Anthropic's "Choosing the right model"
+  sorts them:
+  - `claude-opus-5-5`, the default: complex or loosely specified work, design choices, a
+    bug of unknown cause, large refactors.
+  - `claude-sonnet-5-5`: well-specified everyday code, a feature or fix whose files and
+    check the brief names.
+  - `claude-haiku-5-5`: mechanical work with a checkable result (renames, boilerplate,
+    running a suite and summarising it).
+  A worker that fails its check or stalls is relaunched one model up, with what it found.
 - **Feedback loop**: before workers start, make sure a check exists that an agent runs
   alone and that fails until the task is done: the cheapest that catches it, on the real
   device, server or browser when that's where it shows. If none does, building it is
