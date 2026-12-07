@@ -3,11 +3,15 @@
 # scripts/sandbox deploys the same set.
 {
   # The patched copies of shipped mods, and nix-diff (the diff tab nix-changes opens).
+  # The left sidebar: folder.js (labels) and attention.js (what needs you); nix-kanban's
+  # model.js (its columns, the daemon's address) and model.js (the list by status) joined in.
   nix-sidebar = {
     shared = [
-      "worktree.js"
       "tabs.js"
+      "folder.js"
+      "attention.js"
     ];
+    modules = [ "../nix-kanban/model.js" "model.js" ];
   };
   nix-files = { shared = [ "editor.js" ]; };
   nix-changes = { };
