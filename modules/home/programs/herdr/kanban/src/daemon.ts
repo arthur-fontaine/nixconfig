@@ -18,6 +18,8 @@ export async function main(env = process.env) {
     dir, cli: env.HERDR_KANBAN_CLI, log, tickMs: env.HERDR_KANBAN_TICK_MS ? Number(env.HERDR_KANBAN_TICK_MS) : undefined,
     // A test's stand-in for `pi` in the threads it starts (a JSON argv).
     pi: env.HERDR_KANBAN_PI ? JSON.parse(env.HERDR_KANBAN_PI) : undefined,
+    // The same for the judge's `pi --print` (E15).
+    judgePi: env.HERDR_KANBAN_JUDGE_PI ? JSON.parse(env.HERDR_KANBAN_JUDGE_PI) : undefined,
   });
   const lan = new Lan(mcpHttp(k, (client) => log(`pairing asked by ${client}`)), mcpPort, env.HERDR_KANBAN_NAME ?? "Herdr Kanban", log);
   const api = localApi(k, {

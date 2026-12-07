@@ -14,8 +14,9 @@ const modelRoles = Object.keys(model).filter((k) => !k.startsWith("_"));
 
 // The repo orchestrators' stopgap roles (E5), not in the model: E25 removes them.
 const STOPGAP = ["project-orchestrator", "worktree-orchestrator"];
-// Model roles without a file yet, and the step that writes it.
-const LATER = { dispatcher: "E18" };
+// Model roles without a file yet, and the step that writes it. dispatcher.md exists since E15
+// (the judge's), minimal until E18.
+const LATER = {};
 
 // The frontmatter's own fields, as Pi's roles extension reads them (comments left out).
 function frontmatter(file) {
@@ -58,7 +59,7 @@ test("a role's frontmatter sets the model's model, effort, advisor and compactio
     assert.equal(fm.advisor, want.advisor ?? undefined, `${name}: advisor`);
     compared.push(name);
   }
-  assert.deepEqual(compared.sort(), ["thread", "worker"]);
+  assert.deepEqual(compared.sort(), ["dispatcher", "thread", "worker"]);
 });
 
 // thread.md only names registry commands that exist (herdr-kanban's USAGE), or says they don't yet.

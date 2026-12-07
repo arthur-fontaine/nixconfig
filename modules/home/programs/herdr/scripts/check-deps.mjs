@@ -92,9 +92,9 @@ export const RULES = [
   },
   {
     id: "R11", retiredBy: ["E6", "E19"],
-    text: "the registry never wakes a long-context LLM: no hc send nor herdr-app send to an agent",
+    text: "the registry never wakes a long-context LLM: no hc send nor herdr-app send to an agent, and only judge.ts calls a model (pi --print)",
     files: (f) => (f.startsWith(`${HERDR}/kanban/src/`) || f.startsWith(`${HERDR}/threads/src/`)) && JS.test(f),
-    hit: (l) => /["'\`]send["'\`]|\b(hc|herdr-app) send\b/.test(l),
+    hit: (l) => /["'\`]send["'\`]|\b(hc|herdr-app) send\b|["'\`](--print|-p)["'\`]/.test(l),
   },
 ];
 

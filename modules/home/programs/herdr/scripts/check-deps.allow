@@ -37,3 +37,4 @@ R8 | modules/home/programs/pi/extensions/intercom/index.ts | pi-intercom | E37 |
 
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | ["send", "--json" | E19 | cards stop being sent to project orchestrators
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | `hc send ${terminal} | E19 | cards stop being sent to project orchestrators
+R11 | modules/home/programs/herdr/kanban/src/judge.ts | "--print" | permanent | the stateless judge (O6): the registry's one model call, bounded, one decision per fresh session

@@ -85,3 +85,17 @@ test("targets come from measuredBy's words, and --check fails beyond them", () =
 	assert.match(run.out, /By thread/);
 	assert.equal(main(["--root", dir, "--kind", "orchestrator"], now).code, 0);
 });
+
+test("the registry's judge sessions (judge-<card>) count apart, never as the dispatcher, and --kind judge shows them", () => {
+	const { dir } = root({
+		j1: [{ type: "session", id: "j1" }, { type: "session_info", name: "judge-k3" }, { type: "custom", customType: "role", data: { name: "dispatcher" } }, user("You are the registry's judge."), turn(now - 3600e3, { input: 9_000, output: 30 }, "claude-sonnet-5-5")],
+		d: [{ type: "session", id: "d" }, { type: "session_info", name: "dispatcher" }, user("hi"), turn(now - 3600e3, { input: 1_000 })],
+	});
+	const kinds = Object.fromEntries(readSessions(dir, now - 7 * day).map((s) => [s.name, s.kind]));
+	assert.deepEqual(kinds, { "judge-k3": "judge", dispatcher: "main chat" });
+	const { out, code } = main(["--days", "7", "--kind", "judge", "--root", dir], now);
+	assert.equal(code, 0);
+	assert.match(out, /; judge: /);
+	assert.match(out, /^judge\s+judge-k3 /m);
+	assert.doesNotMatch(out, /^main chat\s+dispatcher/m);
+});

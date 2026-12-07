@@ -70,6 +70,14 @@ test("R11: the registry sending to an agent", () => {
   assert.ok(!hits("R11", f, 'run("hc", ["ls", "--json"]);'));
 });
 
+test("R11: a model call from the registry (pi --print), not a thread's argv nor a comment", () => {
+  const f = `${HERDR}/kanban/src/kanban.ts`;
+  assert.ok(hits("R11", f, 'run("pi", ["--print", prompt]);'));
+  assert.ok(hits("R11", f, 'const argv = [...pi, "-p", "--role", "x"];'));
+  assert.ok(!hits("R11", f, 'export const threadArgv = (slug, brief, pi = ["pi"]) => [...pi, "--name", slug, "--role", "thread", brief];'));
+  assert.ok(!hits("R11", f, "// Always closed: `pi --print` waits for piped input while its stdin is open."));
+});
+
 test("the list: a hit outside it, a stale line, and a step that doesn't retire the rule", () => {
   const allow = parseAllow([
     "# comment",

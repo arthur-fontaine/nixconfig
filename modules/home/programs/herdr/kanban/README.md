@@ -88,6 +88,7 @@ clients' token hashes), written atomically (temp file + rename).
 | `HERDR_KANBAN_CLI` | `herdr-kanban` | how the orchestrator's prompt says to call `review` |
 | `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
 | `HERDR_KANBAN_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
+| `HERDR_KANBAN_JUDGE_PI` | `["pi"]` | the same for the judge's `pi --print` |
 
 Why TypeScript without a build: Node 24 strips types itself, so `src/*.ts` run as they
 are (erasable syntax only, see `tsconfig.json`). Nix fetches the pnpm dependencies
@@ -119,9 +120,21 @@ the guards: cards started in a pass count against the RAM and resources of the r
   `android-emulator`, `heavy-build`, `browser`, `docker`), by its own needs or a claim.
 - **after**: each card in `factors.after` is Done ("after @thread", by card id). An unknown id
   holds the card back, saying so.
-- **judged**: each condition in `factors.when` stays `unchecked` until the judge answers
-  (E15).
+- **judged**: each condition in `factors.when`, `unchecked` until the judge answers (below).
 - **retry** (daemon side): a failed start waits 2 minutes.
+
+**The judge** (E15, `src/judge.ts`, model.json `judge`, O6) is the registry's only model call
+(R11, checked by check-deps). One decision per call: `pi --print --role dispatcher --name
+judge-<card> --model claude-sonnet-5-5 --thinking low --no-tools --no-skills --no-context-files
+--no-prompt-templates --no-mcp -- "<prompt>"`, run in `<state dir>/judge`. The prompt (6,000
+characters at most) holds the condition, the card, and the facts the registry has (the time,
+what's in progress, free RAM, the card's other requirements); the answer must hold
+`{"met": boolean, "reason": "…"}`. Anything else (no JSON, an error, 2 minutes without an
+answer) is `unmet` with why. A condition is asked when its card enters To-do, then again every
+30 minutes while unmet; every outcome is stamped (`at`), so a failing judge isn't called at every
+pass. One call at a time. The answer shows on the card (`waiting`: `<condition>: <reason>`), and
+a card that left To-do meanwhile drops it. `token-report.mjs --kind judge` counts the judge-*
+sessions apart.
 
 Moving a card to another column clears its requirements: back in To-do, every condition is
 asked again. Dragging a card to In progress by hand starts it at once, whatever its

@@ -3,11 +3,12 @@
 // herdr-session's weights (output x5, cache write x2, cache read x0.05; Sonnet x0.6, Haiku x0.2).
 // A diagnostic, nothing deployed reads it.
 //
-//   token-report.mjs [--days 7] [--by-thread] [--kind worker|orchestrator|main|subagent]
+//   token-report.mjs [--days 7] [--by-thread] [--kind worker|orchestrator|judge|main|subagent]
 //                    [--check] [--json] [--root ~/.pi/agent/sessions] [--targets token-targets.json]
 //   token-report.mjs --write-targets <model.json>   regenerate token-targets.json from workerRule.measuredBy
 //
-// A session's role: the roles extension's entry when it has one, else its name (…orchestrator)
+// A session's role: the registry's judge by its name (judge-<card>, E15), the roles extension's
+// entry when it has one, else its name (…orchestrator)
 // and first message (a brief that says "hc send t…" is an hc worker). A worker is grouped under
 // its thread by the hc parent herdr-session notes (hc-terminal entry), else by the terminal its
 // brief reports to.
@@ -28,7 +29,7 @@ export const weigh = (u, m) =>
 const contextOf = (u) => u.totalTokens || (u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0) + (u.output || 0);
 const at = (e) => (e.timestamp ? Date.parse(e.timestamp) : NaN);
 
-const KINDS = { worker: "hc worker", orchestrator: "orchestrator", main: "main chat", subagent: "subagent (persisted)" };
+const KINDS = { worker: "hc worker", orchestrator: "orchestrator", judge: "judge", main: "main chat", subagent: "subagent (persisted)" };
 
 /** One session file, its requests inside [since, until). */
 export function readSession(file, since, until = Infinity) {
@@ -70,15 +71,18 @@ export function readSession(file, since, until = Infinity) {
 	const reportsTo = /hc send (t[0-9a-z]+)/.exec(firstUser || "")?.[1] ?? null;
 	s.parent = parent ?? reportsTo;
 	s.parentSession = parentSession;
+	// The judge runs in the dispatcher's role: its name comes first, so it never counts as the dispatcher.
 	s.kind = persistedSub
 		? KINDS.subagent
-		: role === "worker"
-			? KINDS.worker
-			: /orchestrator/.test(role || "") || /orchestrator/.test(name || "")
-				? KINDS.orchestrator
-				: /Report with hc send|hc send \$HC_TERMINAL_ID|hc send t[0-9a-z]+/.test(firstUser || "") || parent
-					? KINDS.worker
-					: KINDS.main;
+		: /^judge-/.test(name || "")
+			? KINDS.judge
+			: role === "worker"
+				? KINDS.worker
+				: /orchestrator/.test(role || "") || /orchestrator/.test(name || "")
+					? KINDS.orchestrator
+					: /Report with hc send|hc send \$HC_TERMINAL_ID|hc send t[0-9a-z]+/.test(firstUser || "") || parent
+						? KINDS.worker
+						: KINDS.main;
 	return s;
 }
 

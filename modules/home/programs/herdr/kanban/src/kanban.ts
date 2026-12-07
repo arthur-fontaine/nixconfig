@@ -2,14 +2,15 @@
 // progress by sending them to their project's orchestrator.
 import { Store, StoreError, type CardInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
-import { CHECKS, plan, type Check } from "./scheduler.ts";
+import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
+import { JUDGE_AGAIN_MS, piJudge, type Judge } from "./judge.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
 import { startThread, threadHost, type ThreadHost } from "./thread.ts";
 import { Attachments } from "./attachments.ts";
 import { join } from "node:path";
-import type { Attachment, Card, Column, OrchestratorStatus, Project } from "./types.ts";
+import type { Attachment, Card, Column, OrchestratorStatus, Project, Requirement } from "./types.ts";
 
 /** A card's fields, and its attachments: the full list of ids, kept or staged. */
 export type KanbanCardInput = CardInput & { attachments?: string[] };
@@ -27,6 +28,11 @@ export interface KanbanOptions {
   home?: string;
   ram?: () => Promise<number | null>;
   checks?: Check[];
+  /** Who judges conditions in words: `pi --print` in the dispatcher's role by default. */
+  judge?: Judge;
+  /** The command the default judge runs instead of `pi` (a test's stand-in). */
+  judgePi?: string[];
+  now?: () => number;
   tickMs?: number;
   log?: (msg: string) => void;
 }
@@ -50,6 +56,9 @@ export class Kanban {
   private home: string | undefined;
   private ram: () => Promise<number | null>;
   private checks: Check[];
+  private judge: Judge;
+  private judging: Promise<void> | null = null;
+  private now: () => number;
   private log: (msg: string) => void;
   private orchestrators = new Map<string, Found | null>();
   private freeRam: number | null = null;
@@ -70,6 +79,8 @@ export class Kanban {
     this.home = o.home;
     this.ram = o.ram ?? freeRamGB;
     this.checks = [...(o.checks ?? CHECKS), backoff];
+    this.judge = o.judge ?? piJudge({ pi: o.judgePi ?? ["pi"], cwd: join(o.dir, "judge") });
+    this.now = o.now ?? Date.now;
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
     this.tickMs = o.tickMs ?? 15_000;
   }
@@ -222,7 +233,7 @@ export class Kanban {
 
   /** Resolves once the current pass (and any it queued) is over. */
   async settled() {
-    while (this.ticking || this.reaping.size) await Promise.all([this.ticking, ...this.reaping]);
+    while (this.ticking || this.reaping.size || this.judging) await Promise.all([this.ticking, this.judging, ...this.reaping]);
   }
 
   async refresh() {
@@ -289,7 +300,7 @@ export class Kanban {
   async tick() {
     await this.refresh();
     await this.lookAtThreads();
-    const now = Date.now();
+    const now = this.now();
     const { start, waiting, requirements } = plan({
       now, settings: this.store.settings(), cards: this.store.cards(), freeRamGB: this.freeRam,
       orchestratorStatus: (p) => this.orchestratorStatus(p),
@@ -297,8 +308,61 @@ export class Kanban {
     for (const c of this.store.cards()) {
       if (c.column === "todo") this.store.patch(c.id, { waiting: waiting.get(c.id) ?? [], requirements: requirements.get(c.id) ?? [] });
     }
+    this.askJudge(now);
     for (const c of start) this.mark(c);
     for (const c of start) await this.deliver(c);
+  }
+
+  // ---- The judge (E15) ----
+
+  /**
+   * One condition in words to the judge, if one is due: never judged since its card entered
+   * To-do, or unmet for 30 minutes. One call at a time, and every outcome (an error included)
+   * is stamped, so a failing judge is asked again in 30 minutes, not at every pass.
+   */
+  private askJudge(now: number) {
+    if (this.judging) return;
+    for (const c of orderTodo(this.store.cards())) {
+      const r = c.requirements.find((r) => r.kind === "judged" && (r.state === "unchecked" || (r.state === "unmet" && r.at !== null && now - r.at >= JUDGE_AGAIN_MS)));
+      if (!r) continue;
+      this.setJudged(c.id, r.what, { state: "judging", at: now }, false);
+      const asked = (async () => {
+        let verdict: Pick<Requirement, "state" | "reason">;
+        try {
+          const v = await this.judge({ card: c, condition: r.what, facts: this.facts(c, now) });
+          verdict = { state: v.met ? "met" : "unmet", reason: v.reason };
+        } catch (e) {
+          verdict = { state: "unmet", reason: `the judge couldn't answer (${(e as Error).message.slice(0, 200)})` };
+        }
+        this.log(`${c.id}: judged "${r.what.slice(0, 80)}": ${verdict.state}, ${verdict.reason}`);
+        this.setJudged(c.id, r.what, { ...verdict, at: this.now() }, true);
+        this.poke();
+      })();
+      this.judging = asked.finally(() => { this.judging = null; });
+      return;
+    }
+  }
+
+  // Unless the card left To-do, or (onlyJudging) its condition was asked again meanwhile.
+  private setJudged(id: string, what: string, fields: Partial<Requirement>, onlyJudging: boolean) {
+    const c = this.store.get(id);
+    if (!c || c.column !== "todo") return;
+    const reqs = c.requirements.map((r) => (r.kind === "judged" && r.what === what && (!onlyJudging || r.state === "judging") ? { ...r, ...fields } : r));
+    this.store.patch(id, { requirements: reqs, waiting: reqs.filter((r) => r.state !== "met").map(why) });
+  }
+
+  /** What the registry knows that a condition may hinge on: the judge has nothing else. */
+  private facts(card: Card, now: number): string[] {
+    const d = new Date(now);
+    const project = this.store.projects().find((p) => p.key === card.project)?.name;
+    const running = this.store.cards().filter((c) => c.column === "in_progress");
+    return [
+      `now: ${d.toLocaleString("en-GB", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`,
+      `the task's project: ${project ?? "none"}`,
+      `in progress (${running.length}): ${running.slice(0, 15).map((c) => `${c.id} "${c.title.slice(0, 80)}"${c.line ? ` (${c.line.slice(0, 100)})` : ""}`).join("; ") || "nothing"}`,
+      `free RAM: ${this.freeRam === null ? "unknown" : `${Math.round(this.freeRam * 10) / 10} GB`}`,
+      ...card.requirements.filter((r) => r.kind !== "judged").map((r) => `its other requirement, ${r.kind} ${r.what}: ${r.state}`),
+    ];
   }
 
   // In progress at once, so no other pass picks it while it's being delivered.
