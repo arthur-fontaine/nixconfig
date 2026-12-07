@@ -26,7 +26,7 @@ export const convWorktreesDir = (home) => `${convHerdrDir(home)}/worktrees`;
 
 // A thread's states, as the registry stores them, and the sidebar section each shows under.
 export const CONV_THREAD_STATES = Object.freeze(["backlog", "up-next", "running", "needs-you", "review", "done"]);
-const SECTION = { backlog: "backlog", "up-next": "up-next", running: "in-progress", "needs-you": "in-progress", review: "review", done: "done" };
-export const convThreadSection = (state) => SECTION[state] ?? null;
+const CONV_THREAD_SECTIONS = { backlog: "backlog", "up-next": "up-next", running: "in-progress", "needs-you": "in-progress", review: "review", done: "done" };
+export const convThreadSection = (state) => CONV_THREAD_SECTIONS[state] ?? null;
 // Needs the person: a question of its own or a worker's it can't settle (thread.ask).
 export const convThreadNeedsYou = (state) => state === "needs-you";

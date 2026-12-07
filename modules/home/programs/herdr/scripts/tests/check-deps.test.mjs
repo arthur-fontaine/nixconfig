@@ -40,6 +40,8 @@ test("R5: a shared key under another name than its writer's", () => {
   assert.ok(hits("R5", f, 'setShared("nix.jumpBack", 1);'));
   assert.ok(!hits("R5", f, 'setShared("nix-status.jumpBack", 1);'));
   assert.ok(!hits("R5", f, "setShared(key, 1);"), "a computed key can't be read");
+  assert.ok(hits("R5", f, 'setShared("foo", 1);'), "a key without the mod's name");
+  assert.ok(!hits("R5", f, "setShared(`nix-status.${x}`, 1);"));
   const lib = `${HERDR}/mods/_lib/editor.js`;
   assert.ok(hits("R5", lib, 'h.setShared("nix-editor.goto", {});', { bundlers: () => ["nix-files", "nix-diff"] }));
   assert.ok(!hits("R5", lib, 'h.setShared("nix-files.x", {});', { bundlers: () => ["nix-files"] }));

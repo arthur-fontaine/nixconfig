@@ -54,8 +54,10 @@ export const RULES = [
     text: "a setShared key starts with the name of the mod that writes it",
     files: (f) => f.startsWith(`${HERDR}/mods/`) && JS.test(f) && !isTest(f),
     hit: (l, f, ctx) => {
-      const key = /setShared\(\s*["'\`]([^"'\`.$]+)\./.exec(l)?.[1];
-      if (!key) return false;
+      // The literal key's first part; a key built at run time (`${…}` first) can't be read.
+      const literal = /setShared\(\s*["'\`]([^"'\`]*)/.exec(l)?.[1];
+      if (literal === undefined || literal.startsWith("${")) return false;
+      const key = literal.includes(".") ? literal.slice(0, literal.indexOf(".")) : null;
       const mod = modOf(f);
       // A _lib file is written by every mod that bundles it.
       const writers = mod === "_lib" ? ctx.bundlers(path.basename(f)) : [mod];
