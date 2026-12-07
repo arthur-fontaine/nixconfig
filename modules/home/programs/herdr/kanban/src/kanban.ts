@@ -54,6 +54,7 @@ export class Kanban {
   private orchestrators = new Map<string, Found | null>();
   private freeRam: number | null = null;
   private ticking: Promise<void> | null = null;
+  private reaping = new Set<Promise<void>>();
   private again = false;
   private timer: NodeJS.Timeout | null = null;
   private tickMs: number;
@@ -115,7 +116,9 @@ export class Kanban {
       void this.refresh().then(() => this.deliver(c)).catch((e) => this.log(`${id}: ${e}`));
       return c;
     }
+    const leaving = c.column === "in_progress" && column !== "in_progress";
     this.store.move(id, column);
+    if (leaving) this.reap(c);
     this.poke();
     return c;
   }
@@ -123,6 +126,7 @@ export class Kanban {
   review(id: string, summary: string): Card {
     const c = this.store.review(id, summary);
     this.log(`${id} → review: ${summary.slice(0, 120)}`);
+    this.reap(c);
     this.poke();
     return c;
   }
@@ -144,6 +148,8 @@ export class Kanban {
   }
 
   remove(id: string) {
+    const c = this.store.get(id);
+    if (c?.column === "in_progress") this.reap(c);
     this.store.remove(id);
     this.attachments.removeCard(id);
     this.poke();
@@ -200,7 +206,9 @@ export class Kanban {
   }
 
   /** Resolves once the current pass (and any it queued) is over. */
-  async settled() { while (this.ticking) await this.ticking; }
+  async settled() {
+    while (this.ticking || this.reaping.size) await Promise.all([this.ticking, ...this.reaping]);
+  }
 
   async refresh() {
     const [spaces, ram, recorded] = await Promise.all([this.herdr.ls(), this.ram(), projectSpaces()]);
@@ -221,8 +229,51 @@ export class Kanban {
     return this.orchestrators.get(key)?.status ?? "missing";
   }
 
+  // ---- Threads' workers (E13) ----
+
+  /** A running thread card: only these have workers to see and to reap. */
+  private static threadTerminal(c: Card): string | null {
+    return c.launch === "thread" && typeof c.thread?.terminal === "string" && c.thread.terminal ? c.thread.terminal : null;
+  }
+
+  /** hc's children of each running thread are its workers; a blocked thread needs the person. */
+  private async lookAtThreads() {
+    const running = this.store.cards().filter((c) => c.column === "in_progress" && Kanban.threadTerminal(c));
+    if (!running.length) return;
+    const terminals = await this.threads.terminals();
+    if (!terminals) return;
+    for (const c of running) {
+      const t = Kanban.threadTerminal(c)!;
+      const self = terminals.find((x) => x.address === t);
+      const workers = terminals.filter((x) => x.parent === t).map((x) => ({ terminal: x.address, name: x.name ?? null, status: x.status ?? null }));
+      // The registry's own rule until conventions/status.js holds it (E27): blocked is a question.
+      this.store.patch(c.id, { workers, needsYou: self?.status === "blocked" });
+    }
+  }
+
+  /**
+   * A thread that leaves In progress (review, stop, done, deleted) has its live workers closed
+   * (worker.reap), read from hc now, not from the last look. Never anything but the children of
+   * a thread card's own terminal.
+   */
+  private reap(card: Card) {
+    const t = Kanban.threadTerminal(card);
+    if (!t) return;
+    const done = (async () => {
+      const terminals = await this.threads.terminals();
+      for (const w of (terminals ?? []).filter((x) => x.parent === t && x.address !== t)) {
+        try { await this.threads.kill(w.address); this.log(`${card.id}: closed worker ${w.address}${w.name ? ` (${w.name})` : ""}`); }
+        catch (e) { this.log(`${card.id}: couldn't close worker ${w.address}: ${(e as Error).message}`); }
+      }
+      if (this.store.get(card.id)) this.store.patch(card.id, { workers: [], needsYou: false });
+    })().catch((e) => this.log(`${card.id}: reap failed: ${(e as Error).message}`));
+    this.reaping.add(done);
+    void done.finally(() => this.reaping.delete(done));
+  }
+
   async tick() {
     await this.refresh();
+    await this.lookAtThreads();
     const now = Date.now();
     const { start, waiting } = plan({
       now, settings: this.store.settings(), cards: this.store.cards(), freeRamGB: this.freeRam,

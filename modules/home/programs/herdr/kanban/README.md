@@ -50,7 +50,14 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
     progress holds it, by a claim or by its `factors.exclusive`; the `exclusive` factor counts
     claims too. `release <id> [resource]` gives one back, or all. Review, Backlog and Done give
     them all back.
-  - `review <id> "<summary>"`, as before: the only way to Review. A thread needs no project, and the `orchestrator-free` factor ignores threads on
+  - `review <id> "<summary>"`, as before: the only way to Review.
+- **Its workers** (E13): at every pass, the registry reads `hc ls --json`. The terminals whose
+  `parent` is the thread's are its `workers` (`{terminal, name, status}`), and a thread that is
+  `blocked` in hc `needsYou` (the registry's own rule until `conventions/status.js`, E27).
+  When the thread leaves In progress (review, Backlog, Done, deleted), the registry reads hc
+  again and closes its live workers with `hc kill` (`worker.reap`). Only the children of a
+  thread card's own terminal: an orchestrator card, or a thread card without a terminal,
+  closes nothing. A thread needs no project, and the `orchestrator-free` factor ignores threads on
   both sides. A start that fails goes back to To-do with its error.
 
 `kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
@@ -141,7 +148,8 @@ A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent
 factors ({ramGB, exclusive, notes} | null),
 column, launch (orchestrator | thread), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
-space} | null), line (its thread's status | null), claims (resources), review (summary | null), waiting (reasons), error, attachments
+space} | null), line (its thread's status | null), claims (resources), workers
+([{terminal, name, status}]), needsYou, review (summary | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
 
 **Attachments**: files are the daemon's own copies. The card dialog stages each file it
@@ -199,4 +207,13 @@ herdr-kanban daemon
 pnpm test                          # unit: scheduler, pairing, store, adapters, threads (also run by nix)
 node test/live/mcp-check.ts        # a real daemon on 17742/17743: Bonjour, pairing, auth, MCP on/off
 node test/live/dispatch-check.ts   # Herdr open: a card to a scratch repo's orchestrator and back to Review
+node test/live/thread-start.ts --port 17752   # E11: a thread card gets its worktree and pi --role thread
+node test/live/workers.ts --port 17752        # E13: a thread's hc child is its worker, reaped at review
 ```
+
+The thread checks start their own daemon (`--bin` for an installed one; from `src/` it needs
+`pnpm install` first) and close what they made. Point them at a sandbox window with
+`HERDR_APP_HOME=<sandbox home>` (`scripts/sandbox up`), not the person's own; `--project` takes
+a repo (the sandbox's fixture), else they make a scratch one. A thread runs `sleep` instead of
+Pi unless `--pi '<json argv>'` says otherwise (`--signals` / `--by-thread` then wait for a
+scripted thread's own `status`, worker and `review`).

@@ -20,6 +20,14 @@ export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-buil
 export const LAUNCHES = ["orchestrator", "thread"] as const;
 export type Launch = (typeof LAUNCHES)[number];
 
+/** A worker of a thread: an hc terminal whose parent is the thread's (hc run --parent). */
+export interface WorkerRef {
+  terminal: string;
+  name: string | null;
+  /** hc's agent status (working, blocked, done, idle), null for a program that reports none. */
+  status: string | null;
+}
+
 /** A card started as a thread: its slug, folder and terminal. */
 export interface ThreadRef {
   slug: string;
@@ -66,6 +74,10 @@ export interface Card {
   line: string | null;
   /** Exclusive resources its thread took (`herdr-kanban claim`), freed when it leaves In progress. */
   claims: string[];
+  /** Its thread's workers, as hc showed them at the registry's last look (E13). */
+  workers: WorkerRef[];
+  /** Its thread is asking the person something (blocked in hc): thread.ask. */
+  needsYou: boolean;
   review: string | null;
   /** Why a To-do card hasn't started, from the last scheduler pass. */
   waiting: string[];

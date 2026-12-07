@@ -25,7 +25,8 @@ export function options(argv = process.argv.slice(2)) {
   };
 }
 
-export const hc = (...args: string[]) => JSON.parse(execFileSync("hc", [...args, "--json"], { encoding: "utf8" }));
+// --json right after the command: after `--` it would go to the program run.
+export const hc = (cmd: string, ...args: string[]) => JSON.parse(execFileSync("hc", [cmd, "--json", ...args], { encoding: "utf8" }));
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.email=kanban@example.invalid", "-c", "user.name=kanban", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).trim();
 
 export async function setup(o: ReturnType<typeof options>) {

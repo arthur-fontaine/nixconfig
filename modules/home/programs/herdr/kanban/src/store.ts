@@ -67,6 +67,8 @@ export class Store {
         thread: c.thread ?? null,
         line: c.line ?? null,
         claims: c.claims ?? [],
+        workers: c.workers ?? [],
+        needsYou: c.needsYou ?? false,
         attachments: c.attachments ?? [],
         factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], notes: c.factors.notes ?? "" } : null,
       }));
@@ -132,7 +134,7 @@ export class Store {
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, thread: null, line: null, claims: [], review: null, waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();
