@@ -60,7 +60,11 @@ export async function setup(o: ReturnType<typeof options>) {
   daemon.stdout.on("data", (d) => (logs += d));
   daemon.stderr.on("data", (d) => (logs += d));
   for (let i = 0; i < 50 && !logs.includes("herdr-kanban on"); i++) await sleep(100);
-  if (!logs.includes("herdr-kanban on")) throw new Error(`the daemon didn't start:\n${logs}`);
+  if (!logs.includes("herdr-kanban on")) {
+    daemon.kill();
+    for (const f of cleanups) f();
+    throw new Error(`the daemon didn't start:\n${logs}`);
+  }
   ok(`daemon ${daemonArgv.join(" ")} on ${o.port}, state in ${dir}`);
 
   const api = async (method: string, path: string, body?: unknown) => {
