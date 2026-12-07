@@ -185,12 +185,12 @@ test("an untitled script's label counts all its steps, also under a filter that 
   assert.equal(infoStepsLabel(kept.steps), "5 steps: bash, edit, read");
 });
 
-test("↑/↓ in a call walk the list it was opened from: the Calls rows, or the overview's calls and the steps it shows (D7)", () => {
+test("↑/↓ in a call walk the list it was opened from: the Calls rows, or the overview's calls without steps (D7, A16)", () => {
   const script = { id: "s", nested: [1, 2, 3, 4, 5].map((i) => ({ id: "s/" + i })) };
   const recent = [{ id: "a" }, script, { id: "b" }];
   const listed = [{ id: "x" }, { id: "y" }];
   const view = (o) => ({ detail: "call", from: null, collapsed: [], ...o });
-  assert.deepEqual(infoNavIds(view({}), listed, recent), ["a", "s", "s/1", "s/2", "s/3", "b"]);
+  assert.deepEqual(infoNavIds(view({}), listed, recent), ["a", "s", "b"]);
   assert.deepEqual(infoNavIds(view({ collapsed: ["s"] }), listed, recent), ["a", "s", "b"]);
   assert.deepEqual(infoNavIds(view({ from: "calls" }), listed, recent), ["x", "y"]);
   assert.deepEqual(infoNavIds(view({ detail: "calls" }), listed, recent), ["x", "y"]);

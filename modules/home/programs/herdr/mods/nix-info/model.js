@@ -1110,13 +1110,21 @@ export function infoGitFiles(numstat, nameStatus, untracked = [], untrackedLines
   return out;
 }
 
-// An untitled script as its steps: "4 steps: read, edit, write" (kinds in order of first use).
+// A16: the overview's recent calls, cut to the latest few at the top level (no steps): they
+// say what the agent is doing now; the counter's link opens the whole list (Calls).
+export const INFO_RECENT = 3;
+export function infoRecent(running = [], history = [], n = INFO_RECENT) {
+  return [...running, ...history].slice(0, n);
+}
+
 // The calls ↑/↓ walk in a call (D7): the list it was opened from. The Calls rows as listed, or
-// the overview's recent calls with the steps it shows (3 each, none of a collapsed script).
+// the overview's recent calls as it shows them (top level only).
 export function infoNavIds(view, listed, recent) {
   if (view.detail === "calls" || (view.detail === "call" && view.from === "calls")) return listed.map((r) => r.id);
-  return recent.flatMap((c) => [c.id, ...(infoMergedRow(c) || view.collapsed.includes(c.id) ? [] : (c.nested ?? []).slice(0, 3).map((n) => n.id))]);
+  return recent.map((c) => c.id);
 }
+
+// An untitled script as its steps: "4 steps: read, edit, write" (kinds in order of first use).
 
 export function infoStepsLabel(nested) {
   if (!nested?.length) return null;

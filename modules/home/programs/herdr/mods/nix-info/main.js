@@ -9,7 +9,7 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } fr
 import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, setShared, notify, nextCommand, settings } from "herdr";
 import { readFile } from "fs/promises";
 import { openInEditor } from "../_lib/editor.js";
-import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError } from "./model.js";
+import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError, infoRecent } from "./model.js";
 import { tokenize } from "../nix-diff/syntax.js";
 import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
@@ -638,21 +638,9 @@ export default class Info extends View {
       .when(Boolean(onClick) || inList, (e) => e.child(svg(ICON("chevron-right")).size(10).flex_none().text_color(t.chevron)));
   }
 
-  // O1: the last 8 calls, a script's steps under it (the first 3, then "+N steps").
+  // A16: the latest few calls, one row each; a script's steps are in its call view and in Calls.
   recentCalls(t, f) {
-    const rows = [];
-    for (const c of [...(f.running ?? []), ...(f.history ?? [])].slice(0, 8)) {
-      const merged = infoMergedRow(c);
-      if (merged) { rows.push(this.callRow(t, merged, { on: this.sel === c.id, onClick: (_e, cx) => this.select(c.id, cx) })); continue; }
-      const open = !this.collapsed.includes(c.id);
-      rows.push(this.callRow(t, { ...c, level: 0 }, { on: this.sel === c.id, onClick: (_e, cx) => this.select(c.id, cx),
-        disclose: c.nested?.length ? { open, onClick: (_e, cx) => { cx.stop_propagation(); this.collapsed = open ? [...this.collapsed, c.id] : this.collapsed.filter((x) => x !== c.id); this.prepare(); cx.notify(); } } : null }));
-      if (!open || !c.nested?.length) continue;
-      const steps = infoRows([c]).slice(1);
-      for (const n of steps.slice(0, 3)) rows.push(this.callRow(t, n, { on: this.sel === n.id, onClick: (_e, cx) => this.select(n.id, cx) }));
-      if (steps.length > 3) rows.push(this.callRow(t, { id: `${c.id}-more`, level: 1 }, { more: `+${steps.length - 3} steps`, onClick: (_e, cx) => this.select(c.id, cx) }));
-    }
-    return rows;
+    return infoRecent(f.running, f.history).map((c) => this.callRow(t, infoMergedRow(c) ?? { ...c, level: 0 }, { on: this.sel === c.id, onClick: (_e, cx) => this.select(c.id, cx) }));
   }
 
   // ---- Edited files (O3) ---------------------------------------------------------------
@@ -929,7 +917,7 @@ export default class Info extends View {
     if (f.list?.key !== list) f.list = { key: list, rows: this.makeList(f, list) };
     // What the list shows, and what ↑/↓ walk: that list, or the overview's recent calls.
     this.listed = this.all ? f.list.rows : f.list.rows.slice(0, SHOWN);
-    this.ids = infoNavIds(this.view(), this.listed, [...f.running, ...f.history].slice(0, 8));
+    this.ids = infoNavIds(this.view(), this.listed, infoRecent(f.running, f.history));
   }
 
   derive() {

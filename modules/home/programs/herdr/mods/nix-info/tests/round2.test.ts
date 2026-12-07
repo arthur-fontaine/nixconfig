@@ -60,9 +60,9 @@ test("a filter never merges a script of several steps (decided on all its steps)
   assert.equal(infoListRows([kept], []).length, 2);
 });
 
-test("↑/↓ stop once on a merged row (the script)", () => {
+test("↑/↓ stop once per recent call: a merged row and a script of several steps alike (A16)", () => {
   const view = { detail: "call", from: null, collapsed: [] };
-  assert.deepEqual(infoNavIds(view, [], [script(), script({ id: "t", nested: [step({ id: "t/1" }), step({ id: "t/2" })] })]), ["s", "t", "t/1", "t/2"]);
+  assert.deepEqual(infoNavIds(view, [], [script(), script({ id: "t", nested: [step({ id: "t/1" }), step({ id: "t/2" })] })]), ["s", "t"]);
 });
 
 // ---- R2-2: the list's unit, thousands, durations ----------------------------------------
