@@ -14,7 +14,11 @@ export async function main(env = process.env) {
   const mcpPort = Number(env.HERDR_KANBAN_MCP_PORT ?? DEFAULT_MCP_PORT);
   const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 
-  const k = new Kanban({ dir, cli: env.HERDR_KANBAN_CLI, log, tickMs: env.HERDR_KANBAN_TICK_MS ? Number(env.HERDR_KANBAN_TICK_MS) : undefined });
+  const k = new Kanban({
+    dir, cli: env.HERDR_KANBAN_CLI, log, tickMs: env.HERDR_KANBAN_TICK_MS ? Number(env.HERDR_KANBAN_TICK_MS) : undefined,
+    // A test's stand-in for `pi` in the threads it starts (a JSON argv).
+    pi: env.HERDR_KANBAN_PI ? JSON.parse(env.HERDR_KANBAN_PI) : undefined,
+  });
   const lan = new Lan(mcpHttp(k, (client) => log(`pairing asked by ${client}`)), mcpPort, env.HERDR_KANBAN_NAME ?? "Herdr Kanban", log);
   const api = localApi(k, {
     onSettings: () => lan.set(k.store.settings().mcpEnabled),

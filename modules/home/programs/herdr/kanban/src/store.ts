@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { COLUMNS, DEFAULT_SETTINGS, type Card, type Column, type PairedClient, type Priority, type Project, type Settings } from "./types.ts";
+import { COLUMNS, DEFAULT_SETTINGS, LAUNCHES, type Card, type Launch, type Column, type PairedClient, type Priority, type Project, type Settings } from "./types.ts";
 
 export class StoreError extends Error {
   status: number;
@@ -24,6 +24,7 @@ export interface CardInput {
   project?: string | null;
   priority?: number;
   column?: Column;
+  launch?: Launch;
   /** Set by hand on a card that exists. */
   factors?: { ramGB?: number; exclusive?: string[] };
 }
@@ -61,6 +62,8 @@ export class Store {
       // budget are gone: a state written with them reads without them.
       const cards = (s.cards ?? []).map(({ estimate: _e, estimating: _s, ...c }: Card & { estimate?: unknown; estimating?: unknown }) => ({
         ...c,
+        launch: c.launch ?? "orchestrator",
+        thread: c.thread ?? null,
         attachments: c.attachments ?? [],
         factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], notes: c.factors.notes ?? "" } : null,
       }));
@@ -122,11 +125,11 @@ export class Store {
     const now = this.now();
     const fields = this.validate({ prompt: "", project: null, priority: 1, column: "backlog", ...input }, true);
     const card: Card = {
-      id: `k${this.state.next++}`, title: "", prompt: "", project: null, priority: 1, column: "backlog",
+      id: `k${this.state.next++}`, title: "", prompt: "", project: null, priority: 1, column: "backlog", launch: "orchestrator",
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, review: null, waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, review: null, waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();
@@ -210,7 +213,7 @@ export class Store {
 
   private validate(input: CardInput, creating: boolean) {
     const out: CardInput & { priority?: Priority } = {};
-    const known = ["title", "prompt", "project", "priority", "column", ...(creating ? [] : ["factors"])];
+    const known = ["title", "prompt", "project", "priority", "column", "launch", ...(creating ? [] : ["factors"])];
     for (const k of Object.keys(input)) if (!known.includes(k)) throw new StoreError(`unknown field ${k}`);
     if (input.title !== undefined || creating) {
       if (typeof input.title !== "string" || !input.title.trim()) throw new StoreError("a card needs a title");
@@ -232,6 +235,10 @@ export class Store {
       if (!COLUMNS.includes(input.column)) throw new StoreError(`no column ${input.column}`);
       if (input.column === "review") throw new StoreError("only `herdr-kanban review` moves a card to Review");
       out.column = input.column;
+    }
+    if (input.launch !== undefined) {
+      if (!LAUNCHES.includes(input.launch)) throw new StoreError(`launch is ${LAUNCHES.join(" or ")}`);
+      out.launch = input.launch;
     }
     if (input.factors !== undefined) out.factors = this.validateFactors(input.factors);
     return out;

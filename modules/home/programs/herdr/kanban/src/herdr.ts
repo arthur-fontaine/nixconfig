@@ -62,7 +62,7 @@ That command moves the card to Review. If you are stuck, ask the person (ask_use
 const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
 
 // Absolute paths, so the orchestrator (and the workers it hands them to) can open them.
-function attachedText(card: Card): string {
+export function attachedText(card: Card): string {
   const files = card.attachments ?? [];
   if (!files.length) return "";
   return `\nThe person attached ${files.length === 1 ? "a file" : `${files.length} files`} (open ${files.length === 1 ? "it" : "them"} to see what they show):\n${files

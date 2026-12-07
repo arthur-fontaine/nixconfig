@@ -16,6 +16,20 @@ export interface Factors {
 /** The exclusive resources the dialog offers; any lowercase name works. */
 export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
 
+/** How a card starts: sent to its project's orchestrator, or as a thread of its own (E11). */
+export const LAUNCHES = ["orchestrator", "thread"] as const;
+export type Launch = (typeof LAUNCHES)[number];
+
+/** A card started as a thread: its slug, folder and terminal. */
+export interface ThreadRef {
+  slug: string;
+  folder: string;
+  /** Its worktree's branch; null without a project. */
+  branch: string | null;
+  terminal: string;
+  space: string | null;
+}
+
 export interface OrchestratorRef {
   terminal: string;
   name: string;
@@ -45,7 +59,9 @@ export interface Card {
   updatedAt: number;
   movedAt: number;
   startedAt: number | null;
+  launch: Launch;
   orchestrator: OrchestratorRef | null;
+  thread: ThreadRef | null;
   review: string | null;
   /** Why a To-do card hasn't started, from the last scheduler pass. */
   waiting: string[];

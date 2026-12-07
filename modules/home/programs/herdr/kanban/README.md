@@ -25,6 +25,30 @@ Backlog → **To-do** → **In progress** → **Review** → Done
   `herdr-kanban review <id> "<summary>"` when the work is done (the prompt it gets
   says so).
 
+## Threads (E11, beside the orchestrators until E19)
+
+A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
+`launch` in the API and MCP) doesn't go to its project's orchestrator: it starts as a
+**thread** of its own (threads/model.json, `thread.start` and `thread.activate`).
+
+- **Its slug** names its folder, its Pi session and its tab: the title as
+  `conventions/thread.js` cuts it (32 characters at most), with `-<card id>` when another
+  card's thread has it.
+- **Its folder**: in a project, a worktree on branch `<slug>` where the repo's worktrees
+  already are (beside a bare clone, or where most of its others live), else under
+  `~/.herdr/worktrees/<project>`. Without a project: `~/.herdr/threads/<slug>`. One that is
+  there already is reused, so a start that failed can run again.
+- **Its tab**: `herdr-app do space.new` (in the background) running
+  `pi --name <slug> --role thread "<brief>"`, the brief being the card and the registry
+  commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
+- **The card** keeps `thread: {slug, folder, branch, terminal, space}`; `orchestrator` stays
+  null. A thread needs no project, and the `orchestrator-free` factor ignores threads on
+  both sides. A start that fails goes back to To-do with its error.
+
+`kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
+`conventions/` together and installs `conventions/` beside `lib/herdr-kanban`, so the
+path is the same in the repo and in the store.
+
 ## Running
 
 launchd runs `herdr-kanban daemon` (agent `org.nix-community.home.herdr-kanban`,
@@ -40,6 +64,7 @@ clients' token hashes), written atomically (temp file + rename).
 | `HERDR_KANBAN_NAME` | `Herdr Kanban` | the Bonjour instance name |
 | `HERDR_KANBAN_CLI` | `herdr-kanban` | how the orchestrator's prompt says to call `review` |
 | `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
+| `HERDR_KANBAN_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
 
 Why TypeScript without a build: Node 24 strips types itself, so `src/*.ts` run as they
 are (erasable syntax only, see `tsconfig.json`). Nix fetches the pnpm dependencies
@@ -53,7 +78,7 @@ against `FACTORS` in `src/scheduler.ts`; a card starts when none objects, and th
 reasons of those that object are shown on the card (`waiting`). A factor is
 `{ name, check(card, ctx, running) → null | reason }`; add one to the list.
 
-- **project**: a project is picked.
+- **project**: a project is picked (not for a thread).
 - **max-in-progress**: fewer than `maxInProgress` cards in progress (default 2).
 - **orchestrator-free**: no other card of the project in progress, and its
   orchestrator isn't `working`, `blocked` or `error` (`herdr-app ls`).
@@ -84,9 +109,9 @@ cross-origin without a preflight, which is never answered).
 |---|---|
 | `GET /api/state?since=<version>&wait=<ms>` | everything the UI shows: `{version, cards, settings, projects, orchestrators: {key: status}, freeRamGB, pairing: {pending, clients}, mcp: {enabled, listening, port, error}}`. With `since`, waits (25 s, at most 60) for a newer version: a long poll. |
 | `GET /api/cards` | all cards |
-| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, attachments? }` → the card (201) |
+| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (orchestrator \| thread), attachments? }` → the card (201) |
 | `GET /api/cards/:id` | one card |
-| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, attachments?, factors?: {ramGB?, exclusive?}}` |
+| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, launch?, attachments?, factors?: {ramGB?, exclusive?}}` |
 | `DELETE /api/cards/:id` | the card and its attached files |
 | `POST /api/attachments` | `{path, name?}`: copies that local file (absolute path, 512 MB at most) into the staging area → `{id, name, size, mime, path}` (201) |
 | `DELETE /api/attachments/:id` | throws a staged file away |
@@ -103,7 +128,8 @@ Errors are `{error}` with 400 (bad input), 404, 413, 415, 429 (pairing rate limi
 
 A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent),
 factors ({ramGB, exclusive, notes} | null),
-column, createdAt, updatedAt, movedAt, startedAt, orchestrator ({terminal, name,
+column, launch (orchestrator | thread), createdAt, updatedAt, movedAt, startedAt,
+orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
 space} | null), review (summary | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
 
@@ -134,8 +160,8 @@ Pairing, like a Chromecast:
    token gets HTTP 401; no token gets a tool error on everything but pairing.
 
 Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, project?}`,
-`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo}`,
-`update_card {id, title?, prompt?, project?, priority?, factors?: {ramGB?, exclusive?}}`, `move_card {id, column}` (not to Review).
+`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo, launch?}`,
+`update_card {id, title?, prompt?, project?, priority?, launch?, factors?: {ramGB?, exclusive?}}`, `move_card {id, column}` (not to Review).
 
 ## CLI
 
@@ -143,9 +169,9 @@ Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, proj
 herdr-kanban review <id> <summary>
 herdr-kanban ls [column] [--json]
 herdr-kanban show <id>
-herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo]
+herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
 herdr-kanban move <id> <column>
-herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none]
+herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--launch thread|orchestrator]
 herdr-kanban projects
 herdr-kanban add-project <folder>
 herdr-kanban daemon
@@ -156,7 +182,7 @@ herdr-kanban daemon
 ## Tests
 
 ```sh
-pnpm test                          # unit: scheduler, pairing, store, adapters (also run by nix)
+pnpm test                          # unit: scheduler, pairing, store, adapters, threads (also run by nix)
 node test/live/mcp-check.ts        # a real daemon on 17742/17743: Bonjour, pairing, auth, MCP on/off
 node test/live/dispatch-check.ts   # Herdr open: a card to a scratch repo's orchestrator and back to Review
 ```

@@ -6,6 +6,7 @@ import { FACTORS, plan, type Factor } from "./scheduler.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
+import { startThread, threadHost, type ThreadHost } from "./thread.ts";
 import { Attachments } from "./attachments.ts";
 import { join } from "node:path";
 import type { Attachment, Card, Column, OrchestratorStatus, Project } from "./types.ts";
@@ -18,6 +19,12 @@ export interface KanbanOptions {
   /** How the orchestrator reaches us: `herdr-kanban` on PATH, or a test's own command. */
   cli?: string;
   herdr?: Herdr;
+  /** Where cards started as threads run (thread.ts). */
+  threads?: ThreadHost;
+  /** The command a thread's Pi starts with: `pi`, or a test's stand-in. */
+  pi?: string[];
+  /** Whose ~/.herdr a thread without a project lives in. */
+  home?: string;
   ram?: () => Promise<number | null>;
   factors?: Factor[];
   tickMs?: number;
@@ -38,6 +45,9 @@ export class Kanban {
   readonly attachments: Attachments;
   readonly cli: string;
   private herdr: Herdr;
+  private threads: ThreadHost;
+  private pi: string[];
+  private home: string | undefined;
   private ram: () => Promise<number | null>;
   private factors: Factor[];
   private log: (msg: string) => void;
@@ -54,6 +64,9 @@ export class Kanban {
     this.pairing = new Pairing({ clients: this.store.clients(), onChange: () => this.store.clientsChanged() });
     this.cli = o.cli ?? "herdr-kanban";
     this.herdr = o.herdr ?? realHerdr;
+    this.threads = o.threads ?? threadHost;
+    this.pi = o.pi ?? ["pi"];
+    this.home = o.home;
     this.ram = o.ram ?? freeRamGB;
     this.factors = [...(o.factors ?? FACTORS), backoff];
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
@@ -97,7 +110,7 @@ export class Kanban {
     const c = this.store.get(id);
     if (!c) throw new StoreError(`no card ${id}`, 404);
     if (column === "in_progress" && c.column !== "in_progress") {
-      if (!c.project) throw new StoreError("pick a project first");
+      if (!c.project && c.launch !== "thread") throw new StoreError("pick a project first");
       this.mark(c);
       void this.refresh().then(() => this.deliver(c)).catch((e) => this.log(`${id}: ${e}`));
       return c;
@@ -211,6 +224,7 @@ export class Kanban {
   }
 
   private async deliver(card: Card) {
+    if (card.launch === "thread") return this.startThread(card);
     const project = this.store.projects().find((p) => p.key === card.project);
     const found = project ? this.orchestrators.get(project.key) ?? null : null;
     try {
@@ -230,6 +244,23 @@ export class Kanban {
     } catch (e) {
       const msg = (e as Error).message;
       this.log(`${card.id} dispatch failed: ${msg}`);
+      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: Date.now(), error: msg.slice(0, 500) });
+    }
+  }
+
+  // A thread of its own instead of the project's orchestrator (E11): a failed start goes back
+  // to To-do with its error, like a failed dispatch.
+  private async startThread(card: Card) {
+    try {
+      const project = card.project ? this.store.projects().find((p) => p.key === card.project) : null;
+      if (card.project && !project) throw new Error("its project isn't known any more");
+      const taken = new Set(this.store.cards().filter((c) => c.id !== card.id && c.thread).map((c) => c.thread!.slug));
+      const ref = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home });
+      this.store.patch(card.id, { thread: ref });
+      this.log(`${card.id} → thread ${ref.slug} in ${ref.terminal} (${ref.folder})`);
+    } catch (e) {
+      const msg = (e as Error).message;
+      this.log(`${card.id} thread start failed: ${msg}`);
       this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: Date.now(), error: msg.slice(0, 500) });
     }
   }

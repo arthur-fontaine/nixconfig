@@ -22,7 +22,8 @@ const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
 export const FACTORS: Factor[] = [
   {
     name: "project",
-    check: (c) => (c.project ? null : "no project picked"),
+    // A thread without a project lives in ~/.herdr/threads/<slug>.
+    check: (c) => (c.project || c.launch === "thread" ? null : "no project picked"),
   },
   {
     name: "max-in-progress",
@@ -32,8 +33,9 @@ export const FACTORS: Factor[] = [
   {
     name: "orchestrator-free",
     check: (c, ctx, running) => {
-      if (!c.project) return null;
-      const other = running.find((r) => r.project === c.project);
+      // Threads don't go through the project's orchestrator, and don't keep it busy.
+      if (!c.project || c.launch === "thread") return null;
+      const other = running.find((r) => r.project === c.project && r.launch !== "thread");
       if (other) return `orchestrator busy with ${other.id}`;
       const status = ctx.orchestratorStatus(c.project);
       return status === "working" || status === "blocked" || status === "error" ? `orchestrator is ${status}` : null;

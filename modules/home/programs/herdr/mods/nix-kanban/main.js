@@ -292,7 +292,9 @@ export default class Kanban extends View {
 
   sideCard(c, s, t) {
     const project = projectName(s.projects, c.project);
-    const status = c.project ? s.orchestrators?.[c.project] : null;
+    // A thread is no orchestrator's: its own terminal, and no project orchestrator's status (E11).
+    const status = c.project && c.launch !== "thread" ? s.orchestrators?.[c.project] : null;
+    const agent = c.orchestrator ?? (c.thread ? { terminal: c.thread.terminal, name: c.thread.slug } : null);
     const prio = [t.dim, t.muted, t.foreground, t.blocked][c.priority] ?? t.dim;
     const line = (el) => el.text_size(11.5).truncate();
     return v_flex().id(`sc-${c.id}`).px(10).py(8).gap(4).rounded(8).bg(t.surface).border_1().border_color(t.border).cursor_pointer()
@@ -316,11 +318,11 @@ export default class Kanban extends View {
           .child(svg(ICON(c.waiting.length ? "clock" : "chevron-right")).size(11).flex_none().text_color(t.dim))
           .child(line(div().flex_1().min_w(0)).child(waitLabel(c)))))
       .when(c.column === "in_progress", (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_color(t.muted)
-        .when(Boolean(c.orchestrator), (e) => e.hover((x) => x.text_color(t.foreground)).tooltip("Show the orchestrator")
+        .when(Boolean(agent), (e) => e.hover((x) => x.text_color(t.foreground)).tooltip(c.thread ? "Show the thread" : "Show the orchestrator")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: c.orchestrator.terminal }); }))
+          .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); }))
         .child(svg(ICON("loader")).size(11).flex_none().text_color(t.working).spin(900))
-        .child(line(div().flex_1().min_w(0)).child(c.orchestrator?.name ?? "starting…"))
+        .child(line(div().flex_1().min_w(0)).child(agent?.name ?? "starting…"))
         .when(status === "missing", (e) => e.child(div().flex_none().text_size(11).text_color(t.blocked).child("not running")))))
       .when(c.column === "review" && Boolean(c.review), (e) => e.child(line(div().pl(7).border_l(2).border_color(columnColor(t, "review")).text_color(t.foreground)).child(firstLine(c.review))));
   }
@@ -432,7 +434,9 @@ export default class Kanban extends View {
     const hovered = this.hovered === c.id;
     const chips = factorChips(c);
     const project = projectName(s.projects, c.project);
-    const status = c.project ? s.orchestrators?.[c.project] : null;
+    // A thread is no orchestrator's: its own terminal, and no project orchestrator's status (E11).
+    const status = c.project && c.launch !== "thread" ? s.orchestrators?.[c.project] : null;
+    const agent = c.orchestrator ?? (c.thread ? { terminal: c.thread.terminal, name: c.thread.slug } : null);
     const back = neighbor(c.column, -1), next = neighbor(c.column, 1);
     return v_flex().id(`card-${c.id}`).p(10).gap(6).rounded(6).bg(t.background).border_1()
       .border_color(hovered ? t.input : t.border).cursor_pointer()
@@ -456,12 +460,12 @@ export default class Kanban extends View {
         .children(waitLabels(c).map((w) => h_flex().gap(5).items_start().text_size(11.5).text_color(t.muted)
           .child(svg(ICON("clock")).size(11).mt(2).flex_none().text_color(t.dim)).child(div().flex_1().min_w(0).child(w))))))
       .when(Boolean(c.error) && c.column === "todo", (e) => e.child(div().text_size(11.5).text_color(t.blocked).child(c.error)))
-      .when(c.column === "in_progress" && Boolean(c.orchestrator), (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_size(11.5).text_color(t.muted)
-        .hover((x) => x.text_color(t.foreground)).tooltip("Show the orchestrator")
+      .when(c.column === "in_progress" && Boolean(agent), (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_size(11.5).text_color(t.muted)
+        .hover((x) => x.text_color(t.foreground)).tooltip(c.thread ? "Show the thread" : "Show the orchestrator")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: c.orchestrator.terminal }); })
+        .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); })
         .child(svg(ICON("terminal")).size(11).flex_none())
-        .child(div().flex_1().min_w(0).truncate().child(`${c.orchestrator.terminal} · ${c.orchestrator.name}`))
+        .child(div().flex_1().min_w(0).truncate().child(`${agent.terminal} · ${agent.name}`))
         .when(Boolean(status), (e) => e.child(div().flex_none().text_color(t[status] ?? t.dim).child(status === "missing" ? "not running" : status)))))
       .when(c.column === "review" && Boolean(c.review), (e) => e.child(v_flex().gap(8)
         .child(div().pl(8).border_l(2).border_color(columnColor(t, "review")).text_size(12).text_color(t.foreground).child(c.review))
