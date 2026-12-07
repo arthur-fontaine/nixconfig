@@ -127,10 +127,10 @@ test("sidebar: the status bar's segments grow with their words, and fill a wide 
   assert.equal(wide.reduce((x, y) => x + y, 0), 400);
   assert.ok(wide[0] > wide[1]);
 });
-test("sidebar: the focused row is on, its family near, other rows plain (A22)", () => {
+test("sidebar: the focused row is on, its parent and children near, other rows plain (A22)", () => {
   const st = (f) => Object.fromEntries(threadFocus("s", ["w1", "w2"], f));
   assert.deepEqual(st("s"), { s: "on", w1: "near", w2: "near" });
-  assert.deepEqual(st("w2"), { s: "near", w1: "near", w2: "on" });
+  assert.deepEqual(st("w2"), { s: "near", w1: null, w2: "on" });
   assert.deepEqual(st("other"), { s: null, w1: null, w2: null });
   assert.deepEqual(st(null), { s: null, w1: null, w2: null });
   assert.deepEqual(Object.fromEntries(threadFocus("s", [], "s")), { s: "on" });

@@ -20,7 +20,7 @@ export const THREAD_STATUSES = [
 // the 2 px gap after it; when they all fit in `inside`, the spare width shared out in
 // proportion, so the bar ends flush with the track. [[name, count]] -> widths.
 // Per character, at the picked segment's medium weight; and slack for the widest letters.
-const THREAD_CHAR = 7.5, THREAD_SLACK = 6;
+const THREAD_CHAR = 7, THREAD_SLACK = 6;
 export function threadBarWidths(segments, inside) {
   const widths = segments.map(([name, count], i) => 8 + 5 + THREAD_SLACK + THREAD_CHAR * (String(name).length + String(count).length) + (i < segments.length - 1 ? 2 : 0));
   const total = widths.reduce((a, b) => a + b, 0);
@@ -136,13 +136,13 @@ export function threadBuckets(sessions, cards, idle = []) {
   return out;
 }
 
-// Focus in a family (A22): a session and the workers under it. The focused one is "on"; the
-// rest of its family "near" (a lighter focus); every other row null. address -> state.
+// Focus in a family (A22): the focused row is "on", its parent and its children "near" (a lighter
+// focus): a focused session lights its workers, a focused worker its session only (not the other
+// workers). Every other row null. address -> state.
 export function threadFocus(session, workers, focused) {
-  const family = [session, ...workers];
-  const out = new Map(family.map((a) => [a, null]));
-  if (!focused || !family.includes(focused)) return out;
-  for (const a of family) out.set(a, a === focused ? "on" : "near");
+  const out = new Map([session, ...workers].map((a) => [a, null]));
+  if (focused === session) for (const a of out.keys()) out.set(a, a === session ? "on" : "near");
+  else if (focused && workers.includes(focused)) { out.set(focused, "on"); out.set(session, "near"); }
   return out;
 }
 

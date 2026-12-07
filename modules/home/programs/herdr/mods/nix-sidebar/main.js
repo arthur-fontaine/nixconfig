@@ -341,6 +341,7 @@ export default class Sidebar extends View {
           .child(div().flex_none().font_normal().text_color(on ? t.muted : t.dim).child(counts[i])));
     };
     return div().id("statuses").flex_none().h(28).p(2).rounded(7).bg(t.raised)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(h_virtual_list("status-bar", THREAD_STATUSES.length, widths, (i) => THREAD_STATUSES[i].id, (range) => {
         this.barShown = { start: range.start, end: range.end };
         const out = [];
