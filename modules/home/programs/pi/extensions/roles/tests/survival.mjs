@@ -71,7 +71,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "roles-survival-"));
 const agentDir = path.join(work, "agent"), rolesDir = path.join(work, "roles"), project = path.join(work, "project");
 for (const d of [agentDir, rolesDir, project]) fs.mkdirSync(d, { recursive: true });
-fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: { paths: [rolesDir] }, defaultTools: ["+codemode"], codemode: { mode: "only" }, compaction: { keepRecentTokens: 1 } }));
+fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: { paths: [rolesDir] }, defaultTools: ["+codemode"], codemode: { mode: "only" }, compaction: { keepRecentTokens: 1 }, defaultProvider: "fake", defaultModel: "fake-big" }));
 const INSTRUCTION = "ROLE-PROBE-INSTRUCTION: report to your thread only.";
 fs.writeFileSync(path.join(rolesDir, "probe.md"), `---\nmodel: fake/fake-small\neffort: low\ntools: [codemode, read, tool_search]\nadvisor: off\ncompactAt: 100k\n---\n${INSTRUCTION}\n`);
 fs.writeFileSync(path.join(rolesDir, "locked.md"), "---\nmodel: fake/fake-small\ntools: [read]\n---\nLOCKED-INSTRUCTION\n");
@@ -79,10 +79,10 @@ const target = path.join(project, "keep.txt");
 fs.writeFileSync(target, "original\n");
 const eventsFile = path.join(work, "events.jsonl");
 
-function startPi(role) {
+function startPi(role, extra = []) {
 	const pi = spawn("pi", ["--mode", "rpc", "--role", role, "--no-skills", "--no-context-files", "--no-prompt-templates",
 		"-e", path.join(here, "fake-provider.ts"), "-e", path.join(here, "../index.ts"),
-		"--provider", "fake", "--model", "fake-big", "--thinking", "high", "--session-dir", path.join(work, "sessions-" + role)],
+		"--thinking", "high", "--session-dir", path.join(work, "sessions-" + role), ...extra],
 		{ cwd: project, env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1", FAKE_URL: `http://127.0.0.1:${server.address().port}`, FAKE_EVENTS: eventsFile, FAKE_DEFERRED_MARK: path.join(project, "deferred.txt") }, stdio: ["pipe", "pipe", "pipe"] });
 	let buffer = "", stderr = "", id = 0;
 	const listeners = new Set();
@@ -178,6 +178,12 @@ try {
 	await pi.prompt("BIG");
 	check(await compacted, "a turn over compactAt compacts the session");
 	await pi.stop();
+
+	// A --model on the command line (a brief asking for a bigger model) wins over the role's.
+	const asked = startPi("probe", ["--model", "fake/fake-big"]);
+	const state = await asked.send({ type: "get_state" });
+	check(state.model?.id === "fake-big", `an explicit --model wins over the role's (${state.model?.id})`);
+	await asked.stop();
 
 	if (probe.includes("codemode")) {
 		const locked = startPi("locked");
