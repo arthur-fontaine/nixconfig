@@ -7,7 +7,7 @@ and the context at which to compact (`compactAt: 100k`); its body is the instruc
 
 | What | How |
 |---|---|
-| Model, effort | `pi.setModel`, `pi.setThinkingLevel` at `session_start` (`/new` included) |
+| Model, effort | `pi.setModel`, `pi.setThinkingLevel` at `session_start` (`/new` included); a `--model` on the command line wins over the role's |
 | Tools | `pi.setActiveTools` to the allowed ones, and every `tool_call` checked, nested ones too: a tool with `deferred` or `codemode` exposure stays callable from codemode scripts whatever the active set |
 | Advisor | `pi.events.emit("pi-claude-code:advisor", value)`, which pi-claude-code reads per request |
 | Instruction | a `role` prompt section set at each `before_agent_start`, so it holds after `/new` and `/compact` |

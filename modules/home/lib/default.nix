@@ -14,6 +14,15 @@ in
       '';
     };
 
+    pi.rolePaths = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = ''
+        Folders of role definitions for Pi's roles extension (pi --role <name>), which
+        program modules contribute. The pi module puts them in the roles.paths setting.
+      '';
+    };
+
     claudeMcpServers = mkOption {
       type = types.attrsOf types.anything;
       default = { };

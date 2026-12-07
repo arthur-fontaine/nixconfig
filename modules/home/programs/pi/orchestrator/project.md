@@ -17,10 +17,11 @@ manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
   what you need: short reads, never whole histories.
 - **Steer or answer** with `hc send <t> "…"`; `hc wait <t>` instead of polling.
 - **Start a worker** only for a task that stands on its own, in the worktree it
-  concerns: `hc run --bg --name <short-name> --cwd <worktree> pi --approve "<task>. Don't
-  start other agents. Report with hc send $HC_TERMINAL_ID when done or stuck."`
-  `--approve` because a new worktree is a folder Pi has never trusted: a repo with `.pi/`
-  files would stop the worker at the trust prompt until the person clicks it. Work that
+  concerns: `hc run --bg --name <short-name> --cwd <worktree> worker "<task>. Report with
+  hc send $HC_TERMINAL_ID when done or stuck."`: the worker template, Pi in the worker role
+  (it reports to you only, briefly, and starts no other agent). It runs `pi --approve`
+  because a new worktree is a folder Pi has never trusted: a repo with `.pi/` files would
+  stop the worker at the trust prompt until the person clicks it. Work that
   needs its own branch gets a new worktree first, beside the others (`git worktree add`
   from origin's default branch). Pi only.
 - **Briefs carry what you already know**: the files, functions or lines the task touches,
@@ -28,16 +29,12 @@ manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
   its way stays in its context and is paid again on each later request, so each fact you
   give saves that. Don't read files only to write a brief: your context costs more than
   a worker's.
-- **Pick each worker's model** with `pi --model claude-code/<id>`, from these three only
-  (Fable is everyone's advisor, never a worker), as Anthropic's "Choosing the right model"
-  sorts them:
-  - `claude-opus-5-5`, the default: complex or loosely specified work, design choices, a
-    bug of unknown cause, large refactors.
-  - `claude-sonnet-5-5`: well-specified everyday code, a feature or fix whose files and
-    check the brief names.
-  - `claude-haiku-5-5`: mechanical work with a checkable result (renames, boilerplate,
-    running a suite and summarising it).
-  A worker that fails its check or stalls is relaunched one model up, with what it found.
+- **Pick each worker's model**: the worker role runs Sonnet (`claude-sonnet-5-5`), without
+  the advisor: well-specified work whose files and check the brief names. Ask for Opus only
+  for design choices, a bug of unknown cause or a large refactor:
+  `hc run --bg --name <short-name> --cwd <folder> pi --approve --role worker --model
+  claude-code/claude-opus-5-5 "<task>…"` (the `--model` wins over the role's). A worker that
+  fails its check or stalls is relaunched on Opus, with what it found.
 - **Feedback loop**: before workers start, make sure a check exists that an agent runs
   alone and that fails until the task is done: the cheapest that catches it, on the real
   device, server or browser when that's where it shows. If none does, building it is

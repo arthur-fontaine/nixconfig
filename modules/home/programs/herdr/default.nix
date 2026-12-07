@@ -174,7 +174,12 @@ in
     ${merge (json.generate "herdr-keys.json" keys) "${home}/keys.json"}
   '';
 
+  # The roles Herdr starts Pi in (pi --role <name>, Pi's roles extension), and the hc
+  # templates that start them: `hc run worker "<task>"`.
+  nixconfig.pi.rolePaths = [ "${./roles}" ];
+
   xdg.configFile = modFiles // {
+    "herdr-core/templates/worker.md".source = ./roles/templates/worker.md;
     "herdr-app/layouts/nix.json".source = ./layouts/nix.json;
     # The layout's light and dark themes.
     "herdr-app/themes/nix-light.json".source = ./themes/nix-light.json;

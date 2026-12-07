@@ -60,7 +60,8 @@ export default function roles(pi: ExtensionAPI) {
 		}
 		role = found;
 		if (noted(ctx) !== role.name) pi.appendEntry(ROLE_ENTRY, { name: role.name, file: role.file });
-		if (role.model) {
+		// A --model given on the command line wins over the role's: the caller asked for it.
+		if (role.model && !process.argv.some((a) => a === "--model" || a.startsWith("--model="))) {
 			const model = resolveModel(ctx, role.model);
 			if (!model || !(await pi.setModel(model))) notify(ctx, `roles: ${role.name}: model ${role.model} isn't available`, "warning");
 		}

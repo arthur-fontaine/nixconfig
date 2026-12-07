@@ -28,6 +28,9 @@ let
     # Every message typed during a run reaches the model in its next request, as Claude Code
     # takes every queued message at once; one at a time, a second steer waited a request more.
     steeringMode = "all";
+    # Where pi --role finds its definitions (extensions/roles): the folders other modules
+    # declare, Herdr's roles for one.
+    roles.paths = config.nixconfig.pi.rolePaths;
     # Esc twice on an empty prompt opens Rewind (extensions/rewind), not /tree.
     doubleEscapeAction = "none";
     # Selecting text with the mouse doesn't copy it.
