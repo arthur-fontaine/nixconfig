@@ -9,6 +9,7 @@ import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent"
 import { claudeToken, INTERVAL, poll, writeUsage } from "./poll.ts";
 import { refresh } from "./estimate.ts";
 import { usageOf } from "./usage.ts";
+import { HC_TERMINAL, noteParent } from "./hc-terminal.ts";
 
 export const CALL_START = "call-start";
 
@@ -44,6 +45,14 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		const file = ctx.sessionManager.getSessionFile();
 		if (file) label(file);
+		const terminal = process.env.HC_TERMINAL_ID;
+		const noted = ctx.sessionManager.getEntries?.().some((e) => (e as { customType?: string }).customType === HC_TERMINAL);
+		if (terminal && !noted)
+			void noteParent(terminal).then((data) => {
+				try {
+					pi.appendEntry(HC_TERMINAL, data);
+				} catch {}
+			});
 		startPolling();
 	});
 
