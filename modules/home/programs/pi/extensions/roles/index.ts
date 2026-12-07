@@ -108,18 +108,15 @@ export default function roles(pi: ExtensionAPI) {
 		if (tokens == null || tokens < role.compactAt) return;
 		compacting = true;
 		const midRun = (event.message as { stopReason?: string }).stopReason === "toolUse";
+		// Compacted or not, a run cut mid-work goes on: one that failed to compact would
+		// otherwise stop there, without a word.
+		const resume = (content: string) => {
+			compacting = false;
+			if (midRun) pi.sendMessage({ customType: "role-resume", content, display: false }, { triggerTurn: true });
+		};
 		ctx.compact({
-			onComplete: () => {
-				compacting = false;
-				if (midRun)
-					pi.sendMessage(
-						{ customType: "role-resume", content: "The context was compacted at this role's limit. Go on with the task.", display: false },
-						{ triggerTurn: true },
-					);
-			},
-			onError: () => {
-				compacting = false;
-			},
+			onComplete: () => resume("The context was compacted at this role's limit. Go on with the task."),
+			onError: () => resume("Compacting at this role's limit failed. Go on with the task."),
 		});
 	});
 }

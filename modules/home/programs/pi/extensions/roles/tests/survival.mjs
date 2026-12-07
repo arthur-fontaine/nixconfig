@@ -174,9 +174,19 @@ try {
 	await holds(pi, "after /compact");
 
 	// The role's threshold: a turn that reports 120k of context, above its 100k.
-	const compacted = pi.waitFor((r) => r.type === "compaction_end" || r.type === "session_compact" || (r.type === "compaction_start"), 60_000, "a compaction").then(() => true, () => false);
+	const compacted = pi.waitFor((r) => r.type === "compaction_end", 60_000, "a compaction").then((r) => r, () => null);
 	await pi.prompt("BIG");
-	check(await compacted, "a turn over compactAt compacts the session");
+	const end = await compacted;
+	check(!!end?.result?.summary && !end.aborted, `a turn over compactAt compacts the session (${end ? JSON.stringify({ aborted: end.aborted, tokensBefore: end.result?.tokensBefore, error: end.errorMessage }) : "no compaction_end"})`);
+
+	// Over the threshold mid-run (the turn calls a tool): compacting stops the run, which goes on.
+	const midRun = pi.waitFor((r) => r.type === "compaction_end", 60_000, "a mid-run compaction").then((r) => r, () => null);
+	const before = requests.length;
+	await pi.prompt(`BIG CALL codemode ${JSON.stringify({ code: "return 1" })}`);
+	const mid = await midRun;
+	check(!!mid?.result?.summary && !mid.aborted, "a turn over compactAt mid-run compacts the session");
+	const resumed = await pi.waitFor((r) => r.type === "agent_settled", 60_000, "the resumed run").then(() => true, () => false);
+	check(resumed && requests.slice(before).some((r) => (r.text ?? "").includes("compacted at this role's limit")), "the run cut by the compaction goes on, told why");
 	await pi.stop();
 
 	// A --model on the command line (a brief asking for a bigger model) wins over the role's.
