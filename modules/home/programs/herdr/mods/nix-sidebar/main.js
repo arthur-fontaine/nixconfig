@@ -266,7 +266,7 @@ export default class Sidebar extends View {
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
       .on_click(() => this.openRow(row))
       .child(this.picture(row.lead, t, 14, true))
-      .child(v_flex().flex_1().min_w(0)
+      .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title))
         .when(Boolean(label), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(label))))
       .when(this.hovered === id, (e) => e.child(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t)))
@@ -282,7 +282,7 @@ export default class Sidebar extends View {
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
       .on_click(() => this.openCard(c))
       .child(svg(ICON(icon)).size(14).flex_none().text_color(t.muted))
-      .child(v_flex().flex_1().min_w(0)
+      .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
       .when(Boolean(c.movedAt), (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt)))));
