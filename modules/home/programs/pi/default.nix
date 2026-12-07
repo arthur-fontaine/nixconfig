@@ -297,6 +297,9 @@ let
     # The Mac doesn't idle-sleep while a run is going (its own caffeinate -i -w Pi, to agent_end):
     # asleep, the Claude Code stream dies and the run can end for good (extensions/keep-awake).
     keep-awake = ./extensions/keep-awake;
+    # pi --role <name>: a role's model, effort, tools, advisor, compaction and instruction, from
+    # the definitions in the roles.paths setting's folders.
+    roles = ./extensions/roles;
   };
   piVoice = import ./voice.nix { inherit pkgs lib; };
   # Pi loads the folder's extensions in directory order, unsorted, and each tool renderer
