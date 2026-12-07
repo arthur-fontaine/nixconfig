@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -16,6 +16,8 @@ const PI = { icon: "icons/pi.svg", tint: true };
 // A folder's repo and branch are read again this rarely (a cd lands on a new key, read at once;
 // a turn ending reads its folder again, since an agent is what switches branches).
 const STALE = 60000;
+// The title line of a two-line row: 12.5 px text's line box.
+const TITLE = 18;
 const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet." };
 
 function find(node, id) {
@@ -289,19 +291,42 @@ export default class Sidebar extends View {
       }).track_scroll(this.bar).on_item_click((id, cx) => { this.pick(id); cx.notify(); }).size_full());
   }
 
-  // A session: its name over its folder's label and its branch, its state at the end; workers under it.
-  sessionRow(row, label, t) {
+  // A row's background by its focus (A22): the focused row's selected color, its family's the
+  // same token at half strength, the others only on hover.
+  focusBg(el, state, t) {
+    if (state === "on") return el.bg(t.selected);
+    if (state === "near") return el.bg(t.selected + "80").hover((x) => x.bg(t.selected)).active((x) => x.bg(t.selected));
+    return el.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected));
+  }
+
+  // On a two-line row, what sits beside the title (mark, state, action) is centred on the
+  // title's line, not on both lines (A22): a box the title line's height.
+  onTitle(el) { return div().h(TITLE).flex_none().flex().items_center().child(el); }
+
+  // A session: its name over its folder's label and its branch, its state at the end.
+  sessionRow(row, label, state, t) {
     const sub = threadSubLabel(label, row.branch);
-    const id = `session-${row.address}`, on = focused()?.terminal === row.address;
-    return this.hoverable(id, h_flex().h(40).px(10).gap(8).items_center().rounded(6).cursor_pointer()
-      .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
+    const id = `session-${row.address}`, mark = this.status(t, row.status);
+    return this.hoverable(id, this.focusBg(h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer(), state, t)
       .on_click(() => this.openRow(row))
-      .child(this.picture(row.lead, t, 14, true))
+      .child(this.onTitle(this.picture(row.lead, t, 14, true)))
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title))
+        .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title)))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
-      .when(this.hovered === id, (e) => e.child(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t)))
-      .when(Boolean(this.status(t, row.status)), (e) => e.child(this.status(t, row.status))));
+      .when(this.hovered === id, (e) => e.child(this.onTitle(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t))))
+      .when(Boolean(mark), (e) => e.child(this.onTitle(mark))));
+  }
+
+  // A session and its workers, as one group (A22): the workers indented under its title, on a
+  // guide line from its mark down, so they read as its own.
+  sessionGroup(row, label, t) {
+    const focus = threadFocus(row.address, row.workers.map((x) => x.address), focused()?.terminal ?? null);
+    const head = this.sessionRow(row, label, focus.get(row.address), t);
+    if (!row.workers.length) return head;
+    return v_flex().gap(2).child(head)
+      .child(v_flex().relative().gap(2)
+        .child(div().absolute().top(0).bottom(6).left(16).w(1).bg(t.border))
+        .children(row.workers.map((x) => this.workerRow(x, focus.get(x.address), t))));
   }
 
   // A card: its title over its project's label (and why it waits, for Up next), its column's mark.
@@ -309,21 +334,22 @@ export default class Sidebar extends View {
     const c = row.card, id = `card-${c.id}`;
     const icon = COLUMNS.find((x) => x.id === c.column)?.icon ?? "circle";
     const sub = [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
-    return this.hoverable(id, h_flex().h(40).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    return this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
       .on_click(() => this.openCard(c))
-      .child(svg(ICON(icon)).size(14).flex_none().text_color(t.muted))
+      .child(this.onTitle(svg(ICON(icon)).size(14).flex_none().text_color(t.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title))
+        .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title)))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
-      .when(Boolean(c.movedAt), (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt)))));
+      .when(Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
   }
 
-  // A worker hc started: no pane of its own; a click peeks at it.
-  workerRow(x, t) {
+  // A worker hc started: a click peeks at it. Its mark under its session's title (pl 32), as the
+  // old tree put a tab under its worktree's name; the tree's 28 px row.
+  workerRow(x, state, t) {
     const status = ["working", "blocked", "done"].includes(x.status) ? x.status : null;
-    return h_flex().id(`worker-${x.address}`).h(26).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
-      .text_size(12).text_color(t.muted).hover((e) => e.bg(t.hover).text_color(t.foreground)).active((e) => e.bg(t.selected))
+    return this.focusBg(h_flex().id(`worker-${x.address}`).h(28).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .text_size(12.5).text_color(state ? t.foreground : t.muted).hover((e) => e.text_color(t.foreground)), state, t)
       .tooltip(`Peek at ${x.name ?? x.address}`)
       .on_click(() => run("terminal.peek", { terminal: x.address }))
       // hc leaves `agent` empty for a worker it started: Pi is known by its command too.
@@ -368,8 +394,7 @@ export default class Sidebar extends View {
     // ⌘1…9 and agent.next go down the sessions as In progress lists them.
     setAgentOrder(sessions.map((s) => s.address));
     this.first = shown[0]?.row ?? null;
-    const body = shown.flatMap(({ row, label }) => row.kind === "card" ? [this.cardRow(row, label, t)]
-      : [this.sessionRow(row, label, t), ...row.workers.map((x) => this.workerRow(x, t))]);
+    const body = shown.map(({ row, label }) => row.kind === "card" ? this.cardRow(row, label, t) : this.sessionGroup(row, label, t));
     const cardsOnly = !["in_progress", "need_you"].includes(this.picked);
     const remote = machines().filter((m) => m.name && m.layout === "loading");
     const filled = Boolean(this.input.value());
@@ -400,7 +425,8 @@ export default class Sidebar extends View {
       .child(v_flex().flex_none().px(6).pb(8).gap(6)
         .child(this.homeRow(t))
         .child(this.statusBar(buckets, t)))
-      .child(v_flex().id("sidebar-list").flex_1().min_h(0).px(6).overflow_y_scrollbar()
+      // Air between groups (A22): the old tree's 6 px between projects.
+      .child(v_flex().id("sidebar-list").flex_1().min_h(0).px(6).gap(6).overflow_y_scrollbar()
         .children(body)
         .when(cardsOnly && this.cards === null, (e) => e.child(note("The kanban daemon isn't answering.")))
         .when(!body.length && !(cardsOnly && this.cards === null), (e) => e.child(note(this.filter ? "Nothing matches." : EMPTY[this.picked])))

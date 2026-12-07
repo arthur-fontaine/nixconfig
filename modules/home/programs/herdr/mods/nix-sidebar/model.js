@@ -85,6 +85,16 @@ export function threadBuckets(sessions, cards) {
   return out;
 }
 
+// Focus in a family (A22): a session and the workers under it. The focused one is "on"; the
+// rest of its family "near" (a lighter focus); every other row null. address -> state.
+export function threadFocus(session, workers, focused) {
+  const family = [session, ...workers];
+  const out = new Map(family.map((a) => [a, null]));
+  if (!focused || !family.includes(focused)) return out;
+  for (const a of family) out.set(a, a === focused ? "on" : "near");
+  return out;
+}
+
 // A row's second line (A18): its folder's label, then its worktree's branch, on one line so a row
 // keeps one line of secondary text. Either may be missing (outside git, detached, a card).
 export const threadSubLabel = (label, branch) => [label, branch].filter(Boolean).join(" · ");
