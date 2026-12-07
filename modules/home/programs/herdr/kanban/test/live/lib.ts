@@ -5,8 +5,10 @@
 //   --bin <path>    an installed herdr-kanban (nix's), else src/ run by this node
 //   --pi '<json>'   what a thread runs instead of pi (default: a shell that sleeps)
 //   --project <dir> a repo to start the thread in (default: a scratch repo under /tmp)
+//   --keep-until <file>  close nothing before that file exists (60 s at most): a scripted
+//                   thread writes what it recorded when it exits
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -21,6 +23,7 @@ export function options(argv = process.argv.slice(2)) {
     // Stays alive as a thread would, costs nothing: the argv pi would get lands in $1….
     pi: JSON.parse(take("--pi") ?? '["sh", "-c", "sleep 600", "thread"]') as string[],
     project: take("--project"),
+    keepUntil: take("--keep-until"),
     flags: new Set(argv.filter((a) => a.startsWith("--"))),
   };
 }
@@ -89,6 +92,7 @@ export async function setup(o: ReturnType<typeof options>) {
   }
 
   async function teardown() {
+    for (let i = 0; o.keepUntil && i < 240 && !existsSync(o.keepUntil); i++) await sleep(250);
     daemon.kill();
     for (const f of cleanups) { try { f(); } catch (e) { console.error(`cleanup: ${(e as Error).message}`); } }
   }
