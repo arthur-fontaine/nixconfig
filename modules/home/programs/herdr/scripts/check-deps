@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The plan's dependency rules (R1-R8, R11), one search each over the code (comments left out).
+# A hit must be in check-deps.allow, and every line of check-deps.allow must still match a hit:
+# an exception the code no longer needs is an error too, so the list only shrinks.
+#
+#   check-deps            exit 1 on a hit outside the list, or a stale exception
+set -euo pipefail
+exec node "$(dirname "${BASH_SOURCE[0]}")/check-deps.mjs" "$@"

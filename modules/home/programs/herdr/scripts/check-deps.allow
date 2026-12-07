@@ -1,0 +1,39 @@
+# The dependency rules' known exceptions (check-deps). One per line:
+#   rule | file | text the offending line contains | the step that removes it, or permanent | why
+# check-deps fails on a hit not listed here, and on a line here that no longer matches any.
+
+R1 | modules/home/programs/pi/extensions/hc-inbox/index.ts | HC_TERMINAL_ID | E34 | hc-inbox moves to herdr/pi-adapters/hc-inbox
+R1 | modules/home/programs/pi/extensions/herdr-session/index.ts | HC_TERMINAL_ID | E34 | the pi.session label moves to herdr/pi-adapters/hc-session-label
+R1 | modules/home/programs/pi/extensions/herdr-session/index.ts | execFile("hc", ["label" | E34 | the pi.session label moves to herdr/pi-adapters/hc-session-label
+R1 | modules/home/programs/pi/extensions/herdr-session/hc-terminal.ts | execFile("hc", ["get" | E34 | the session's hc terminal entry goes with the label to herdr/pi-adapters
+
+R2 | modules/home/programs/pi/default.nix | herdr-session = ./extensions/herdr-session | E41 | herdr-session disappears, its usage moves to herdr/claude-usage
+R2 | modules/home/programs/pi/default.nix | hc-inbox = ./extensions/hc-inbox | E34 | the herdr module adds hc-inbox through nixconfig.pi.extensions
+R2 | modules/home/programs/pi/default.nix | ${./extensions/herdr-session}/idle.ts | E41 | the usage agent moves to herdr/claude-usage
+R2 | modules/home/programs/pi/default.nix | HC_TERMINAL_ID:-pid | permanent | with-lease: a generic tool, HC_TERMINAL_ID is only an owner label with the pid as fallback
+
+R3 | modules/home/programs/herdr/mods.nix | "../nix-kanban/model.js" | E24 | nix-sidebar and nix-kanban go, my-threads replaces them
+R3 | modules/home/programs/herdr/mods.nix | "../nix-editor/grid.js" | E29 | grid.js and nvim.js move to _lib/nvim/
+R3 | modules/home/programs/herdr/mods.nix | "../nix-diff/syntax.js" | E29 | syntax.js moves to _lib/syntax.js
+R3 | modules/home/programs/herdr/mods.nix | "../nix-info/model.js" | E29 | the session feed moves to _lib/pi-feed.js
+
+R5 | modules/home/programs/herdr/mods/_lib/editor.js | "nix-editor.goto" | E30 | becomes the command run("nix-editor.goto:<file>:<line>")
+R5 | modules/home/programs/herdr/mods/nix-changes/main.js | "nix-diff.focus" | E30 | becomes the command run("nix-diff.focus:<file>")
+R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
+R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
+R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
+R5 | modules/home/programs/herdr/mods/nix-kanban/main.js | "nix.orchestrators" | E24 | the key goes with its writers, nix-sidebar and nix-kanban
+R5 | modules/home/programs/herdr/mods/nix-menu/main.js | "nix-sidebar.forget" | E24 | leaves with nix-sidebar
+R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.closePending" | E30 | moves under its only writer's name
+R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.jumpBack" | E30 | moves under its only writer's name
+R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.diffRoots" | E30 | moves under its only writer's name
+R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.terminalSplits" | E30 | moves under its only writer's name (added after the plan: not in E30's list)
+
+R6 | modules/home/programs/pi/extensions/browser/index.ts | "../remote-control/api.ts" | E36 | the shared files move to pi/extensions/_shared
+R6 | modules/home/programs/pi/extensions/browser/index.ts | "../image-view/kitty.ts" | E36 | kitty.ts moves to pi/extensions/_shared
+
+R8 | modules/home/programs/pi/default.nix | npm:pi-intercom | E37 | pi-intercom leaves settings.packages
+R8 | modules/home/programs/pi/extensions/intercom/index.ts | pi-intercom | E37 | the intercom extension stops loading pi-intercom
+
+R11 | modules/home/programs/herdr/kanban/src/herdr.ts | ["send", "--json" | E19 | cards stop being sent to project orchestrators
+R11 | modules/home/programs/herdr/kanban/src/herdr.ts | `hc send ${terminal} | E19 | cards stop being sent to project orchestrators
