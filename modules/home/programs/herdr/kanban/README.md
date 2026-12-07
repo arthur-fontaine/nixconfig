@@ -16,7 +16,7 @@ chips; × removes one. The orchestrator gets their paths with the card.
 Backlog → **To-do** → **In progress** → **Review** → Done
 
 - **To-do** cards start by themselves, most urgent (then oldest) first, as soon as
-  every scheduler factor holds (below).
+  all their requirements are met (below). Backlog cards never start by themselves.
 - **In progress**: the card's prompt was sent to its project's orchestrator, the Pi
   chat named `<repo>-project-orchestrator` (nix-sidebar's naming). If it isn't
   running, the daemon starts it the way the sidebar does: its own space at the repo's
@@ -53,8 +53,8 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
   `hc send`: nothing wakes a model.
   - `status <id> "<one sentence>"`: the card's `line`, what its row shows.
   - `claim <id> <resource>`: the card's `claims`. Refused (409) while another card in
-    progress holds it, by a claim or by its `factors.exclusive`; the `exclusive` factor counts
-    claims too. `release <id> [resource]` gives one back, or all. Review, Backlog and Done give
+    progress holds it, by a claim or by its `factors.exclusive`; the `exclusive` requirement
+    counts claims too. `release <id> [resource]` gives one back, or all. Review, Backlog and Done give
     them all back.
   - `review <id> "<summary>"`, as before: the only way to Review. Refused (409) while hc shows
     the thread live workers (O14): their exit notes would wake it right after its review. The
@@ -65,7 +65,7 @@ A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
   When the thread leaves In progress (review, Backlog, Done, deleted), the registry reads hc
   again and closes its live workers with `hc kill` (`worker.reap`), a safety net behind O14. Only the children of a
   thread card's own terminal: an orchestrator card, or a thread card without a terminal,
-  closes nothing. A thread needs no project, and the `orchestrator-free` factor ignores threads on
+  closes nothing. A thread needs no project, and the `orchestrator` requirement ignores threads on
   both sides. A start that fails goes back to To-do with its error.
 
 `kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
@@ -96,30 +96,44 @@ and runs the unit tests while building.
 
 ## Scheduler
 
-Every 15 s and after every change, each To-do card (by priority, then age) is checked
-against `FACTORS` in `src/scheduler.ts`; a card starts when none objects, and the
-reasons of those that object are shown on the card (`waiting`). A factor is
-`{ name, check(card, ctx, running) → null | reason }`; add one to the list.
+Every 15 s and after every change, each To-do card (by priority, then age) gets its
+**requirements** (model.json, `requirement`): `CHECKS` in `src/scheduler.ts` for the mechanical
+ones, and the judge's answers for the ones in words. A card starts when all are met
+(`thread.activate`); the others are on the card, `requirements` (`{kind, what, state, reason,
+at}`) and `waiting` (their reasons, which the UI shows). A check is `{ kind, check(card, ctx,
+running) → [{what, unmet: null | reason}] }`; add one to the list.
+
+**There is no limit on how many cards run** (A10): `maxInProgress` and its slots are gone, and so
+is setting it to 0 as a global pause (Backlog is the pause). Free RAM and exclusive resources are
+the guards: cards started in a pass count against the RAM and resources of the rest of it.
+**The Backlog never starts on its own**; only To-do cards are checked.
 
 - **project**: a project is picked (not for a thread).
-- **max-in-progress**: fewer than `maxInProgress` cards in progress (default 2).
-- **orchestrator-free**: no other card of the project in progress, and its
-  orchestrator isn't `working`, `blocked` or `error` (`herdr-app ls`).
-- **free-ram**: free RAM (`vm_stat`: free + inactive + speculative + purgeable) minus
-  what cards started this pass need ≥ `minFreeRamGB` (default 4) + the card's
-  `ramGB`.
+- **orchestrator** (cards still sent to project orchestrators, until E19 removes that path):
+  no other such card of the project in progress, and its orchestrator isn't `working`,
+  `blocked` or `error` (`herdr-app ls`). Threads neither wait for it nor keep it busy.
+- **ram**: free RAM (`vm_stat`: free + inactive + speculative + purgeable) minus what cards
+  started this pass need ≥ `minFreeRamGB` (default 4) + the card's `ramGB`. Unreadable RAM
+  never blocks.
 - **exclusive**: no running card holds a resource it needs (`ios-simulator`,
-  `android-emulator`, `heavy-build`, `browser`, `docker`).
-- **retry-after-error** (daemon side): a failed dispatch waits 2 minutes.
+  `android-emulator`, `heavy-build`, `browser`, `docker`), by its own needs or a claim.
+- **after**: each card in `factors.after` is Done ("after @thread", by card id). An unknown id
+  holds the card back, saying so.
+- **judged**: each condition in `factors.when` stays `unchecked` until the judge answers
+  (E15).
+- **retry** (daemon side): a failed start waits 2 minutes.
 
-Dragging a card to In progress by hand starts it at once, whatever the factors say.
+Moving a card to another column clears its requirements: back in To-do, every condition is
+asked again. Dragging a card to In progress by hand starts it at once, whatever its
+requirements say.
 
 **What a card needs** is set by hand, and by nothing else: no model predicts it, and
 tokens aren't counted at all. The card dialog (or `PATCH`, `update_card`, `herdr-kanban
-set`) sets `factors.ramGB` (0-512) and `factors.exclusive` (lowercase slugs,
-deduplicated; any name works, the dialog offers the ones above). The scheduler uses them at
+set`) sets `factors.ramGB` (0-512), `factors.exclusive` (lowercase slugs, deduplicated; any
+name works, the dialog offers the ones above), `factors.after` (card ids) and `factors.when` (5
+sentences at most). The dialog doesn't edit `after` and `when` yet. The scheduler uses them at
 its next pass, which the edit triggers. A state file from when Sonnet estimated cards and a
-token budget capped them reads without those fields.
+token budget capped them, or with `maxInProgress`, reads without those fields.
 
 ## Local API
 
@@ -134,7 +148,7 @@ cross-origin without a preflight, which is never answered).
 | `GET /api/cards` | all cards |
 | `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (orchestrator \| thread), attachments? }` → the card (201) |
 | `GET /api/cards/:id` | one card |
-| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, launch?, attachments?, factors?: {ramGB?, exclusive?}}` |
+| `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, launch?, attachments?, factors?: {ramGB?, exclusive?, after?, when?}}` |
 | `DELETE /api/cards/:id` | the card and its attached files |
 | `POST /api/attachments` | `{path, name?}`: copies that local file (absolute path, 512 MB at most) into the staging area → `{id, name, size, mime, path}` (201) |
 | `DELETE /api/attachments/:id` | throws a staged file away |
@@ -143,7 +157,7 @@ cross-origin without a preflight, which is never answered).
 | `POST /api/cards/:id/status` | `{line}`: what its thread is doing, one sentence (300 characters at most) |
 | `POST /api/cards/:id/claim` | `{resource}`: a running card takes an exclusive resource; 409 while another holds it |
 | `POST /api/cards/:id/release` | `{resource?}`: gives it back, or all of them |
-| `GET /api/settings`, `PATCH /api/settings` | `{maxInProgress, minFreeRamGB, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
+| `GET /api/settings`, `PATCH /api/settings` | `{minFreeRamGB, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
 | `GET /api/projects` | `[{key, name, root}]`, from Herdr's spaces (`herdr-app ls`), the sidebar's project spaces (`nix.orchestrators` in Herdr's `shared.json`) and repos added by hand |
 | `POST /api/projects` | `{folder}`: add the repo that folder is in |
 | `POST /api/projects/refresh` | look at Herdr's spaces again now |
@@ -153,10 +167,10 @@ cross-origin without a preflight, which is never answered).
 Errors are `{error}` with 400 (bad input), 404, 413, 415, 429 (pairing rate limit) or 500.
 
 A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent),
-factors ({ramGB, exclusive, notes} | null),
+factors ({ramGB, exclusive, after, when, notes} | null), requirements ([{kind, what, state, reason, at}]),
 column, launch (orchestrator | thread), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
-space} | null), line (its thread's status | null), claims (resources), workers
+space, session} | null), line (its thread's status | null), claims (resources), workers
 ([{terminal, name, status}]), needsYou, review (summary | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
 
@@ -188,7 +202,7 @@ Pairing, like a Chromecast:
 
 Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, project?}`,
 `get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo, launch?}`,
-`update_card {id, title?, prompt?, project?, priority?, launch?, factors?: {ramGB?, exclusive?}}`, `move_card {id, column}` (not to Review).
+`update_card {id, title?, prompt?, project?, priority?, launch?, factors?: {ramGB?, exclusive?, after?, when?}}`, `move_card {id, column}` (not to Review).
 
 ## CLI
 
@@ -201,7 +215,7 @@ herdr-kanban ls [column] [--json]
 herdr-kanban show <id>
 herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
 herdr-kanban move <id> <column>
-herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--launch thread|orchestrator]
+herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none] [--launch thread|orchestrator]
 herdr-kanban projects
 herdr-kanban add-project <folder>
 herdr-kanban daemon

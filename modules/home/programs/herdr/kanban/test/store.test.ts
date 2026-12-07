@@ -70,7 +70,7 @@ test("editing the prompt keeps the factors", withDir((dir) => {
   const c = s.create({ title: "x", prompt: "a" });
   s.update(c.id, { factors: { ramGB: 2, exclusive: ["heavy-build"] } });
   s.update(c.id, { prompt: "b" });
-  assert.deepEqual(s.get(c.id)!.factors, { ramGB: 2, exclusive: ["heavy-build"], notes: "" });
+  assert.deepEqual(s.get(c.id)!.factors, { ramGB: 2, exclusive: ["heavy-build"], after: [], when: [], notes: "" });
 }));
 
 test("bad input is refused", withDir((dir) => {
@@ -93,9 +93,9 @@ test("every change bumps the version and wakes waiters", withDir(async (dir) => 
 
 test("settings merge and are validated", withDir((dir) => {
   const s = new Store(dir);
-  s.setSettings({ maxInProgress: 3, mcpEnabled: true });
-  assert.equal(s.settings().maxInProgress, 3);
+  s.setSettings({ minFreeRamGB: 3, mcpEnabled: true });
+  assert.equal(s.settings().minFreeRamGB, 3);
   assert.equal(s.settings().mcpEnabled, true);
-  assert.throws(() => s.setSettings({ maxInProgress: -1 }), StoreError);
+  assert.throws(() => s.setSettings({ minFreeRamGB: -1 }), StoreError);
   assert.throws(() => s.setSettings({ bogus: 1 } as any), StoreError);
 }));

@@ -234,11 +234,9 @@ export default class Kanban extends View {
     cx.notify();
   }
 
-  // What the scheduler has room for, in the header's spare width.
+  // How many run, in the header's spare width: no limit, each card starts on its requirements (A10).
   capacity(s, col) {
-    const max = s.settings.maxInProgress;
-    if (max === 0) return "Paused: nothing starts";
-    return `${col.in_progress.length} of ${max} running`;
+    return `${col.in_progress.length} running`;
   }
 
   renderSide(t) {
@@ -767,7 +765,6 @@ export default class Kanban extends View {
   fillSettings(s) {
     const st = s.settings;
     this.fields = {
-      maxInProgress: InputState.new({ value: String(st.maxInProgress) }),
       minFreeRamGB: InputState.new({ value: String(st.minFreeRamGB) }),
     };
   }
@@ -775,7 +772,6 @@ export default class Kanban extends View {
   saveLimits(cx) {
     const f = this.fields;
     const v = {
-      maxInProgress: parseNumber(f.maxInProgress.value(), { min: 1, integer: true }),
       minFreeRamGB: parseNumber(f.minFreeRamGB.value()),
     };
     const bad = Object.entries(v).find(([, x]) => x === null);
@@ -822,7 +818,6 @@ export default class Kanban extends View {
             .child("No agent is paired. An agent asks with pair_start; its code shows here and in a notification.")))))
       .child(section("When To-do cards start",
         h_flex().gap(12)
-          .child(limit("maxInProgress", "Cards in progress at once", "across all projects"))
           .child(limit("minFreeRamGB", "Free RAM to keep (GB)", "plus what a card needs"))))
       .when(Boolean(this.error), (e) => e.child(div().text_size(12).text_color(t.blocked).child(this.error)))
       .child(div().flex_1())

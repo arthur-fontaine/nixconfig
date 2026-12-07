@@ -4,13 +4,36 @@ export type Column = (typeof COLUMNS)[number];
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type Priority = 0 | 1 | 2 | 3;
 
-/** What a card needs, set by hand on the card, for the scheduler. Nothing predicts it. */
+/** What a card needs before it starts, set by hand on the card. Nothing predicts it. */
 export interface Factors {
   /** RAM the work will take on top of what's running, in GB. */
   ramGB: number;
   /** Resources only one card may hold at a time: "ios-simulator", "heavy-build", ... */
   exclusive: string[];
+  /** Cards that must be done first ("after @thread"), by id. */
+  after: string[];
+  /** Conditions in words no check can verify ("when the CI is green"): the judge's (E15). */
+  when: string[];
   notes: string;
+}
+
+/**
+ * One condition of a To-do card (model.json, requirement), each pass's view. Mechanical kinds
+ * are checked by the registry; `judged` ones by the stateless judge. `orchestrator` and
+ * `retry` belong to the cards still sent to project orchestrators, until E19.
+ */
+export const REQUIREMENT_KINDS = ["project", "orchestrator", "ram", "exclusive", "after", "retry", "judged"] as const;
+export type RequirementKind = (typeof REQUIREMENT_KINDS)[number];
+export type RequirementState = "unchecked" | "met" | "unmet" | "judging";
+export interface Requirement {
+  kind: RequirementKind;
+  /** What it asks: "8 GB free", "ios-simulator", "k3", the words. */
+  what: string;
+  state: RequirementState;
+  /** Why it isn't met; for a judged one, the judge's reason either way. */
+  reason: string | null;
+  /** When the judge last answered (judged only). */
+  at: number | null;
 }
 
 /** The exclusive resources the dialog offers; any lowercase name works. */
@@ -81,21 +104,22 @@ export interface Card {
   /** Its thread is asking the person something (blocked in hc): thread.ask. */
   needsYou: boolean;
   review: string | null;
+  /** A To-do card's requirements at the last pass; cleared when it changes column. */
+  requirements: Requirement[];
   /** Why a To-do card hasn't started, from the last scheduler pass. */
   waiting: string[];
   error: string | null;
   attachments: Attachment[];
 }
 
+/** No limit on how many cards run (A10): a card's requirements decide when it starts. */
 export interface Settings {
-  maxInProgress: number;
   /** Cards start only while at least this much RAM stays free (GB). */
   minFreeRamGB: number;
   mcpEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  maxInProgress: 2,
   minFreeRamGB: 4,
   mcpEnabled: false,
 };

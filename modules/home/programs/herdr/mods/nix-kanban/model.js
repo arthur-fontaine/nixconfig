@@ -27,9 +27,9 @@ export function shortReason(w) {
   if (/^RAM:/.test(w)) return "waiting: RAM";
   if (/^orchestrator /.test(w)) return "orchestrator busy";
   if (/^token budget/.test(w)) return "waiting: budget";
-  if (/^\d+\/0 cards in progress/.test(w)) return "paused";
-  const slots = /^(\d+\/\d+) cards in progress/.exec(w);
-  if (slots) return `waiting: ${slots[1]} running`;
+  const after = /^after (k\d+):/.exec(w);
+  if (after) return `waiting: ${after[1]}`;
+  if (/^(judging|not judged yet): /.test(w)) return "being judged";
   const held = /^(.+) held by /.exec(w);
   if (held) return `waiting: ${held[1]}`;
   return `waiting: ${w}`;

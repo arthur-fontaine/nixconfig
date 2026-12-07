@@ -15,8 +15,11 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
                                          --thread: it starts as a thread of its own
                                          (pi --role thread), not at the project's orchestrator
   herdr-kanban move <id> <column>
-  herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--launch thread|orchestrator]
-                                         what a card needs: RAM, exclusive resources; how it starts
+  herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none]
+                    [--when <condition>]… [--when none] [--launch thread|orchestrator]
+                                         what a card needs before it starts: RAM, exclusive
+                                         resources, cards done first, conditions in words (each
+                                         judged by a model); how it starts
   herdr-kanban projects
   herdr-kanban add-project <folder>      a repo no Herdr space is in yet
   herdr-kanban daemon                    run the daemon (launchd does this)
@@ -106,16 +109,22 @@ export async function cli(argv: string[]) {
     }
     case "move": console.log(line(await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/move`, { column: rest[1] }))); return;
     case "set": {
-      const ram = takeFlag(rest, "--ram"), excl = takeFlag(rest, "--exclusive"), launch = takeFlag(rest, "--launch");
-      if (!rest[0] || (ram ?? excl ?? launch) === undefined) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--launch thread|orchestrator]");
+      const ram = takeFlag(rest, "--ram"), excl = takeFlag(rest, "--exclusive"), launch = takeFlag(rest, "--launch"), after = takeFlag(rest, "--after");
+      const whens: string[] = [];
+      for (let w = takeFlag(rest, "--when"); w !== undefined; w = takeFlag(rest, "--when")) whens.push(w);
+      if (!rest[0] || (ram ?? excl ?? launch ?? after) === undefined && !whens.length) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]… [--launch thread|orchestrator]");
       const body: Record<string, unknown> = {};
       if (launch !== undefined) body.launch = launch;
       const factors: Record<string, unknown> = {};
       if (ram !== undefined) factors.ramGB = Number(ram);
       if (excl !== undefined) factors.exclusive = excl === "none" ? [] : excl.split(",").map((x) => x.trim()).filter(Boolean);
+      if (after !== undefined) factors.after = after === "none" ? [] : after.split(",").map((x) => x.trim()).filter(Boolean);
+      if (whens.length) factors.when = whens.includes("none") ? [] : whens;
       if (Object.keys(factors).length) body.factors = factors;
       const c = await call(base, "PATCH", `/api/cards/${encodeURIComponent(rest[0])}`, body);
-      console.log(json ? JSON.stringify(c, null, 2) : `${line(c)}\n  ${c.factors?.ramGB ?? 0} GB, ${c.factors?.exclusive?.join(", ") || "no exclusive resource"}`);
+      const f = c.factors;
+      console.log(json ? JSON.stringify(c, null, 2) : [line(c), `  ${f?.ramGB ?? 0} GB, ${f?.exclusive?.join(", ") || "no exclusive resource"}${f?.after?.length ? `, after ${f.after.join(", ")}` : ""}`,
+        ...(f?.when ?? []).map((w: string) => `  when: ${w}`)].join("\n"));
       return;
     }
     case "projects": {

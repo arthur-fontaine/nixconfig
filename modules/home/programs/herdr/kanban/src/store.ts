@@ -26,7 +26,7 @@ export interface CardInput {
   column?: Column;
   launch?: Launch;
   /** Set by hand on a card that exists. */
-  factors?: { ramGB?: number; exclusive?: string[] };
+  factors?: { ramGB?: number; exclusive?: string[]; after?: string[]; when?: string[] };
 }
 
 const MAX_TEXT = 100_000;
@@ -35,6 +35,10 @@ export const MAX_RAM_GB = 512;
 /** An exclusive resource's name: "ios-simulator", "my-gpu". */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SLUG = 40;
+/** A judged condition: a sentence, and a handful per card (each is a model call). */
+const MAX_WHEN = 300, MAX_WHENS = 5;
+const CARD_ID = /^k\d+$/;
+const NO_FACTORS = { ramGB: 0, exclusive: [] as string[], after: [] as string[], when: [] as string[], notes: "" };
 
 export class Store {
   readonly dir: string;
@@ -70,7 +74,9 @@ export class Store {
         workers: c.workers ?? [],
         needsYou: c.needsYou ?? false,
         attachments: c.attachments ?? [],
-        factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], notes: c.factors.notes ?? "" } : null,
+        factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], after: c.factors.after ?? [], when: c.factors.when ?? [], notes: c.factors.notes ?? "" } : null,
+        // A judgement cut by a restart is asked again.
+        requirements: (c.requirements ?? []).map((r) => (r.state === "judging" ? { ...r, state: "unchecked" as const, at: null } : r)),
       }));
       const settings = Object.fromEntries(Object.entries({ ...DEFAULT_SETTINGS, ...s.settings }).filter(([k]) => k in DEFAULT_SETTINGS)) as unknown as Settings;
       return { ...empty, ...s, cards, settings };
@@ -134,7 +140,7 @@ export class Store {
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, requirements: [], waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();
@@ -145,7 +151,7 @@ export class Store {
     const c = this.must(id);
     const { column, factors, ...fields } = this.validate(input, false);
     Object.assign(c, fields, { updatedAt: this.now() });
-    if (factors) c.factors = { ramGB: 0, exclusive: [], notes: "", ...c.factors, ...factors };
+    if (factors) c.factors = { ...NO_FACTORS, ...c.factors, ...factors };
     if (column && column !== c.column) this.move(id, column);
     else this.changed_();
     return c;
@@ -160,6 +166,8 @@ export class Store {
     c.column = column;
     c.movedAt = c.updatedAt = this.now();
     if (column !== "todo") c.waiting = [];
+    // Entering To-do again asks every condition again, the judge's included.
+    c.requirements = [];
     if (column === "todo" || column === "backlog") c.error = null;
     // Out of In progress, its thread's claims go back (claim.release).
     if (column !== "in_progress") c.claims = [];
@@ -174,6 +182,7 @@ export class Store {
     c.review = summary.trim().slice(0, MAX_TEXT);
     c.movedAt = c.updatedAt = this.now();
     c.waiting = [];
+    c.requirements = [];
     c.claims = [];
     this.changed_();
     return c;
@@ -286,10 +295,23 @@ export class Store {
   }
 
   private validateFactors(f: unknown): NonNullable<CardInput["factors"]> {
-    if (!f || typeof f !== "object" || Array.isArray(f)) throw new StoreError("factors is an object: { ramGB?, exclusive? }");
+    if (!f || typeof f !== "object" || Array.isArray(f)) throw new StoreError("factors is an object: { ramGB?, exclusive?, after?, when? }");
     const out: NonNullable<CardInput["factors"]> = {};
-    for (const k of Object.keys(f)) if (k !== "ramGB" && k !== "exclusive") throw new StoreError(`factors.${k} can't be set (only ramGB and exclusive)`);
-    const { ramGB, exclusive } = f as Record<string, unknown>;
+    for (const k of Object.keys(f)) if (!["ramGB", "exclusive", "after", "when"].includes(k)) throw new StoreError(`factors.${k} can't be set (only ramGB, exclusive, after and when)`);
+    const { ramGB, exclusive, after, when } = f as Record<string, unknown>;
+    if (after !== undefined) {
+      if (!Array.isArray(after) || after.some((x) => typeof x !== "string")) throw new StoreError("factors.after is a list of card ids");
+      const ids = after.map((x: string) => x.trim().replace(/^@/, ""));
+      const bad = ids.find((x) => !CARD_ID.test(x));
+      if (bad !== undefined) throw new StoreError(`factors.after: ${JSON.stringify(bad)} isn't a card id (k12)`);
+      out.after = [...new Set(ids)];
+    }
+    if (when !== undefined) {
+      if (!Array.isArray(when) || when.some((x) => typeof x !== "string")) throw new StoreError("factors.when is a list of conditions in words");
+      const texts = [...new Set(when.map((x: string) => x.trim().replace(/\s+/g, " ")).filter(Boolean))];
+      if (texts.length > MAX_WHENS || texts.some((x) => x.length > MAX_WHEN)) throw new StoreError(`factors.when: at most ${MAX_WHENS} conditions of ${MAX_WHEN} characters`);
+      out.when = texts;
+    }
     if (ramGB !== undefined) {
       if (typeof ramGB !== "number" || !Number.isFinite(ramGB) || ramGB < 0 || ramGB > MAX_RAM_GB) throw new StoreError(`factors.ramGB is 0 to ${MAX_RAM_GB} GB`);
       out.ramGB = ramGB;

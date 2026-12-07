@@ -65,15 +65,17 @@ test("a To-do card says, short, why it waits", () => {
   assert.equal(w("orchestrator busy with K4"), "orchestrator busy");
   assert.equal(w("orchestrator is blocked"), "orchestrator busy");
   assert.equal(w("token budget: 1.9M used + 200k > 2M per 5h"), "waiting: budget");
-  assert.equal(w("2/2 cards in progress"), "waiting: 2/2 running");
-  assert.equal(w("1/0 cards in progress"), "paused");
   assert.equal(w("ios-simulator held by K2"), "waiting: ios-simulator");
+  assert.equal(w("after k3: it is in progress"), "waiting: k3");
+  assert.equal(w("judging: when the CI is green"), "being judged");
+  assert.equal(w("not judged yet: when the CI is green"), "being judged");
+  assert.equal(w("when the CI is green: the pipeline is red"), "waiting: when the CI is green: the pipeline is red");
   assert.equal(w("no project picked"), "needs a project");
 });
 
 test("the board says the same, every reason once", () => {
-  assert.deepEqual(waitLabels({ waiting: ["no project picked", "2/0 cards in progress", "orchestrator busy with K4", "orchestrator is blocked"] }),
-    ["needs a project", "paused", "orchestrator busy"]);
+  assert.deepEqual(waitLabels({ waiting: ["no project picked", "after k2: it is review", "orchestrator busy with K4", "orchestrator is blocked"] }),
+    ["needs a project", "waiting: k2", "orchestrator busy"]);
   assert.deepEqual(waitLabels({ waiting: [] }), []);
 });
 

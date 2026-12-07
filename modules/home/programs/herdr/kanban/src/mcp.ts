@@ -64,7 +64,7 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
   server.registerTool("get_card", { description: "One card, with its factors, waiting reasons and review summary.", inputSchema: { id: z.string() } },
     authed(({ id }: { id: string }) => k.store.get(id) ?? (() => { throw new StoreError(`no card ${id}`, 404); })()));
   server.registerTool("create_card", {
-    description: "A new card. In `todo`, it is sent to the project's orchestrator as soon as the scheduler allows; `backlog` (default) keeps it as an idea.",
+    description: "A new card. In `todo`, it starts as soon as its requirements are met; `backlog` (default) keeps it as an idea and never starts on its own.",
     inputSchema: {
       title: z.string().min(1).max(500), prompt: z.string().max(100_000).optional(),
       project: z.string().optional().describe("A project key from list_projects"), priority: priority.optional(),
@@ -72,12 +72,14 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     },
   }, authed((a: any) => k.create(a)));
   server.registerTool("update_card", {
-    description: "Change a card's title, prompt, project or priority, or what it needs: RAM and the exclusive resources it holds (e.g. \"ios-simulator\"). Nothing sets these but you and the person.",
+    description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person.",
     inputSchema: {
       id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(), launch: launch.optional(),
       factors: z.object({
         ramGB: z.number().min(0).max(512).optional(),
         exclusive: z.array(z.string()).optional().describe(`Resources only one running card may hold, e.g. ${KNOWN_EXCLUSIVE.join(", ")}`),
+        after: z.array(z.string()).optional().describe("Card ids that must be done before this one starts"),
+        when: z.array(z.string().max(300)).max(5).optional().describe("Conditions in words no check can verify (\"when the CI is green\"), each judged by a model"),
       }).strict().optional(),
     },
   }, authed(({ id, ...rest }: any) => k.update(id, rest)));

@@ -2,7 +2,7 @@
 // progress by sending them to their project's orchestrator.
 import { Store, StoreError, type CardInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
-import { FACTORS, plan, type Factor } from "./scheduler.ts";
+import { CHECKS, plan, type Check } from "./scheduler.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
@@ -26,17 +26,17 @@ export interface KanbanOptions {
   /** Whose ~/.herdr a thread without a project lives in. */
   home?: string;
   ram?: () => Promise<number | null>;
-  factors?: Factor[];
+  checks?: Check[];
   tickMs?: number;
   log?: (msg: string) => void;
 }
 
 const RETRY_MS = 120_000;
 
-// A dispatch that failed is retried, but not at once.
-const backoff: Factor = {
-  name: "retry-after-error",
-  check: (c, ctx) => (c.error && ctx.now - c.movedAt < RETRY_MS ? `retrying soon after: ${c.error}` : null),
+// A start that failed is retried, but not at once.
+const backoff: Check = {
+  kind: "retry",
+  check: (c, ctx) => (c.error ? [{ what: "a pause after an error", unmet: ctx.now - c.movedAt < RETRY_MS ? `retrying soon after: ${c.error}` : null }] : []),
 };
 
 export class Kanban {
@@ -49,7 +49,7 @@ export class Kanban {
   private pi: string[];
   private home: string | undefined;
   private ram: () => Promise<number | null>;
-  private factors: Factor[];
+  private checks: Check[];
   private log: (msg: string) => void;
   private orchestrators = new Map<string, Found | null>();
   private freeRam: number | null = null;
@@ -69,7 +69,7 @@ export class Kanban {
     this.pi = o.pi ?? ["pi"];
     this.home = o.home;
     this.ram = o.ram ?? freeRamGB;
-    this.factors = [...(o.factors ?? FACTORS), backoff];
+    this.checks = [...(o.checks ?? CHECKS), backoff];
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
     this.tickMs = o.tickMs ?? 15_000;
   }
@@ -106,7 +106,7 @@ export class Kanban {
     return c;
   }
 
-  /** Dragging a card into In progress starts it now, whatever the factors say. */
+  /** Dragging a card into In progress starts it now, whatever its requirements say. */
   move(id: string, column: Column): Card {
     const c = this.store.get(id);
     if (!c) throw new StoreError(`no card ${id}`, 404);
@@ -290,11 +290,13 @@ export class Kanban {
     await this.refresh();
     await this.lookAtThreads();
     const now = Date.now();
-    const { start, waiting } = plan({
+    const { start, waiting, requirements } = plan({
       now, settings: this.store.settings(), cards: this.store.cards(), freeRamGB: this.freeRam,
       orchestratorStatus: (p) => this.orchestratorStatus(p),
-    }, this.factors);
-    for (const c of this.store.cards()) if (c.column === "todo") this.store.patch(c.id, { waiting: waiting.get(c.id) ?? [] });
+    }, this.checks);
+    for (const c of this.store.cards()) {
+      if (c.column === "todo") this.store.patch(c.id, { waiting: waiting.get(c.id) ?? [], requirements: requirements.get(c.id) ?? [] });
+    }
     for (const c of start) this.mark(c);
     for (const c of start) await this.deliver(c);
   }
@@ -302,7 +304,7 @@ export class Kanban {
   // In progress at once, so no other pass picks it while it's being delivered.
   private mark(card: Card) {
     const now = Date.now();
-    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], error: null, review: null });
+    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: [], error: null, review: null });
   }
 
   private async deliver(card: Card) {

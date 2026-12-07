@@ -35,8 +35,10 @@ test("a card's factors are set by hand, and nothing sets them otherwise", withDi
   const s = new Store(dir);
   const c = s.create({ title: "x", prompt: "p" });
   assert.equal(c.factors, null);
-  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["heavy-build"] } }).factors, { ramGB: 0, exclusive: ["heavy-build"], notes: "" });
-  assert.deepEqual(s.update(c.id, { factors: { ramGB: 6 } }).factors, { ramGB: 6, exclusive: ["heavy-build"], notes: "" });
+  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["heavy-build"] } }).factors, { ramGB: 0, exclusive: ["heavy-build"], after: [], when: [], notes: "" });
+  assert.deepEqual(s.update(c.id, { factors: { ramGB: 6 } }).factors, { ramGB: 6, exclusive: ["heavy-build"], after: [], when: [], notes: "" });
+  assert.deepEqual(s.update(c.id, { factors: { after: ["@k3", "k3"], when: ["  when the  CI is green ", ""] } }).factors,
+    { ramGB: 6, exclusive: ["heavy-build"], after: ["k3"], when: ["when the CI is green"], notes: "" });
   s.update(c.id, { title: "y" });
   assert.equal(s.get(c.id)!.factors!.ramGB, 6);
 }));
@@ -63,6 +65,8 @@ test("bad factors are refused, and a card has no estimate to set", withDir((dir)
     { factors: null }, { factors: [] }, { factors: { ramGB: -1 } }, { factors: { ramGB: 513 } }, { factors: { ramGB: "2" } },
     { factors: { exclusive: "ios-simulator" } }, { factors: { exclusive: ["iOS Simulator"] } }, { factors: { exclusive: [""] } },
     { factors: { exclusive: ["x".repeat(41)] } }, { factors: { exclusive: [3] } }, { factors: { notes: "mine" } }, { factors: { manual: [] } },
+    { factors: { after: "k1" } }, { factors: { after: ["thread-slug"] } }, { factors: { when: "soon" } }, { factors: { when: ["x".repeat(301)] } },
+    { factors: { when: ["a", "b", "c", "d", "e", "f"] } },
   ];
   for (const b of bad) assert.throws(() => s.update(c.id, b), StoreError, JSON.stringify(b));
   assert.equal(s.get(c.id)!.factors, null);
@@ -81,7 +85,7 @@ test("PATCH /api/cards/:id takes the factors and refuses bad ones; there is no e
     const ok = await patch({ factors: { ramGB: 2, exclusive: ["heavy-build"] } });
     assert.equal(ok.status, 200);
     const c = await ok.json() as any;
-    assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["heavy-build"], notes: "" });
+    assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["heavy-build"], after: [], when: [], notes: "" });
     assert.equal("estimate" in c, false);
     const bad = await patch({ factors: { ramGB: 1000 } });
     assert.equal(bad.status, 400);
@@ -98,7 +102,6 @@ test("PATCH /api/cards/:id takes the factors and refuses bad ones; there is no e
 test("a card waiting on ios-simulator starts once that resource is removed", withDir(async (dir) => {
   const { k, started } = kanban(dir);
   k.store.setProjects([{ key: "a", name: "A", root: "/a" }, { key: "b", name: "B", root: "/b" }]);
-  k.store.setSettings({ maxInProgress: 5 });
   const holder = k.store.create({ title: "holder", project: "a", column: "in_progress" });
   k.store.update(holder.id, { factors: { exclusive: ["ios-simulator"] } });
   const id = k.store.create({ title: "waits" }).id;
@@ -122,10 +125,12 @@ test("a state file with Sonnet's estimates and the token budget reads without th
   const s = new Store(dir);
   const c = s.get("k1") as any;
   assert.equal("estimate" in c || "estimating" in c, false);
-  assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["docker"], notes: "" });
-  assert.deepEqual(s.settings(), { maxInProgress: 3, minFreeRamGB: 4, mcpEnabled: false });
+  assert.deepEqual(c.factors, { ramGB: 2, exclusive: ["docker"], after: [], when: [], notes: "" });
+  // The in-progress limit is gone (A10): a state that had it reads without it.
+  assert.deepEqual(s.settings(), { minFreeRamGB: 4, mcpEnabled: false });
+  assert.throws(() => s.setSettings({ maxInProgress: 2 } as any), StoreError);
   assert.throws(() => s.setSettings({ tokenBudget: 1 } as any), StoreError);
   s.update("k1", { title: "renamed" });
   await s.flush();
-  assert.doesNotMatch(readFileSync(join(dir, "state.json"), "utf8"), /estimat|tokenBudget|budgetWindowHours|defaultEstimate/);
+  assert.doesNotMatch(readFileSync(join(dir, "state.json"), "utf8"), /estimat|tokenBudget|budgetWindowHours|defaultEstimate|maxInProgress/);
 }));
