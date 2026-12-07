@@ -8,13 +8,14 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches } from "./model.js";
+import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
 const PI = { icon: "icons/pi.svg", tint: true };
-// A folder's repo is read again this rarely (a cd lands on a new key, read at once).
-const STALE = 300000;
+// A folder's repo and branch are read again this rarely (a cd lands on a new key, read at once;
+// a turn ending reads its folder again, since an agent is what switches branches).
+const STALE = 60000;
 // The sidebar's width from which the status bar has three a line.
 const WIDE = 330;
 const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet." };
@@ -32,7 +33,8 @@ const base = (p) => String(p).replace(/\/+$/, "").split("/").pop();
 
 export default class Sidebar extends View {
   init(_props, cx) {
-    this.git = {}; // JSON [machine, cwd] -> its common git dir, or null outside git
+    this.git = {}; // JSON [machine, cwd] -> { common, branch } (branch "" when detached), or null outside git
+    this.working = {}; // session address -> working at the last look
     this.checked = {};
     this.checking = new Set();
     this.cards = null; // the kanban daemon's, null while it doesn't answer
@@ -89,14 +91,18 @@ export default class Sidebar extends View {
     }
   }
 
-  // The repo of each session's folder: new folders at once, the others now and then.
+  // The repo of each session's folder: new folders at once, those where a turn just ended, the
+  // others now and then.
   tick(cx) {
-    const now = Date.now();
+    const now = Date.now(), working = {};
     for (const s of this.sessions()) {
       const k = JSON.stringify([s.on, s.cwd]);
+      working[s.address] = s.status === "working";
+      const ended = this.working[s.address] && !working[s.address];
       if (this.checking.has(k)) continue;
-      if (!(k in this.git) || now - (this.checked[k] ?? 0) > STALE) this.check(k, cx);
+      if (!(k in this.git) || ended || now - (this.checked[k] ?? 0) > STALE) this.check(k, cx);
     }
+    this.working = working;
   }
 
   check(key, cx) {
@@ -107,7 +113,11 @@ export default class Sidebar extends View {
       try {
         const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on });
         const common = r.code === 0 ? r.stdout.trim() : null;
-        if (this.git[key] !== common) { this.git[key] = common; cx.notify(); }
+        // Apart from rev-parse: --show-current also answers in a repo with no commit yet.
+        const b = common ? await exec("git", ["branch", "--show-current"], { cwd, on }).catch(() => null) : null;
+        const next = common ? { common, branch: b?.code === 0 ? b.stdout.trim() : "" } : null;
+        const was = this.git[key];
+        if (was?.common !== next?.common || was?.branch !== next?.branch || was === undefined) { this.git[key] = next; cx.notify(); }
       } catch { this.git[key] ??= null; }
       finally { this.checking.delete(key); }
     });
@@ -151,10 +161,10 @@ export default class Sidebar extends View {
     return ps.filter((p) => threadIsAgent(p) && spaceOfTab.has(p.tab) && !threadIsHome(p.cwd, h)).map((p) => {
       const s = spaceOfTab.get(p.tab), tab = s.tabs.find((t) => t.id === p.tab);
       const on = s.machine ?? null, cwd = p.cwd || s.folder;
-      const common = this.git[JSON.stringify([on, cwd])] ?? null;
+      const git = this.git[JSON.stringify([on, cwd])] ?? null;
       // As the tab bar names it (_lib/tabs.js): the session's name for Pi.
       const title = tabLabel({ named: tab.named, name: tab.name, lead: p, folder: s.folder });
-      return { address: p.terminal, pane: p.pane, tab: p.tab, space: s.id, on, cwd, status: p.status, seq: seq.get(p.terminal) ?? 0, title, lead: p, folder: cwd ? folderOf({ cwd, common }) : null };
+      return { address: p.terminal, pane: p.pane, tab: p.tab, space: s.id, on, cwd, status: p.status, seq: seq.get(p.terminal) ?? 0, title, lead: p, folder: cwd ? folderOf({ cwd, common: git?.common }) : null, branch: git?.branch || null };
     });
   }
 
@@ -259,8 +269,9 @@ export default class Sidebar extends View {
     return v_flex().id("statuses").flex_none().p(2).gap(2).rounded(7).bg(t.raised).children(lines);
   }
 
-  // A session: its name over its folder's label, its state at the end; workers under it.
+  // A session: its name over its folder's label and its branch, its state at the end; workers under it.
   sessionRow(row, label, t) {
+    const sub = threadSubLabel(label, row.branch);
     const id = `session-${row.address}`, on = focused()?.terminal === row.address;
     return this.hoverable(id, h_flex().h(40).px(10).gap(8).items_center().rounded(6).cursor_pointer()
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
@@ -268,7 +279,7 @@ export default class Sidebar extends View {
       .child(this.picture(row.lead, t, 14, true))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title))
-        .when(Boolean(label), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(label))))
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
       .when(this.hovered === id, (e) => e.child(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t)))
       .when(Boolean(this.status(t, row.status)), (e) => e.child(this.status(t, row.status))));
   }

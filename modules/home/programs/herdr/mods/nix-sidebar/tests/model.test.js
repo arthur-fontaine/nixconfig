@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadHomeCommands, threadIsAgent, threadIsHome, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -77,4 +77,13 @@ test("sidebar: the filter keeps a row by its title, its folder's label or a work
   assert.equal(threadMatches(row, "monorepo", "ui-le"), true);
   assert.equal(threadMatches(row, "monorepo", "nixconfig"), false);
   assert.equal(threadMatches({ kind: "card", card: { title: "Gestes" } }, null, "geste"), true);
+});
+test("sidebar: the filter keeps a row by its branch", () =>
+  assert.equal(threadMatches({ kind: "session", title: "x", branch: "feat/ui-left2" }, "nixconfig", "ui-left2"), true));
+
+test("sidebar: a row's second line is its folder's label, then its branch (A18)", () => {
+  assert.equal(threadSubLabel("monorepo", "master"), "monorepo · master");
+  assert.equal(threadSubLabel("monorepo", null), "monorepo");
+  assert.equal(threadSubLabel("Downloads", ""), "Downloads");
+  assert.equal(threadSubLabel(null, null), "");
 });

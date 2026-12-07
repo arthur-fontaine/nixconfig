@@ -69,9 +69,13 @@ export function threadBuckets(sessions, cards) {
   return out;
 }
 
-// Whether a row is kept by the filter (lowercase): its title, its folder's label, or its workers' names.
+// A row's second line (A18): its folder's label, then its worktree's branch, on one line so a row
+// keeps one line of secondary text. Either may be missing (outside git, detached, a card).
+export const threadSubLabel = (label, branch) => [label, branch].filter(Boolean).join(" · ");
+
+// Whether a row is kept by the filter (lowercase): its title, its folder's label, its branch, or its workers' names.
 export function threadMatches(row, label, filter) {
   if (!filter) return true;
-  const texts = [row.kind === "card" ? row.card.title : row.title, label, ...(row.workers ?? []).map((w) => w.name)];
+  const texts = [row.kind === "card" ? row.card.title : row.title, label, row.branch, ...(row.workers ?? []).map((w) => w.name)];
   return texts.some((x) => String(x ?? "").toLowerCase().includes(filter));
 }
