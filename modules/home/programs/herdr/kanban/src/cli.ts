@@ -33,7 +33,19 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
   herdr-kanban add-project <folder>      a repo no Herdr space is in yet
   herdr-kanban daemon                    run the daemon (launchd does this)
 
-  --url <url>   the daemon (default: $HERDR_KANBAN_URL, else http://127.0.0.1:7742)`;
+  --url <url>   the daemon (default: $HERDR_KANBAN_URL, else http://127.0.0.1:7742)
+
+  A multi-line --prompt or --brief takes real line breaks inside its quotes: the shell keeps
+  \\n as two characters (JSON.stringify's quoting does that), and so does the card.`;
+
+/**
+ * Why a text looks like line breaks that stayed escaped: \n written, no real line break. Only a
+ * warning: a text may mean the two characters (a brief about escapes), so it is kept as given.
+ */
+export function escapedBreaks(flag: string, text: string | undefined): string | null {
+  if (!text || text.includes("\n") || !text.includes("\\n")) return null;
+  return `herdr-kanban: ${flag} has \\n but no line break, kept as two characters. For line breaks, put real ones inside the quotes (a shell's "…" doesn't turn \\n into one).`;
+}
 
 function takeFlag(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -119,6 +131,8 @@ export async function cli(argv: string[]) {
       const title = takeFlag(rest, "--title"), brief = takeFlag(rest, "--brief"), projectArg = takeFlag(rest, "--project");
       const factors = takeFactors(rest);
       const [id] = rest;
+      const warning = escapedBreaks("--brief", brief);
+      if (warning) console.error(warning);
       if (!id || !title || !brief) throw new Error("usage: herdr-kanban propose <id> --title <title> --brief <text> [--project <name|key>] [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…");
       const body: Record<string, unknown> = { title, brief };
       if (projectArg) body.project = await projectKey(base, projectArg);
@@ -149,6 +163,8 @@ export async function cli(argv: string[]) {
     case "show": console.log(JSON.stringify(await call(base, "GET", `/api/cards/${encodeURIComponent(rest[0] ?? "")}`), null, 2)); return;
     case "add": {
       const prompt = takeFlag(rest, "--prompt");
+      const warning = escapedBreaks("--prompt", prompt);
+      if (warning) console.error(warning);
       const projectArg = takeFlag(rest, "--project");
       const priority = takeFlag(rest, "--priority");
       const todo = rest.includes("--todo");

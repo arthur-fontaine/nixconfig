@@ -265,6 +265,11 @@ herdr-kanban daemon
 
 `--url` or `HERDR_KANBAN_URL` points it at another daemon (`HERDR_KANBAN_PORT` too).
 
+A multi-line `--prompt` (or `propose --brief`) takes real line breaks inside its quotes. A
+shell's `"…"` keeps `\n` as two characters, and so does the card: quoting a text with
+`JSON.stringify` for a shell gives exactly that. The CLI doesn't unescape it (a brief may mean
+the two characters); it warns on stderr when a text has `\n` and no line break.
+
 ## Tests
 
 ```sh
