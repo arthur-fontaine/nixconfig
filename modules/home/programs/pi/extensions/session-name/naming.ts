@@ -11,8 +11,6 @@ export const MAX_CHARS = 40;
 export const NAMING_CHARS = 1000;
 export const CHECK_CHARS = 3000;
 const MESSAGE_CHARS = 600;
-const INTERCOM_MESSAGE = "intercom_message";
-const INTERCOM_TOOLS = new Set(["intercom", "contact_supervisor"]);
 
 export type Mode = "auto" | "manual";
 
@@ -31,8 +29,6 @@ export const POLICY = {
 	// The interval doubles with each "keep" in a row: a session that stays on task is asked less.
 	minIntervalMs: 2 * 60_000,
 	maxIntervalMs: 30 * 60_000,
-	// Intercom traffic this recent means a peer may be about to use the current name.
-	exchangeQuietMs: 10 * 60_000,
 };
 
 export type Policy = typeof POLICY;
@@ -71,17 +67,6 @@ export function toAddress(text: string, max = MAX_CHARS): string {
 	return name || [...(words[0] ?? "")].slice(0, max).join("");
 }
 
-// Claude Code adds a random adjective-noun on a collision; a number is easier to type after `@`.
-export function uniqueName(name: string, taken: Iterable<string>, max = MAX_CHARS): string {
-	const keys = new Set([...taken].map(nameKey));
-	if (!keys.has(nameKey(name))) return name;
-	for (let n = 2; ; n++) {
-		const suffix = `-${n}`;
-		const candidate = `${toAddress(name, max - suffix.length)}${suffix}`;
-		if (!keys.has(nameKey(candidate))) return candidate;
-	}
-}
-
 function blocksText(content: unknown): string {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
@@ -99,9 +84,6 @@ function lines(entries: readonly EntryLike[]): string[] {
 		if (entry.type === "message" && (entry.message?.role === "user" || entry.message?.role === "assistant")) {
 			const text = blocksText(entry.message.content);
 			if (text.trim()) out.push(`${entry.message.role === "user" ? "User" : "Assistant"}: ${clip(text, MESSAGE_CHARS)}`);
-		} else if (entry.type === "custom_message" && entry.customType === INTERCOM_MESSAGE) {
-			const text = blocksText(entry.content);
-			if (text.trim()) out.push(`Message from another session: ${clip(text, MESSAGE_CHARS)}`);
 		}
 	}
 	return out;
@@ -139,21 +121,6 @@ export function shouldCheck(last: Checkpoint, now: Progress, at: number, policy:
 	return at - last.at >= interval ? "check" : "wait";
 }
 
-// Intercom left a trace in the recent transcript: a message from a peer, or a call to its tool.
-// A peer that holds this session's name without either (an ask it hasn't sent yet) can't be seen.
-export function recentExchange(entries: readonly EntryLike[], at: number, quietMs = POLICY.exchangeQuietMs): boolean {
-	for (let i = entries.length - 1; i >= 0; i--) {
-		const entry = entries[i]!;
-		const time = entry.timestamp ? Date.parse(entry.timestamp) : Number.NaN;
-		if (Number.isFinite(time) && at - time > quietMs) return false;
-		if (entry.type === "custom_message" && entry.customType === INTERCOM_MESSAGE) return true;
-		if (entry.type === "message" && entry.message?.role === "assistant" && Array.isArray(entry.message.content)) {
-			if (entry.message.content.some((b: { type?: string; name?: unknown }) => b?.type === "toolCall" && INTERCOM_TOOLS.has(String(b.name)))) return true;
-		}
-	}
-	return false;
-}
-
 function isModeEntry(data: unknown): data is ModeEntry {
 	const d = data as ModeEntry | undefined;
 	return !!d && (d.mode === "auto" || d.mode === "manual") && (d.name === undefined || typeof d.name === "string");
@@ -161,7 +128,7 @@ function isModeEntry(data: unknown): data is ModeEntry {
 
 // The mode a session resumes in. Pi keeps one name per session file, whatever the branch, so the
 // latest entry of the whole file counts. A name with no entry, or other than the one recorded
-// (`pi --name`, `/name`, intercom's `/alias` while this extension wasn't loaded), was given by hand.
+// (`pi --name`, `/name` while this extension wasn't loaded), was given by hand.
 export function restoreMode(entries: readonly EntryLike[], currentName: string | undefined): Mode {
 	for (let i = entries.length - 1; i >= 0; i--) {
 		const entry = entries[i]!;
