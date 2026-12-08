@@ -14,8 +14,7 @@ const modelRoles = Object.keys(model).filter((k) => !k.startsWith("_"));
 
 // The repo orchestrators' stopgap roles (E5), not in the model: E25 removes them.
 const STOPGAP = ["project-orchestrator", "worktree-orchestrator"];
-// Model roles without a file yet, and the step that writes it. dispatcher.md exists since E15
-// (the judge's), minimal until E18.
+// Model roles without a file yet, and the step that writes it.
 const LATER = {};
 
 // The frontmatter's own fields, as Pi's roles extension reads them (comments left out).
@@ -64,13 +63,16 @@ test("a role's frontmatter sets the model's model, effort, advisor and compactio
 
 // thread.md only names registry commands that exist (herdr-kanban's USAGE), or says they don't yet.
 const LATER_COMMANDS = {};
+const usage = () => /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../kanban/src/cli.ts"), "utf8"))[1];
+const commands = () => new Set([...usage().matchAll(/^ {2}herdr-kanban (\S+)/gm)].map((m) => m[1]));
+const named = (text) => new Set([...text.matchAll(/herdr-kanban (\w[\w-]*)/g)].map((m) => m[1]));
+
 test("the thread's text names only registry commands that exist, or says which come later", () => {
   const text = fs.readFileSync(path.join(rolesDir, "thread.md"), "utf8");
-  const usage = /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../kanban/src/cli.ts"), "utf8"))[1];
-  const exists = new Set([...usage.matchAll(/^ {2}herdr-kanban (\S+)/gm)].map((m) => m[1]));
-  const named = new Set([...text.matchAll(/herdr-kanban (\w[\w-]*)/g)].map((m) => m[1]));
-  for (const cmd of ["status", "review", "claim", "release", "propose"]) assert.ok(named.has(cmd), `thread.md doesn't name ${cmd}`);
-  for (const cmd of named) assert.ok(exists.has(cmd), `thread.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
+  const exists = commands();
+  const named_ = named(text);
+  for (const cmd of ["status", "review", "claim", "release", "propose"]) assert.ok(named_.has(cmd), `thread.md doesn't name ${cmd}`);
+  for (const cmd of named_) assert.ok(exists.has(cmd), `thread.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
   for (const [cmd, step] of Object.entries(LATER_COMMANDS)) {
     assert.ok(!exists.has(cmd), `herdr-kanban has ${cmd} now: drop it from LATER_COMMANDS and name it in thread.md`);
     assert.match(text, new RegExp(`\`${cmd}\` command doesn't exist yet \\(it comes with step ${step}\\)`));
@@ -81,4 +83,17 @@ test("the thread's text gives the advisor's triggers and the worker rule", () =>
   const text = fs.readFileSync(path.join(rolesDir, "thread.md"), "utf8");
   for (const words of [/before you pick an approach/i, /before .*review/i, /stuck/i, /never for a step the last tool result/i, /n × C ≥ 1,000,000/, /at most 2 workers/i])
     assert.match(text, words);
+});
+
+// E18: the dispatcher creates threads with the registry's CLI, reads it, and edits nothing (A2).
+test("the dispatcher's text: the registry commands it uses exist; no edit nor write", () => {
+  const file = path.join(rolesDir, "dispatcher.md");
+  const text = fs.readFileSync(file, "utf8");
+  const exists = commands();
+  const used = named(text);
+  for (const cmd of ["ls", "add", "set", "proposals", "proposal"]) assert.ok(used.has(cmd), `dispatcher.md doesn't name ${cmd}`);
+  for (const cmd of used) assert.ok(exists.has(cmd), `dispatcher.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
+  assert.match(text, /herdr-kanban add "<title>" --thread --todo/);
+  assert.equal(frontmatter(file).tools, "[!edit, !write]");
+  assert.match(text, /\{"accept",\s+"reason"\}/);
 });

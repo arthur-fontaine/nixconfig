@@ -89,10 +89,10 @@ test("sidebar: the Dispatcher row focuses its Pi when it runs", () => {
 });
 test("sidebar: the Dispatcher row starts Pi in the space on its folder", () =>
   assert.deepEqual(threadDispatcherCommands({ spaces: [{ id: "s1", folder: "/h/.herdr/dispatcher/", tabs: [] }], panes: [], home: "/h" }),
-    [["space.select", { id: "s1" }], ["tab.new", { space: "s1", name: "Dispatcher", folder: "/h/.herdr/dispatcher", argv: ["pi", "--name", "dispatcher"] }]]));
+    [["space.select", { id: "s1" }], ["tab.new", { space: "s1", name: "Dispatcher", folder: "/h/.herdr/dispatcher", argv: ["pi", "--role", "dispatcher", "--name", "dispatcher"] }]]));
 test("sidebar: the Dispatcher row opens a space for it when there is none", () =>
   assert.deepEqual(threadDispatcherCommands({ spaces: [{ id: "s1", folder: "/h/x", tabs: [] }], panes: [], home: "/h" }),
-    [["space.new", { name: "Dispatcher", folder: "/h/.herdr/dispatcher", tab: "Dispatcher", argv: ["pi", "--name", "dispatcher"], machine: "" }]]));
+    [["space.new", { name: "Dispatcher", folder: "/h/.herdr/dispatcher", tab: "Dispatcher", argv: ["pi", "--role", "dispatcher", "--name", "dispatcher"], machine: "" }]]));
 test("sidebar: the dispatcher's session is the Dispatcher row, not a row of the list", () => {
   assert.equal(threadIsDispatcher("/h/.herdr/dispatcher", "/h"), true);
   assert.equal(threadIsDispatcher("/h/.herdr/dispatcher/sub", "/h"), true);

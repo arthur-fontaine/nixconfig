@@ -49,7 +49,8 @@ export const threadIsDispatcher = (cwd, home) => threadInside(cwd, threadDispatc
 // space for it. Herdr's own commands, run in order.
 export function threadDispatcherCommands({ spaces, panes, home }) {
   const dir = threadDispatcherDir(home);
-  const argv = ["pi", "--name", "dispatcher"];
+  // Pi in the dispatcher's role (E18, A23): Sonnet at low effort, no edit nor write.
+  const argv = ["pi", "--role", "dispatcher", "--name", "dispatcher"];
   const pane = panes.find((p) => threadIsAgent(p) && threadIsDispatcher(p.cwd, home));
   const spaceOf = (tab) => spaces.find((s) => (s.tabs ?? []).some((t) => t.id === tab));
   if (pane && spaceOf(pane.tab)) return [["space.select", { id: spaceOf(pane.tab).id }], ["tab.select", { id: pane.tab }], ["pane.focus", { pane: pane.pane }]];
