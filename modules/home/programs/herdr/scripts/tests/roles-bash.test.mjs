@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { bashRefusal, findRole } from "../../../pi/extensions/roles/role.ts";
+import { allows, bashRefusal, findRole } from "../../../pi/extensions/roles/role.ts";
 
 const roles = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../roles");
 const role = (name) => findRole(name, [roles]);
@@ -72,4 +72,22 @@ test("only the project's orchestrator makes worktrees; the dispatcher neither st
 		refused(name, "git fetch -q origin");
 	}
 	for (const command of ['hc send t7 "x"', 'hc run --bg --name w worker "x"', "hc kill t7", "hc rm t7", "hc wait t7"]) refused("dispatcher", command);
+});
+
+// The tools (U7): an allow-list, so an MCP tool or one an extension adds later is refused too
+// (roles-tools.mjs shows it in a live session, for an MCP server's tool).
+test("the dispatcher and the orchestrators use only the tools of their allow-list", () => {
+	const looks = ["bash", "codemode"];
+	const steers = ["read", "ask_user_question", "send_user_file", "web_search", "web_fetch", "bash_output", "bash_kill"];
+	const never = ["edit", "write", "tool_search", "intercom", "contact_supervisor", "Agent", "SubagentWorkflow", "get_subagent_result",
+		"steer_subagent", "get_goal", "create_goal", "advisor", "view_image", "mcp__blender__execute_blender_code", "mcp__claude_in_chrome__navigate",
+		"mcp__filmcraft__x", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "grep", "find", "some_future_tool"];
+	for (const name of ALL) {
+		assert.ok(role(name).tools?.length && role(name).tools.every((t) => !t.startsWith("!") && !t.includes("*")), `${name}: tools is a plain allow-list`);
+		for (const tool of looks) assert.ok(allows(role(name), tool), `${name} should allow ${tool}`);
+		for (const tool of never) assert.ok(!allows(role(name), tool), `${name} should refuse ${tool}`);
+	}
+	assert.ok(allows(role("dispatcher"), "ask_user_question"));
+	for (const tool of ["read", "send_user_file", "web_search", "web_fetch", "bash_output", "bash_kill"]) assert.ok(!allows(role("dispatcher"), tool), `dispatcher should refuse ${tool}`);
+	for (const name of ORCHESTRATORS) for (const tool of steers) assert.ok(allows(role(name), tool), `${name} should allow ${tool}`);
 });
