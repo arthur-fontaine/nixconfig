@@ -65,9 +65,9 @@ test("in a project, a thread gets a worktree on its own branch, reused when it i
   const project = projectOf(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"));
   const home = join(dir, "home");
   const r = await threadFolder(project, "fix", home);
-  assert.deepEqual(r, { folder: join(home, ".herdr/worktrees/app/fix"), branch: "fix" });
+  assert.deepEqual({ folder: r.folder, branch: r.branch }, { folder: join(home, ".herdr/worktrees/app/fix"), branch: "fix" });
   assert.equal(git(r.folder, "branch", "--show-current"), "fix");
-  assert.deepEqual(await threadFolder(project, "fix", home), r);
+  assert.deepEqual(await threadFolder(project, "fix", home), { folder: r.folder, branch: r.branch });
 }));
 
 test("a thread's worktree goes where the repo's worktrees already are", withDir(async (dir) => {

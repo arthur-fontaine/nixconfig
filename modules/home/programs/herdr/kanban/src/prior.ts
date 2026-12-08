@@ -227,7 +227,7 @@ export function priorText(card: Pick<Card, "review">, w: PriorWork): string {
   const review = (card.review ?? "").trim().split("\n").map((l) => `> ${l}`).join("\n");
   const head = `This card was done once already, by an old project orchestrator, and the person sent it back from Review. Its review then said:\n${review}\n\n`;
   if (w.confidence === "sure" && w.merged) {
-    const where = w.base ? `the local ${w.base} (not in origin yet), which your worktree starts from` : `${w.merged.into}, which your worktree starts from`;
+    const where = w.base ? `the local ${w.base} (not in origin yet), which your worktree starts from` : `${w.merged.into}, which your worktree's base contains`;
     const named = w.branch && w.branch !== w.base && w.branch !== w.merged.into ? ` (branch ${w.branch})` : "";
     return head + `That work${named} is already in ${where} (${short(w.merged.sha)}). Build on it: do what the person still asks, don't redo it.`;
   }

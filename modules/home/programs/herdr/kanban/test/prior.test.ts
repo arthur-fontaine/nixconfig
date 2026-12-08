@@ -69,7 +69,7 @@ test("a review's branch merged and deleted since: the work is in origin's defaul
   assert.deepEqual(w.merged, { into: "origin/main", sha: "1d27abf8".padEnd(40, "0") });
   assert.equal(w.base, undefined, "origin/main is where threads start already");
   assert.match(w.evidence.join("\n"), /the branch is gone, merged into origin\/main by 1d27abf8 "Merge branch 'feat\/kanban-factors'"/);
-  assert.match(priorText({ review: "x" }, w), /\(branch feat\/kanban-factors\) is already in origin\/main, which your worktree starts from \(1d27abf8\)\. Build on it/);
+  assert.match(priorText({ review: "x" }, w), /\(branch feat\/kanban-factors\) is already in origin\/main, which your worktree's base contains \(1d27abf8\)\. Build on it/);
 });
 
 test("work merged in the local default branch only: the thread starts from it, not from origin", () => {
