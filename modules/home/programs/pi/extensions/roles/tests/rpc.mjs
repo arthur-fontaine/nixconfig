@@ -70,12 +70,13 @@ export async function startFakeModel() {
 
 /**
  * Pi in RPC mode in a role, with the fake provider and the roles extension. agentDir holds its
- * settings (roles.paths among them); env is added to the process's.
+ * settings (roles.paths among them); env is added to the process's; before: extensions loaded
+ * ahead of the roles extension, whose session_start handlers run first.
  * -> { send(cmd), prompt(text), waitFor(pred), records, stop(), stderr() }
  */
-export function startPi({ role, cwd, agentDir, sessionDir, fakeUrl, env = {}, args = [] }) {
+export function startPi({ role, cwd, agentDir, sessionDir, fakeUrl, env = {}, args = [], before = [] }) {
 	const pi = spawn("pi", ["--mode", "rpc", ...(role ? ["--role", role] : []), "--no-skills", "--no-context-files", "--no-prompt-templates",
-		"-e", FAKE_PROVIDER, "-e", ROLES_EXTENSION, "--thinking", "high", "--session-dir", sessionDir, ...args],
+		"-e", FAKE_PROVIDER, ...before.flatMap((e) => ["-e", e]), "-e", ROLES_EXTENSION, "--thinking", "high", "--session-dir", sessionDir, ...args],
 		{ cwd, env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1", FAKE_URL: fakeUrl, ...env }, stdio: ["pipe", "pipe", "pipe"] });
 	let buffer = "", stderr = "", id = 0;
 	const listeners = new Set();
