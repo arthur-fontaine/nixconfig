@@ -2,7 +2,7 @@
 // file opens in it, as a tab of its own tab strip (or beside the current one with `side`):
 // two live nix-editor views crash Herdr (its script runtime frees one view's objects while
 // it still draws them), so a second editor tab is never made while one exists.
-// `h` is the herdr module (spaces, panes, run, shared, setShared, notify): nix joins this
+// `h` is the herdr module (spaces, panes, run, shared, notify): nix joins this
 // file into each mod's main.js, where those are already imported.
 
 export function openInEditor(h, file, { line = null, side = false } = {}) {
@@ -17,7 +17,7 @@ export function openInEditor(h, file, { line = null, side = false } = {}) {
     // Nothing unsaved over there: the editor moves here.
     h.run("tab.close", { id: pane.tab, confirmed: true });
   } else if (pane) {
-    h.setShared("nix-editor.goto", { tab: pane.tab, file, line, side, n: Date.now() });
+    h.run(gotoCommand(file, line, side));
     h.run("tab.select", { id: pane.tab });
     if (space && space.id !== here.id) {
       h.notify({ title: `${name} opened in ${space.name}`, body: "The editor there has unsaved changes.", level: "info" });
@@ -25,4 +25,15 @@ export function openInEditor(h, file, { line = null, side = false } = {}) {
     return;
   }
   h.run("tab.new", { name, mod: "nix-editor", props: { file, ...(line ? { line } : {}) } });
+}
+
+// The order to nix-editor: a command of its own, not a shared value (line 0: none).
+export function gotoCommand(file, line, side) {
+  return `nix-editor.goto${side ? "-side" : ""}:${file}:${line ?? 0}`;
+}
+
+// What nix-editor got ("goto:<file>:<line>" or "goto-side:…"); the file may hold colons.
+export function parseGoto(command) {
+  const m = /^goto(-side)?:(.+):(\d+)$/.exec(command);
+  return m && { file: m[2], line: Number(m[3]), side: Boolean(m[1]) };
 }

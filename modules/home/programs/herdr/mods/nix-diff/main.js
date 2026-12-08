@@ -9,7 +9,7 @@
 // Esc leaves the text, ⌘-click opens the file in the editor.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { props, exec, readTextFile, watchFolder, theme, settings, shared, setShared, spaces, panes, run, notify, home, appHome, layout } from "herdr";
+import { props, exec, readTextFile, watchFolder, theme, settings, nextCommand, shared, spaces, panes, run, notify, home, appHome, layout } from "herdr";
 import { paneRadius } from "../_lib/pane.js";
 import { addedFile, parsePatch, rowsOf } from "./model.js";
 import { languageOf, splitAt, tokenize } from "./syntax.js";
@@ -19,7 +19,7 @@ import { nvimKey } from "../nix-editor/grid.js";
 import { startNvim } from "../nix-editor/nvim.js";
 
 // The editor (../_lib/editor.js) gets the herdr functions it uses.
-const HERDR = { spaces, panes, run, shared, setShared, notify };
+const HERDR = { spaces, panes, run, shared, notify };
 
 // Writes nothing under .git, so the folder watch doesn't wake itself.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotepath=false"];
@@ -42,7 +42,15 @@ export default class Diff extends View {
     this.root = p.root; this.on = p.on ?? null; this.commit = p.commit ?? null;
     this.files = []; this.view = []; this.rows = []; this.folded = new Set(); this.meta = null; this.error = null; this.loading = true;
     this.scroll = VirtualListScrollHandle.new();
-    this.focusSeen = null;
+    // The file nix-diff.focus:<file> asked to scroll to, kept until its row exists.
+    this.focusWant = null;
+    cx.spawn(async () => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c.startsWith("focus:")) this.focusWant = c.slice(6);
+        cx.notify();
+      }
+    });
     // The editable diff: its Neovim, each file's hunks as it last sent them, its caret
     // ({ rel, line, col, mode, sel }), the file being typed in, the rows on screen.
     this.cx = cx;
@@ -227,14 +235,14 @@ export default class Diff extends View {
     this.layout(); cx.notify();
   }
 
-  // nix-changes asks a shown diff to jump to a file through shared state.
+  // nix-changes asks a diff to jump to a file with the command nix-diff.focus:<file>.
   followFocus() {
-    const want = shared("nix-diff.focus");
-    if (!want || want.n === this.focusSeen || want.commit !== this.commit || want.root !== this.root) return;
-    const i = this.rows.findIndex((r) => r.type === "file" && this.view[r.file].path === want.path);
+    const path = this.focusWant;
+    if (!path) return;
+    const i = this.rows.findIndex((r) => r.type === "file" && this.view[r.file].path === path);
     if (i < 0) return;
-    this.focusSeen = want.n;
-    if (this.folded.delete(want.path)) this.layout();
+    this.focusWant = null;
+    if (this.folded.delete(path)) this.layout();
     this.scroll.scroll_to_item(i, "top");
   }
 

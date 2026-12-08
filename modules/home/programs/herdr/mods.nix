@@ -56,7 +56,7 @@
   };
   # The code editor: a renderer for a headless Neovim; grid.js (its UI as a grid) and
   # nvim.js (msgpack-RPC to it) joined in.
-  nix-editor = { shared = [ "pane.js" ]; modules = [ "grid.js" "nvim.js" ]; };
+  nix-editor = { shared = [ "pane.js" "editor.js" ]; modules = [ "grid.js" "nvim.js" ]; };
   # The Info panel: the selected Pi session and the Claude usage; model.js (the figures) joined in.
   nix-info = { shared = [ "editor.js" "tip.js" "chrome.js" ]; modules = [ "model.js" "../nix-diff/syntax.js" ]; };
   # The Games panel: micro-breaks while an agent works; model.js (the rules and the agent

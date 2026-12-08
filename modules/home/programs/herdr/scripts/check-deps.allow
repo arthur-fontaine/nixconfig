@@ -17,8 +17,6 @@ R3 | modules/home/programs/herdr/mods.nix | "../nix-editor/grid.js" | E29 | grid
 R3 | modules/home/programs/herdr/mods.nix | "../nix-diff/syntax.js" | E29 | syntax.js moves to _lib/syntax.js
 R3 | modules/home/programs/herdr/mods.nix | "../nix-info/model.js" | E29 | the session feed moves to _lib/pi-feed.js
 
-R5 | modules/home/programs/herdr/mods/_lib/editor.js | "nix-editor.goto" | E30 | becomes the command run("nix-editor.goto:<file>:<line>")
-R5 | modules/home/programs/herdr/mods/nix-changes/main.js | "nix-diff.focus" | E30 | becomes the command run("nix-diff.focus:<file>")
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)

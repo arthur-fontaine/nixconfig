@@ -5,7 +5,7 @@
 // "Uncommitted Changes", a commit opens its own diff, shown the same way.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, focused, agents, hc, exec, watchFolder, theme, settings, shared, setShared, run, openOverlay } from "herdr";
+import { spaces, panes, focused, agents, hc, exec, watchFolder, theme, settings, run, openOverlay } from "herdr";
 
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
@@ -45,7 +45,7 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.commits = []; this.branch = null; this.started = {}; this.tabs = {};
     this.prs = {}; // root\0branch -> { at, pr: {...} | null, tool }
-    this.message = ""; this.handle = cx.focus_handle(); this.focusN = 0;
+    this.message = ""; this.handle = cx.focus_handle();
     this.shown = null; this.hovered = null;
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
@@ -250,27 +250,26 @@ export default class Changes extends View {
 
   // A diff in the middle: the tab it already has, else a new one. The new tab's
   // id shows up in spaces() a moment after tab.new.
-  openDiff(commit, title, cx) {
+  openDiff(commit, title, cx, then) {
     const space = spaces().find((s) => s.active);
     if (!space || !this.root) return;
     const id = `${this.root}\0${commit ?? ""}`;
     const known = this.tabs[id];
-    if (known && space.tabs.some((t) => t.id === known)) { run("tab.select", { id: known }); return; }
+    if (known && space.tabs.some((t) => t.id === known)) { run("tab.select", { id: known }); then?.(); return; }
     const before = new Set(space.tabs.map((t) => t.id));
     run("tab.new", { name: title, mod: "nix-diff", props: { root: this.root, on: this.on, commit } });
     cx.spawn(async (cx) => {
       for (let i = 0; i < 20; i++) {
         await new Promise((r) => cx.timer.after(100, r));
         const added = spaces().find((s) => s.id === space.id)?.tabs.find((t) => !before.has(t.id));
-        if (added) { this.tabs[id] = added.id; break; }
+        if (added) { this.tabs[id] = added.id; then?.(); break; }
       }
     });
   }
 
   showFile(path, cx) {
     this.shown = path;
-    this.openDiff(null, "Uncommitted Changes", cx);
-    setShared("nix-diff.focus", { n: `${Date.now()}-${++this.focusN}`, root: this.root, commit: null, path });
+    this.openDiff(null, "Uncommitted Changes", cx, () => run("nix-diff.focus:" + path));
   }
 
   // git add / unstage; the folder watch refreshes the list.

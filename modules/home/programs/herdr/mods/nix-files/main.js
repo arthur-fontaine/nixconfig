@@ -2,11 +2,11 @@
 // the panel. Here a file opens in the editor (nix-editor), in a tab of its own.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, run, shared, setShared, notify } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, run, shared, notify } from "herdr";
 import { openInEditor } from "../_lib/editor.js";
 
 // The editor (../_lib/editor.js) gets the herdr functions it uses.
-const HERDR = { spaces, panes, run, shared, setShared, notify };
+const HERDR = { spaces, panes, run, shared, notify };
 
 function location() {
   const space = spaces().find(s => s.active), f = focused();

@@ -6,8 +6,9 @@
 // this view draws as its tab strip, or beside the current file (a split).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, settings, props, exec, home, appHome, shared, setShared, spaces, panes, focused, run, writeTextFile, layout } from "herdr";
+import { theme, settings, props, exec, home, appHome, nextCommand, setShared, spaces, panes, focused, run, writeTextFile, layout } from "herdr";
 import { paneRadius } from "../_lib/pane.js";
+import { parseGoto } from "../_lib/editor.js";
 import { Grid, nvimKey } from "./grid.js";
 import { startNvim } from "./nvim.js";
 
@@ -59,9 +60,11 @@ export default class Editor extends View {
     this.dragging = false;
     this.wheel = { x: 0, y: 0 };
     this.root = dirname(this.file ?? "/");
-    // A line asked of this file's tab by nix-files or nix-diff (nix-editor.goto); one asked
-    // before this tab existed was for another one.
-    this.gotoSeen = shared("nix-editor.goto")?.n;
+    // A file the panels asked for (nix-editor.goto:<file>:<line>), kept until Neovim is up.
+    this.goto = null;
+    cx.spawn(async () => {
+      for (;;) { this.goto = parseGoto(await nextCommand()) ?? this.goto; cx.notify(); }
+    });
     this.tab = this.findTab(basename(this.file ?? ""));
     this.handle = cx.focus_handle();
     this.cx = cx;
@@ -704,12 +707,10 @@ export default class Editor extends View {
   // A file a panel asked for (nix-editor.goto, ../_lib/editor.js): its tab page, a new one,
   // or a split beside the current file; then its line. Keys go to the editor after.
   followGoto() {
-    const want = shared("nix-editor.goto");
-    if (!want?.file || want.n === this.gotoSeen || !this.nvim) return;
-    this.tab ??= this.findTab(this.named ?? basename(this.file ?? ""));
-    if (want.tab && want.tab !== this.tab) return; // another editor's
-    this.gotoSeen = want.n;
-    this.nvim.notify("nvim_exec_lua", "_G.herdr_open(...)", [want.file, want.line ?? 0, Boolean(want.side)]);
+    const want = this.goto;
+    if (!want || !this.nvim) return;
+    this.goto = null;
+    this.nvim.notify("nvim_exec_lua", "_G.herdr_open(...)", [want.file, want.line, want.side]);
     this.handle.focus();
   }
 

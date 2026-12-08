@@ -6,7 +6,7 @@
 // a selected call opens below the list with its arguments, result and timing.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, setShared, notify, nextCommand, settings } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, notify, nextCommand, settings } from "herdr";
 import { readFile } from "fs/promises";
 import { openInEditor } from "../_lib/editor.js";
 import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError, infoRecent } from "./model.js";
@@ -15,7 +15,7 @@ import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
 
 // The editor (../_lib/editor.js) gets the herdr functions it uses.
-const HERDR = { spaces, panes, run, shared, setShared, notify };
+const HERDR = { spaces, panes, run, shared, notify };
 
 const TICK = 1000;
 const POLL = 100;

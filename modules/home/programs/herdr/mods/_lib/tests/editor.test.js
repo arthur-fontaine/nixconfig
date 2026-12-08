@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openInEditor } from "../editor.js";
+import { openInEditor, parseGoto } from "../editor.js";
 
 // A fake herdr: spaces with their tabs, the editor's pane (if any), the shared values,
 // and every run/notify call.
 function herdr({ editorIn = null, modified = false } = {}) {
-  const calls = [];
+  const calls = [], runs = [];
   const values = { "nix-editor.state": { modified } };
   const spaces = [
     { id: "here", name: "here", active: true, tabs: [{ id: "t1" }, ...(editorIn === "here" ? [{ id: "ed" }] : [])] },
@@ -16,7 +16,8 @@ function herdr({ editorIn = null, modified = false } = {}) {
     values,
     spaces: () => spaces,
     panes: () => (editorIn ? [{ pane: "p1", tab: "t1" }, { pane: "p2", mod: "nix-editor", tab: "ed" }] : [{ pane: "p1", tab: "t1" }]),
-    run: (name, args) => calls.push([name, args]),
+    runs,
+    run: (name, args) => (args === undefined ? runs.push(name) : calls.push([name, args])),
     notify: (n) => calls.push(["notify", n]),
     shared: (k) => values[k],
     setShared: (k, v) => { values[k] = v; },
@@ -33,11 +34,7 @@ test("the editor in this space: the file goes to it, no second editor", () => {
   const h = herdr({ editorIn: "here" });
   openInEditor(h, "/r/b.ts", { side: true });
   assert.deepEqual(h.calls, [["tab.select", { id: "ed" }]]);
-  const goto = h.values["nix-editor.goto"];
-  assert.equal(goto.file, "/r/b.ts");
-  assert.equal(goto.tab, "ed");
-  assert.equal(goto.side, true);
-  assert.equal(goto.line, null);
+  assert.deepEqual(h.runs, ["nix-editor.goto-side:/r/b.ts:0"]);
 });
 
 test("editors in two spaces (from before): this space's gets the file", () => {
@@ -60,6 +57,13 @@ test("the editor in another space with unsaved changes: the file opens there, wi
   const h = herdr({ editorIn: "there", modified: true });
   openInEditor(h, "/r/b.ts", { line: 9 });
   assert.deepEqual(h.calls.map((c) => c[0]), ["tab.select", "notify"]);
-  assert.equal(h.values["nix-editor.goto"].line, 9);
+  assert.deepEqual(h.runs, ["nix-editor.goto:/r/b.ts:9"]);
   assert.match(h.calls[1][1].title, /b\.ts opened in api/);
+});
+
+test("a goto command: the file (which may hold colons), its line, the side", () => {
+  assert.deepEqual(parseGoto("goto:/r/a.ts:12"), { file: "/r/a.ts", line: 12, side: false });
+  assert.deepEqual(parseGoto("goto-side:/r/a:b.ts:0"), { file: "/r/a:b.ts", line: 0, side: true });
+  assert.equal(parseGoto("goto:/r/a.ts:x"), null);
+  assert.equal(parseGoto("focus:/r/a.ts"), null);
 });
