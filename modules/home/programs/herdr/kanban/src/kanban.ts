@@ -8,6 +8,7 @@ import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type He
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
 import { startThread, threadHost, type ThreadHost } from "./thread.ts";
+import { findPriorWork, gatherPrior, inherited, noFacts, type PriorFacts, type PriorWork } from "./prior.ts";
 import { Attachments } from "./attachments.ts";
 import { join } from "node:path";
 import type { Attachment, Card, Column, OrchestratorStatus, Project, Proposal, Requirement } from "./types.ts";
@@ -24,8 +25,10 @@ export interface KanbanOptions {
   threads?: ThreadHost;
   /** The command a thread's Pi starts with: `pi`, or a test's stand-in. */
   pi?: string[];
-  /** Whose ~/.herdr a thread without a project lives in. */
+  /** Whose ~/.herdr a thread without a project lives in, and whose Pi sessions are read (A24). */
   home?: string;
+  /** What git and Pi's sessions know of an old card's work (prior.ts gatherPrior, read-only). */
+  priorFacts?: (card: Card, project: Project | null) => Promise<PriorFacts>;
   ram?: () => Promise<number | null>;
   checks?: Check[];
   /** Who judges conditions in words: `pi --print` in the dispatcher's role by default. */
@@ -56,6 +59,7 @@ export class Kanban {
   private threads: ThreadHost;
   private pi: string[];
   private home: string | undefined;
+  private priorFacts: (card: Card, project: Project | null) => Promise<PriorFacts>;
   private ram: () => Promise<number | null>;
   private checks: Check[];
   private judge: Judge;
@@ -80,6 +84,7 @@ export class Kanban {
     this.threads = o.threads ?? threadHost;
     this.pi = o.pi ?? ["pi"];
     this.home = o.home;
+    this.priorFacts = o.priorFacts ?? ((card, project) => gatherPrior(card, project, { home: this.home, now: this.now() }));
     this.ram = o.ram ?? freeRamGB;
     this.checks = [...(o.checks ?? CHECKS), backoff];
     this.judge = o.judge ?? piJudge({ pi: o.judgePi ?? ["pi"], cwd: join(o.dir, "judge") });
@@ -471,10 +476,11 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
 
   // In progress at once, so no other pass picks it while it's being delivered.
   // The judge's verdicts stay: a start that fails sends the card back to To-do, where they still
-  // hold, rather than calling the judge again at every retry.
+  // hold, rather than calling the judge again at every retry. Its review too, until a start
+  // succeeds: an old orchestrator's card needs it to find its work again (A24).
   private mark(card: Card) {
     const now = this.now();
-    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: card.requirements.filter((r) => r.kind === "judged"), error: null, review: null });
+    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: card.requirements.filter((r) => r.kind === "judged"), error: null });
   }
 
   private async deliver(card: Card) {
@@ -491,7 +497,7 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       } else {
         ref = await this.herdr.start(project, found?.space ?? null, text);
       }
-      this.store.patch(card.id, { orchestrator: ref });
+      this.store.patch(card.id, { orchestrator: ref, review: null });
       // Until the next look, the orchestrator counts as working on it.
       this.orchestrators.set(project.key, { terminal: ref.terminal, space: ref.space ?? "", tab: null, status: "working" });
       this.log(`${card.id} → ${ref.terminal} (${project.name})`);
@@ -509,15 +515,30 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       const project = card.project ? this.store.projects().find((p) => p.key === card.project) : null;
       if (card.project && !project) throw new Error("its project isn't known any more");
       const taken = new Set(this.store.cards().filter((c) => c.id !== card.id && c.thread).map((c) => c.thread!.slug));
-      const { ref, how } = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log });
+      const prior = inherited(card) ? await this.priorWork(card, project ?? null) : null;
+      const { ref, how } = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log, prior });
       // An old card's orchestrator ref is stale once it runs as a thread: the UI shows the thread.
-      this.store.patch(card.id, { thread: ref, orchestrator: null });
+      this.store.patch(card.id, { thread: ref, orchestrator: null, review: null });
       this.log(`${card.id} → thread ${ref.slug} ${how} in ${ref.terminal} (${ref.folder})`);
     } catch (e) {
       const msg = (e as Error).message;
       this.log(`${card.id} thread start failed: ${msg}`);
       this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: this.now(), error: msg.slice(0, 500) });
     }
+  }
+
+  /**
+   * The work an old orchestrator did on the card (A24), for its thread's brief and worktree. A
+   * lookup that fails says so in its evidence: the thread starts anyway, told to look first.
+   */
+  private async priorWork(card: Card, project: Project | null): Promise<PriorWork> {
+    let facts: PriorFacts;
+    try { facts = await this.priorFacts(card, project); }
+    catch (e) { facts = { ...noFacts(), errors: [`the project's git and sessions: ${(e as Error).message.slice(0, 200)}`] }; }
+    const w = findPriorWork(card, facts);
+    const found = w.merged ? `in ${w.base ?? w.merged.into} (${w.merged.sha.slice(0, 8)})` : w.branch ? `on ${w.branch}` : "not found";
+    this.log(`${card.id}: previous work ${found}, ${w.confidence}: ${[...w.evidence, ...w.leads].join("; ").slice(0, 600)}`);
+    return w;
   }
 
   // ---- What the UI shows ----

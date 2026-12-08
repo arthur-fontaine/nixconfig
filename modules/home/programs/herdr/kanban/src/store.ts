@@ -94,6 +94,8 @@ export class Store {
         claims: c.claims ?? [],
         workers: c.workers ?? [],
         needsYou: c.needsYou ?? false,
+        // A card in Review saved before `reviewed` existed: its last move was its review.
+        reviewed: c.reviewed ?? (c.column === "review" ? { at: c.movedAt, startedAt: c.startedAt ?? null } : null),
         attachments: c.attachments ?? [],
         factors: c.factors ? { ramGB: c.factors.ramGB ?? 0, exclusive: c.factors.exclusive ?? [], after: c.factors.after ?? [], when: c.factors.when ?? [], notes: c.factors.notes ?? "" } : null,
         // A judgement cut by a restart is asked again.
@@ -162,7 +164,7 @@ export class Store {
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, requirements: [], waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, reviewed: null, requirements: [], waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();
@@ -203,6 +205,7 @@ export class Store {
     c.column = "review";
     c.review = summary.trim().slice(0, MAX_TEXT);
     c.movedAt = c.updatedAt = this.now();
+    c.reviewed = { at: c.movedAt, startedAt: c.startedAt };
     c.waiting = [];
     c.requirements = [];
     c.claims = [];

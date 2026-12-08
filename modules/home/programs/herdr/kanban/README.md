@@ -35,6 +35,23 @@ orchestrator, the Pi chat named `<repo>-project-orchestrator`, until it leaves I
 (its review, a stop, Done): it is a thread from then on. While it runs, no other such card of
 its project is sent there (the `orchestrator` requirement).
 
+**An old orchestrator's card sent back (A24).** When a card an orchestrator reviewed (an
+`orchestrator` ref, no thread, a review) starts again, `prior.ts` looks for the work it left,
+read-only: the branch or worktree its review names, then the branches the orchestrator's (or a
+worker's) Pi session made for the card, checked against git (`git --no-optional-locks`, no
+fetch); names like the card's and the default branch's commits of its time are only leads.
+- **Found and not merged**: the thread's worktree starts from that branch, on its own `<slug>`
+  branch, and its brief says to continue it (and where the old worktree is, if it still is).
+- **Already merged**: the brief says the work is in `origin/<default>`, where threads start
+  anyway, or in the local default branch when origin lacks it; then the worktree starts there.
+- **Not proven**: no base; the brief says a previous work may exist and lists the leads, to look
+  before redoing anything.
+
+The brief quotes the previous review either way. `review` stays on the card until a thread
+starts (a failed start keeps it), and `reviewed: {at, startedAt}` keeps the window of the run
+it reports (a card loaded in Review gets its `movedAt` and `startedAt`). The daemon's log
+gives what was found and why.
+
 - **Its slug** names its folder, its Pi session and its tab: the title as
   `conventions/thread.js` cuts it (32 characters at most), with `-<card id>` when another
   card's thread has it.
@@ -188,7 +205,7 @@ factors ({ramGB, exclusive, after, when, notes} | null), requirements ([{kind, w
 column, launch (thread, or orchestrator for an old card), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
 space, session} | null), line (its thread's status | null), claims (resources), workers
-([{terminal, name, status}]), needsYou, review (summary | null), waiting (reasons), error, attachments
+([{terminal, name, status}]), needsYou, review (summary | null), reviewed ({at, startedAt} | null), waiting (reasons), error, attachments
 ([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
 
 **Attachments**: files are the daemon's own copies. The card dialog stages each file it

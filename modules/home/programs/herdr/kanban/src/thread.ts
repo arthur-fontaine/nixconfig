@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { CONV_THREAD_SLUG_MAX, convThreadDir, convThreadSlug, convWorktreesDir } from "../../conventions/thread.js";
 import { CONV_ROLES } from "../../conventions/roles.js";
 import { attachedText } from "./herdr.ts";
+import { priorText, type PriorWork } from "./prior.ts";
 import { run } from "./run.ts";
 import type { Card, Project, ThreadRef } from "./types.ts";
 import { PRIORITIES } from "./types.ts";
@@ -33,12 +34,15 @@ export function threadResumeText(card: Card, cli: string): string {
   return `Card ${card.id} is back in progress (${card.title}). Pick up where you left off, and report with the same commands: ${cli} status/claim/review ${card.id} …`;
 }
 
-/** The thread's first message: its task, and the registry commands it reports with (thread.md). */
-export function threadBrief(card: Card, cli: string): string {
+/**
+ * The thread's first message: its task, what an old orchestrator already did of it (A24), and the
+ * registry commands it reports with (thread.md).
+ */
+export function threadBrief(card: Card, cli: string, prior?: PriorWork | null): string {
   return `Card ${card.id} (${PRIORITIES[card.priority]} priority): ${card.title}
 
 ${card.prompt.trim() || "(no details beyond the title)"}
-${attachedText(card)}
+${attachedText(card)}${prior ? `\n${priorText(card, prior)}\n` : ""}
 Your card id is ${card.id}. Report to the registry with exactly this command (it reaches the daemon that started you):
 ${cli} status ${card.id} "<one sentence>"
 ${cli} claim ${card.id} <resource>   (then release ${card.id} <resource>)
@@ -53,9 +57,10 @@ const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
  * The thread's folder. In a project: a worktree on branch <slug>, where the repo's worktrees
  * already are (beside its bare clone, or where most of its others live), else under
  * ~/.herdr/worktrees/<project>, as nix-worktree places them. Reused when it is there already,
- * so a start that failed later can run again.
+ * so a start that failed later can run again. A new branch starts from origin's default branch,
+ * or from `base`: the branch an old orchestrator's work is on (A24).
  */
-export async function threadFolder(project: Project | null, slug: string, home = homedir()): Promise<{ folder: string; branch: string | null }> {
+export async function threadFolder(project: Project | null, slug: string, home = homedir(), base?: string | null): Promise<{ folder: string; branch: string | null }> {
   if (!project) {
     const folder = convThreadDir(home, slug);
     await mkdir(folder, { recursive: true });
@@ -80,7 +85,7 @@ export async function threadFolder(project: Project | null, slug: string, home =
   if (existsSync(folder)) throw new Error(`${folder} exists and isn't a worktree of ${project.name}`);
   const local = (await git(main, ["show-ref", "--verify", "--quiet", `refs/heads/${slug}`])).code === 0;
   const origin = (await git(main, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])).stdout.trim();
-  const add = local ? ["worktree", "add", folder, slug] : ["worktree", "add", "--no-track", "-b", slug, folder, origin || "HEAD"];
+  const add = local ? ["worktree", "add", folder, slug] : ["worktree", "add", "--no-track", "-b", slug, folder, base || origin || "HEAD"];
   const r = await git(main, add);
   if (r.code !== 0) throw new Error(`git worktree add ${folder}: ${r.stderr.slice(0, 300)}`);
   return { folder, branch: slug };
@@ -170,7 +175,7 @@ export type ThreadStart = { ref: ThreadRef; how: "started" | "resumed" | "focuse
  * closed one is resumed from its session. When hc can't tell which, it throws, and the card
  * waits in To-do for the next try.
  */
-export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void }): Promise<ThreadStart> {
+export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void; prior?: PriorWork | null }): Promise<ThreadStart> {
   const prev = card.thread;
   if (prev?.terminal) {
     const running = await o.host.running(prev.terminal);
@@ -181,11 +186,11 @@ export async function startThread(card: Card, project: Project | null, o: { host
     }
   }
   const slug = prev?.slug ?? threadSlug(card, o.taken);
-  const { folder, branch } = await threadFolder(project, slug, o.home);
+  const { folder, branch } = await threadFolder(project, slug, o.home, o.prior?.base);
   // A thread started before sessions were recorded can't be resumed: it starts afresh.
   const resumed = Boolean(prev?.session);
   const session = prev?.session ?? randomUUID();
-  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli);
+  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli, o.prior);
   const { terminal, space } = await o.host.open(slug, folder, threadArgv(slug, text, o.pi, session), prev?.space ?? null);
   // The shell its old tab kept after Pi exited: closed, so the space keeps one tab for it.
   if (prev?.terminal && prev.terminal !== terminal) await o.host.kill(prev.terminal).catch(() => {});

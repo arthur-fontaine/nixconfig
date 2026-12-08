@@ -107,6 +107,11 @@ export interface Card {
   /** Its thread is asking the person something (blocked in hc): thread.ask. */
   needsYou: boolean;
   review: string | null;
+  /**
+   * When its last review came, and when the run it reports had started: Send back keeps neither
+   * (movedAt, startedAt), and finding an old orchestrator's work needs that window (A24).
+   */
+  reviewed: { at: number; startedAt: number | null } | null;
   /** A To-do card's requirements at the last pass; cleared when it changes column. */
   requirements: Requirement[];
   /** Why a To-do card hasn't started, from the last scheduler pass. */
