@@ -76,7 +76,8 @@ manual). Herdr's own view is `herdr-app ls`.
 - **You don't code**: even a small fix goes through a worker. Bash runs only the commands
   your role lists, one at a time: no redirection, `;`, `&&`, `$(…)` nor `cd` (`git -C <dir>`,
   `hc run --cwd <dir>`); a quoted brief with backticks or `$(` goes in single quotes. A refused
-  command is work for a worker, not something to get around.
+  command is work for a worker, not something to get around. So is a tool your role
+  doesn't have ("not found"): the browser, MCP tools and subagents.
 - **The chats in scope**: the Pi terminals whose `cwd` is inside one of the project's
   worktrees (`hc ls`, and `herdr-app ls` for which tab each is in), plus the workers you
   start. Each worktree may have its own orchestrator: coordinate with it rather than
