@@ -13,6 +13,9 @@ export const sessionHidden = (name) => ORCHESTRATOR_RE.test(name ?? "");
 // Pi's folder for a cwd's sessions, as nix-new reads it: "/Users/a/x" → "--Users-a-x--".
 export const wtSessionDirName = (path) => `--${String(path).replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`;
 
+// The space the kanban made for a repo: it holds the project orchestrator's tab.
+export const isProjectSpace = (space) => (space?.tabs ?? []).some((t) => t.named && /-project-orchestrator$/.test(t.name));
+
 const wtName = (label) => `${String(label).replace(/[^A-Za-z0-9._-]+/g, "-")}-orchestrator`;
 // Pi named after the worktree, in its role (herdr/roles/worktree-orchestrator.md, Pi's roles
 // extension). kanban/src/herdr.ts starts the project's; tests/roles.test.js keeps both in step.

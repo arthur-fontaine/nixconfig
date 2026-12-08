@@ -7,9 +7,9 @@
 // worktrees: the sidebar's prefetched checkouts, so the list shows at once).
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { run, props, closeOverlay, theme, spaces, panes, exec, home, knownAgents, keys, window, shared } from "herdr";
+import { run, props, closeOverlay, theme, spaces, panes, exec, home, knownAgents, keys, window } from "herdr";
 import { repoOf, createWorktree, defaultBranch, remoteOnly, slug } from "../_lib/repo.js";
-import { sessionHidden, wtOrchestrator } from "../_lib/worktree.js";
+import { isProjectSpace, sessionHidden, wtOrchestrator } from "../_lib/worktree.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for when the agent list hasn't answered yet.
@@ -222,9 +222,8 @@ export default class New extends View {
   model1() {
     const ps = panes();
     const q = this.query.toLowerCase();
-    const owned = new Set(Object.values(shared("nix.orchestrators") ?? {}));
     const trees = this.trees ?? [];
-    const mine = spaces().filter((s) => !owned.has(s.id) && (s.machine ?? null) === this.on);
+    const mine = spaces().filter((s) => !isProjectSpace(s) && (s.machine ?? null) === this.on);
     const open = [], idle = [];
     for (const w of trees) {
       const s = mine.find((x) => { const at = place(x, ps); return at && inside(at, w.path); });

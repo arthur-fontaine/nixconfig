@@ -110,17 +110,6 @@ export function cardAgent(c) {
   return c.orchestrator ? { ...c.orchestrator, thread: false } : null;
 }
 
-/** Repo keys the daemon started an orchestrator space for that the sidebar doesn't know. */
-export function unrecordedSpaces(cards, recorded, liveSpaceIds) {
-  const out = {};
-  const latest = [...cards].filter((c) => c.project && c.orchestrator?.space).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
-  for (const c of latest) {
-    if (recorded[c.project] || !liveSpaceIds.has(c.orchestrator.space)) continue;
-    out[c.project] = c.orchestrator.space;
-  }
-  return out;
-}
-
 /** The daemon's API: the launchd one, or a test daemon's port (a `port` prop). */
 export function apiBase(port) {
   const n = Number(port);

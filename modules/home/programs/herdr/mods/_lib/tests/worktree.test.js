@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { wtClick, wtOrchestrator, wtArgv, ORCHESTRATOR_RE, sessionHidden, wtSessionDirName } from "../worktree.js";
+import { wtClick, wtOrchestrator, wtArgv, ORCHESTRATOR_RE, sessionHidden, isProjectSpace, wtSessionDirName } from "../worktree.js";
 import { isOrchestratorTab, orchestratorName } from "../../../kanban/src/herdr.ts";
 
 test("worktree: a click on an open worktree only selects its space (its last tab shows)", () =>
@@ -38,6 +38,12 @@ test("worktree: in a project's space, Orchestrator focuses the project's one (ne
 test("worktree: orchestrators are hidden sessions, chats aren't", () => {
   for (const n of ["Orchestrator", "main-orchestrator", "nixconfig-project-orchestrator"]) assert.equal(sessionHidden(n), true, n);
   for (const n of ["k31 islands", "", null, "fix #12", "orchestrator notes", "general-purpose#534df88b"]) assert.equal(sessionHidden(n), false, String(n));
+});
+// nix-new keeps these spaces (the kanban's, one per repo) out of its list of open worktrees.
+test("worktree: a project's space is the one with a project orchestrator tab", () => {
+  assert.equal(isProjectSpace({ tabs: [{ named: true, name: "1" }, { named: true, name: "repo-project-orchestrator" }] }), true);
+  assert.equal(isProjectSpace({ tabs: [{ named: true, name: "wt-a-orchestrator" }, { named: false, name: "repo-project-orchestrator" }] }), false);
+  assert.equal(isProjectSpace({}), false);
 });
 test("worktree: Pi's session folder for a worktree is the one nix-new reads", () => {
   assert.equal(wtSessionDirName("/Users/a/code/github.com/x/main"), "--Users-a-code-github.com-x-main--");

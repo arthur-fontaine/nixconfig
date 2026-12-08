@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
-import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode, unrecordedSpaces } from "../nix-kanban/model.js";
+import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../nix-kanban/model.js";
 import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
@@ -145,8 +145,7 @@ export default class Sidebar extends View {
     if (JSON.stringify(digest) !== JSON.stringify(shared("nix-sidebar.attention"))) setShared("nix-sidebar.attention", digest);
   }
 
-  // What the registry's snapshot asks of this sidebar: the pairing code in a toast, once, and the
-  // orchestrator spaces the daemon started, recorded for nix-new (until E24 retires the key).
+  // What the registry's snapshot asks of this sidebar: the pairing code in a toast, once.
   react(s, cx) {
     const pending = livePending(s.pairing?.pending ?? []);
     if (pending[0] && shared("nix-sidebar.toasted") !== pending[0].code) {
@@ -155,9 +154,6 @@ export default class Sidebar extends View {
       notify({ title: "Pairing request", level: "info", timeout: 120_000, body: `${pending[0].client} wants to use the kanban. Code: ${spacedCode(pending[0].code)}`, action: { name: "nix-sidebar.settings" } });
     }
     // The toast's code expires: nothing to redraw here, the dialog does.
-    const recorded = shared("nix.orchestrators") ?? {};
-    const add = unrecordedSpaces(s.cards, recorded, new Set(spaces().map((x) => x.id)));
-    if (Object.keys(add).length) setShared("nix.orchestrators", { ...recorded, ...add });
   }
 
   // The repo of each session's folder: new folders at once, those where a turn just ended, the

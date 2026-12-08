@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, livePending, neighbor, parseNumber, spacedCode, unrecordedSpaces, waitLabel, waitLabels } from "../model.js";
+import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, livePending, neighbor, parseNumber, spacedCode, waitLabel, waitLabels } from "../model.js";
 
 const card = (id, column, o = {}) => ({ id, column, priority: 1, createdAt: 0, movedAt: 0, startedAt: null, project: null, orchestrator: null, ...o });
 
@@ -46,16 +46,6 @@ test("number fields take 2, 4.5, 200k, 1.5M", () => {
 
 test("pairing codes shown only while valid", () => {
   assert.deepEqual(livePending([{ code: "1", expiresAt: 5 }, { code: "2", expiresAt: 20 }], 10).map((p) => p.code), ["2"]);
-});
-
-test("orchestrator spaces the daemon started are handed to the sidebar once they show", () => {
-  const cards = [
-    card("a", "review", { project: "P", startedAt: 1, orchestrator: { space: "s1" } }),
-    card("b", "in_progress", { project: "P", startedAt: 2, orchestrator: { space: "s2" } }),
-    card("c", "in_progress", { project: "Q", startedAt: 3, orchestrator: { space: "s3" } }),
-    card("d", "in_progress", { project: "R", startedAt: 3, orchestrator: { space: "gone" } }),
-  ];
-  assert.deepEqual(unrecordedSpaces(cards, { Q: "s9" }, new Set(["s1", "s2", "s3"])), { P: "s2" });
 });
 
 test("a To-do card says, short, why it waits", () => {
