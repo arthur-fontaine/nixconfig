@@ -1,6 +1,6 @@
 // The daemon's core: the store, the scheduler loop that moves To-do cards to In
 // progress by sending them to their project's orchestrator.
-import { Store, StoreError, type CardInput } from "./store.ts";
+import { Store, StoreError, type CardInput, type ProposalInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
 import { JUDGE_AGAIN_MS, piJudge, type Judge } from "./judge.ts";
@@ -10,7 +10,7 @@ import { freeRamGB } from "./system.ts";
 import { startThread, threadHost, type ThreadHost } from "./thread.ts";
 import { Attachments } from "./attachments.ts";
 import { join } from "node:path";
-import type { Attachment, Card, Column, OrchestratorStatus, Project, Requirement } from "./types.ts";
+import type { Attachment, Card, Column, OrchestratorStatus, Project, Proposal, Requirement } from "./types.ts";
 
 /** A card's fields, and its attachments: the full list of ids, kept or staged. */
 export type KanbanCardInput = CardInput & { attachments?: string[] };
@@ -171,6 +171,18 @@ export class Kanban {
     const c = this.store.release(id, resource);
     this.poke();
     return c;
+  }
+
+  /**
+   * A thread suggests a new thread (thread.propose-new). Recorded as judging and returned at once:
+   * the thread goes on with its task, and the judge decides on a pass (A12).
+   */
+  propose(parent: string, input: ProposalInput): Proposal {
+    if (input?.project) this.mustProject(input.project);
+    const p = this.store.propose(parent, input ?? {});
+    this.log(`${parent} proposes ${p.id}: ${p.title.slice(0, 120)}`);
+    this.poke();
+    return p;
   }
 
   remove(id: string) {
@@ -423,6 +435,7 @@ export class Kanban {
     return {
       version: this.store.version,
       cards: this.store.cards(),
+      proposals: this.store.proposals(),
       settings: this.store.settings(),
       projects: this.store.projects(),
       orchestrators,

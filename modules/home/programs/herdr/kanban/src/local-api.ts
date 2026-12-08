@@ -51,6 +51,14 @@ export function localApi(k: Kanban, hooks: LocalApiHooks): Server {
         if (id && action === "status" && method === "POST") return send(res, 200, k.status(id, body.line));
         if (id && action === "claim" && method === "POST") return send(res, 200, k.claim(id, body.resource));
         if (id && action === "release" && method === "POST") return send(res, 200, k.release(id, body.resource));
+        if (id && action === "propose" && method === "POST") return send(res, 201, k.propose(id, body));
+      }
+      if (what === "proposals") {
+        if (!id && method === "GET") return send(res, 200, k.store.proposals());
+        if (id && !action && method === "GET") {
+          const p = k.store.proposal(id);
+          return p ? send(res, 200, p) : send(res, 404, { error: `no proposal ${id}` });
+        }
       }
       // A local file copied in for the card dialog; a card adopts it when saved with its id.
       if (what === "attachments") {

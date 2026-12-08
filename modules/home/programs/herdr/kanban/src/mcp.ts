@@ -61,6 +61,9 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     inputSchema: { column: column.optional(), project: z.string().optional() },
   }, authed(({ column: col, project }: { column?: string; project?: string }) =>
     k.store.cards().filter((c) => (!col || c.column === col) && (!project || c.project === project))));
+  server.registerTool("list_proposals", {
+    description: "New threads that running threads proposed, each with the judge's decision (judging, accepted with the card it made, or dismissed) and its reason. Read only.",
+  }, authed(() => k.store.proposals()));
   server.registerTool("get_card", { description: "One card, with its factors, waiting reasons and review summary.", inputSchema: { id: z.string() } },
     authed(({ id }: { id: string }) => k.store.get(id) ?? (() => { throw new StoreError(`no card ${id}`, 404); })()));
   server.registerTool("create_card", {

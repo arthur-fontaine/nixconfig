@@ -112,6 +112,39 @@ export interface Card {
   attachments: Attachment[];
 }
 
+/**
+ * A thread's suggestion of a new thread (model.json proposal, A12): no queue for the person. The
+ * dispatcher's stateless judge decides at once, accepted (a To-do card with @<parent>) or
+ * dismissed, with a reason; the person may reverse either (proposal.override).
+ */
+export const PROPOSAL_STATES = ["judging", "accepted", "dismissed"] as const;
+export type ProposalState = (typeof PROPOSAL_STATES)[number];
+export interface Proposal {
+  id: string;
+  /** The card whose thread proposed it. */
+  parent: string;
+  title: string;
+  brief: string;
+  /** A project key; the parent's unless the thread named another. */
+  project: string | null;
+  /** The conditions the thread proposed for it, set on its card when accepted. */
+  factors: { ramGB?: number; exclusive?: string[]; after?: string[]; when?: string[] } | null;
+  state: ProposalState;
+  createdAt: number;
+  decidedBy: "judge" | "arthur" | null;
+  reason: string | null;
+  /** When it was decided. */
+  at: number | null;
+  /** The person reversed the judge's decision. */
+  overridden: boolean;
+  /** The card made for it when accepted (null when dismissed, or when its card was removed). */
+  card: string | null;
+  /** Calls to the judge that gave no decision since it was proposed, and the last one's time. */
+  tries: number;
+  triedAt: number | null;
+  error: string | null;
+}
+
 /** No limit on how many cards run (A10): a card's requirements decide when it starts. */
 export interface Settings {
   /** Cards start only while at least this much RAM stays free (GB). */

@@ -63,13 +63,13 @@ test("a role's frontmatter sets the model's model, effort, advisor and compactio
 });
 
 // thread.md only names registry commands that exist (herdr-kanban's USAGE), or says they don't yet.
-const LATER_COMMANDS = { propose: "E16" };
+const LATER_COMMANDS = {};
 test("the thread's text names only registry commands that exist, or says which come later", () => {
   const text = fs.readFileSync(path.join(rolesDir, "thread.md"), "utf8");
   const usage = /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../kanban/src/cli.ts"), "utf8"))[1];
   const exists = new Set([...usage.matchAll(/^ {2}herdr-kanban (\S+)/gm)].map((m) => m[1]));
   const named = new Set([...text.matchAll(/herdr-kanban (\w[\w-]*)/g)].map((m) => m[1]));
-  for (const cmd of ["status", "review", "claim", "release"]) assert.ok(named.has(cmd), `thread.md doesn't name ${cmd}`);
+  for (const cmd of ["status", "review", "claim", "release", "propose"]) assert.ok(named.has(cmd), `thread.md doesn't name ${cmd}`);
   for (const cmd of named) assert.ok(exists.has(cmd), `thread.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
   for (const [cmd, step] of Object.entries(LATER_COMMANDS)) {
     assert.ok(!exists.has(cmd), `herdr-kanban has ${cmd} now: drop it from LATER_COMMANDS and name it in thread.md`);

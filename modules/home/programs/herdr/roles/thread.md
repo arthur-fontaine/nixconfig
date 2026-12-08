@@ -38,11 +38,13 @@ written to cache, plus brief and report).
 - **Stop every worker before `review`** (`hc kill <t>` for each child `hc ls` still shows):
   the registry refuses a review while one is alive, since its exit note would wake you after.
 
-**A different task turns up**: propose a thread rather than doing it. The registry's
-`propose` command doesn't exist yet (it comes with step E16): until it does, ask the person
-with `ask_user_question` whether to start a thread for it, giving its title, its brief and
-the conditions it needs before it starts (free RAM, an exclusive resource, another thread
-merged first). Then go on with your task.
+**A different task turns up**, too different from yours to fold in (another area, work of its
+own, its own branch): propose a thread rather than doing it. Not for a step of your own task,
+nor for every idea. `herdr-kanban propose <id> --title "<title>" --brief "<what to do, what you
+know, why it isn't yours>"`, adding `--ram <GB>`, `--exclusive <resource>`, `--after <card>`
+or `--when "<condition>"` for what it needs before it starts. The dispatcher's judge decides at
+once (a To-do card that names you, or dismissed with a reason) and nothing comes back to you:
+don't wait for it nor ask the person; go on with your task.
 
 **Advisor**: call it before you pick an approach, before you go to review, when you're stuck,
 and when you change approach. Never for a step the last tool result already dictates.

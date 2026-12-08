@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import { writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { COLUMNS, DEFAULT_SETTINGS, LAUNCHES, type Card, type Launch, type Column, type PairedClient, type Priority, type Project, type Settings } from "./types.ts";
+import { COLUMNS, DEFAULT_SETTINGS, LAUNCHES, type Card, type Launch, type Column, type PairedClient, type Priority, type Project, type Proposal, type Settings } from "./types.ts";
 
 export class StoreError extends Error {
   status: number;
@@ -16,6 +16,16 @@ interface State {
   settings: Settings;
   projects: Project[];
   clients: PairedClient[];
+  proposals: Proposal[];
+  nextProposal: number;
+}
+
+/** What a thread proposes: `herdr-kanban propose <id> --title … --brief …`. */
+export interface ProposalInput {
+  title?: string;
+  brief?: string;
+  project?: string | null;
+  factors?: CardInput["factors"];
 }
 
 export interface CardInput {
@@ -31,6 +41,7 @@ export interface CardInput {
 
 const MAX_TEXT = 100_000;
 const MAX_LINE = 300;
+const MAX_BRIEF = 20_000;
 export const MAX_RAM_GB = 512;
 /** An exclusive resource's name: "ios-simulator", "my-gpu". */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -59,7 +70,7 @@ export class Store {
   private get file() { return join(this.dir, "state.json"); }
 
   private load(): State {
-    const empty: State = { next: 1, cards: [], settings: { ...DEFAULT_SETTINGS }, projects: [], clients: [] };
+    const empty: State = { next: 1, cards: [], settings: { ...DEFAULT_SETTINGS }, projects: [], clients: [], proposals: [], nextProposal: 1 };
     if (!existsSync(this.file)) return empty;
     try {
       const s = JSON.parse(readFileSync(this.file, "utf8"));
@@ -234,6 +245,42 @@ export class Store {
     Object.assign(c, fields);
     if (JSON.stringify(c) !== before) this.changed_();
     return c;
+  }
+
+  proposals(): Proposal[] { return this.state.proposals; }
+  proposal(id: string): Proposal | undefined { return this.state.proposals.find((p) => p.id === id); }
+
+  /**
+   * A thread's proposal, judging until the judge decides. The same title from the same card while
+   * it is still judged is the same proposal: a thread that runs propose twice makes one.
+   */
+  propose(parent: string, input: ProposalInput): Proposal {
+    const card = this.must(parent);
+    for (const k of Object.keys(input ?? {})) if (!["title", "brief", "project", "factors"].includes(k)) throw new StoreError(`unknown field ${k}`);
+    const title = typeof input.title === "string" ? input.title.trim().replace(/\s+/g, " ").slice(0, 500) : "";
+    const brief = typeof input.brief === "string" ? input.brief.trim().slice(0, MAX_BRIEF) : "";
+    if (!title) throw new StoreError("a proposal needs a title");
+    if (!brief) throw new StoreError("a proposal needs a brief: what the new thread is to do, and why it isn't yours");
+    if (input.project !== undefined && input.project !== null && typeof input.project !== "string") throw new StoreError("project must be a project key or null");
+    const factors = input.factors === undefined ? null : this.validateFactors(input.factors);
+    const same = this.state.proposals.find((p) => p.parent === parent && p.state === "judging" && p.title.toLowerCase() === title.toLowerCase());
+    if (same) return same;
+    const p: Proposal = {
+      id: `p${this.state.nextProposal++}`, parent, title, brief, project: input.project === undefined ? card.project : input.project || null, factors,
+      state: "judging", createdAt: this.now(), decidedBy: null, reason: null, at: null, overridden: false, card: null, tries: 0, triedAt: null, error: null,
+    };
+    this.state.proposals.push(p);
+    this.changed_();
+    return p;
+  }
+
+  /** Daemon-side fields of a proposal: the judge's decision, the person's override. */
+  patchProposal(id: string, fields: Partial<Proposal>): Proposal {
+    const p = this.proposal(id);
+    if (!p) throw new StoreError(`no proposal ${id}`, 404);
+    Object.assign(p, fields);
+    this.changed_();
+    return p;
   }
 
   settings(): Settings { return this.state.settings; }

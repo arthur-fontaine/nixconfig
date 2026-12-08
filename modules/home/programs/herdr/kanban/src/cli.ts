@@ -1,6 +1,6 @@
 // herdr-kanban: talks to the daemon's local API. The orchestrators use `review`; threads use
-// `status`, `claim`, `release` and `review`.
-import { PRIORITIES, type Card } from "./types.ts";
+// `status`, `claim`, `release`, `propose` and `review`.
+import { PRIORITIES, type Card, type Proposal } from "./types.ts";
 
 const USAGE = `herdr-kanban: the Herdr kanban, from a shell
 
@@ -9,6 +9,12 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
   herdr-kanban claim <id> <resource>     take an exclusive resource (ios-simulator, heavy-build,
                                          …); refused while another card holds it
   herdr-kanban release <id> [resource]   give it back (all of them without one)
+  herdr-kanban propose <id> --title <title> --brief <text> [--project <name|key>]
+                    [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…
+                                         suggest a new thread for a task that isn't yours; the
+                                         dispatcher's judge accepts it (a To-do card) or dismisses
+                                         it at once. Don't wait for it
+  herdr-kanban proposals [--json]        what threads proposed, and what was decided
   herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-kanban show <id>                 one card, as JSON
   herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
@@ -45,6 +51,29 @@ async function call(base: string, method: string, path: string, body?: unknown) 
   if (!res.ok) throw new Error(out?.error ?? `HTTP ${res.status}`);
   return out;
 }
+
+/** --ram, --exclusive, --after and --when, as `set` and `propose` take them; null when none is given. */
+function takeFactors(args: string[]): Record<string, unknown> | null {
+  const ram = takeFlag(args, "--ram"), excl = takeFlag(args, "--exclusive"), after = takeFlag(args, "--after");
+  const whens: string[] = [];
+  for (let w = takeFlag(args, "--when"); w !== undefined; w = takeFlag(args, "--when")) whens.push(w);
+  const list = (v: string) => (v === "none" ? [] : v.split(",").map((x) => x.trim()).filter(Boolean));
+  const factors: Record<string, unknown> = {};
+  if (ram !== undefined) factors.ramGB = Number(ram);
+  if (excl !== undefined) factors.exclusive = list(excl);
+  if (after !== undefined) factors.after = list(after);
+  if (whens.length) factors.when = whens.includes("none") ? [] : whens;
+  return Object.keys(factors).length ? factors : null;
+}
+
+async function projectKey(base: string, name: string): Promise<string> {
+  const ps = (await call(base, "GET", "/api/projects")) as { key: string; name: string }[];
+  const key = ps.find((p) => p.key === name || p.name === name)?.key;
+  if (!key) throw new Error(`no project ${name}; known: ${ps.map((p) => p.name).join(", ")}`);
+  return key;
+}
+
+const proposalLine = (p: Proposal) => `${p.id.padEnd(5)} ${p.state.padEnd(9)} from ${p.parent.padEnd(5)} ${p.title}${p.reason ? `  (${p.decidedBy === "arthur" ? "you" : "judge"}: ${p.reason}${p.card ? `, card ${p.card}` : ""})` : p.error ? `  (not judged yet: ${p.error})` : ""}`;
 
 const line = (c: Card) => `${c.id.padEnd(5)} ${c.column.padEnd(11)} ${PRIORITIES[c.priority].padEnd(6)} ${c.title}${c.waiting.length ? `  (waiting: ${c.waiting.join("; ")})` : ""}`;
 
@@ -83,6 +112,23 @@ export async function cli(argv: string[]) {
       console.log(c.claims.length ? `${c.id} holds ${c.claims.join(", ")}` : `${c.id} holds nothing`);
       return;
     }
+    case "propose": {
+      const title = takeFlag(rest, "--title"), brief = takeFlag(rest, "--brief"), projectArg = takeFlag(rest, "--project");
+      const factors = takeFactors(rest);
+      const [id] = rest;
+      if (!id || !title || !brief) throw new Error("usage: herdr-kanban propose <id> --title <title> --brief <text> [--project <name|key>] [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…");
+      const body: Record<string, unknown> = { title, brief };
+      if (projectArg) body.project = await projectKey(base, projectArg);
+      if (factors) body.factors = factors;
+      const p = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/propose`, body) as Proposal;
+      console.log(json ? JSON.stringify(p, null, 2) : `${p.id} proposed (${p.title}). The dispatcher's judge decides on its own; nothing comes back to you. Go on with your task.`);
+      return;
+    }
+    case "proposals": {
+      const ps = (await call(base, "GET", "/api/proposals")) as Proposal[];
+      console.log(json ? JSON.stringify(ps, null, 2) : ps.map(proposalLine).join("\n") || "no proposals");
+      return;
+    }
     case "ls": {
       const cards = (await call(base, "GET", "/api/cards")) as Card[];
       const shown = rest[0] ? cards.filter((c) => c.column === rest[0]) : cards;
@@ -97,30 +143,19 @@ export async function cli(argv: string[]) {
       const todo = rest.includes("--todo");
       const thread = rest.includes("--thread");
       const title = rest.filter((a) => a !== "--todo" && a !== "--thread").join(" ");
-      let project: string | undefined;
-      if (projectArg) {
-        const ps = (await call(base, "GET", "/api/projects")) as { key: string; name: string }[];
-        project = ps.find((p) => p.key === projectArg || p.name === projectArg)?.key;
-        if (!project) throw new Error(`no project ${projectArg}; known: ${ps.map((p) => p.name).join(", ")}`);
-      }
+      const project = projectArg ? await projectKey(base, projectArg) : undefined;
       const c = await call(base, "POST", "/api/cards", { title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog", launch: thread ? "thread" : undefined });
       console.log(json ? JSON.stringify(c, null, 2) : line(c));
       return;
     }
     case "move": console.log(line(await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/move`, { column: rest[1] }))); return;
     case "set": {
-      const ram = takeFlag(rest, "--ram"), excl = takeFlag(rest, "--exclusive"), launch = takeFlag(rest, "--launch"), after = takeFlag(rest, "--after");
-      const whens: string[] = [];
-      for (let w = takeFlag(rest, "--when"); w !== undefined; w = takeFlag(rest, "--when")) whens.push(w);
-      if (!rest[0] || (ram ?? excl ?? launch ?? after) === undefined && !whens.length) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]… [--launch thread|orchestrator]");
+      const launch = takeFlag(rest, "--launch");
+      const factors = takeFactors(rest);
+      if (!rest[0] || (launch === undefined && !factors)) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]… [--launch thread|orchestrator]");
       const body: Record<string, unknown> = {};
       if (launch !== undefined) body.launch = launch;
-      const factors: Record<string, unknown> = {};
-      if (ram !== undefined) factors.ramGB = Number(ram);
-      if (excl !== undefined) factors.exclusive = excl === "none" ? [] : excl.split(",").map((x) => x.trim()).filter(Boolean);
-      if (after !== undefined) factors.after = after === "none" ? [] : after.split(",").map((x) => x.trim()).filter(Boolean);
-      if (whens.length) factors.when = whens.includes("none") ? [] : whens;
-      if (Object.keys(factors).length) body.factors = factors;
+      if (factors) body.factors = factors;
       const c = await call(base, "PATCH", `/api/cards/${encodeURIComponent(rest[0])}`, body);
       const f = c.factors;
       console.log(json ? JSON.stringify(c, null, 2) : [line(c), `  ${f?.ramGB ?? 0} GB, ${f?.exclusive?.join(", ") || "no exclusive resource"}${f?.after?.length ? `, after ${f.after.join(", ")}` : ""}`,
