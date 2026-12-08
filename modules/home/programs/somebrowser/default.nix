@@ -17,6 +17,8 @@ in
     live = "~/Library/Application Support/Some Browser/Engine/cef-chrome/Default/Extensions";
     managed = { file = ./extensions.jsonc; key = "extensions"; };
     repo = "modules/home/programs/somebrowser/extensions.jsonc";
+    # Chromium's staging folder for installs in progress.
+    ignore = [ "^Temp$" ];
   };
 
   # Settings are `setting.<key>` (keys are declared in each feature.json), stored

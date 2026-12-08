@@ -67,7 +67,7 @@ in
           ignore = mkOption {
             type = types.listOf types.str;
             default = [ ];
-            description = "Regexes for unmanaged keys that are app state, not settings.";
+            description = "Regexes for unmanaged keys (or dir-list folders) that are app state, not settings.";
           };
         };
       });

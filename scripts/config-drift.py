@@ -234,8 +234,13 @@ def check_dir_list(entry: dict) -> dict:
     declared = {
         name for name, on in load_jsonc(Path(managed["file"]).read_text()).get(managed["key"], {}).items() if on
     }
+    ignore = [re.compile(p) for p in entry["ignore"]]
     installed = (
-        {p.name for p in live_path.iterdir() if p.is_dir() and not p.name.startswith(".")}
+        {
+            p.name
+            for p in live_path.iterdir()
+            if p.is_dir() and not p.name.startswith(".") and not any(r.search(p.name) for r in ignore)
+        }
         if live_path.is_dir()
         else set()
     )
