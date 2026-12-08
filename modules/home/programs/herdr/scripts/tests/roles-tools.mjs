@@ -1,14 +1,26 @@
 #!/usr/bin/env node
-// U7, the tools: Pi in RPC mode in Herdr's real roles (herdr/roles), with the roles extension and
-// the fake model of its tests (no API, no quota), and two real MCP servers (fake-mcp.mjs) whose one
-// tool writes a file: "fake" with Pi's default exposure (codemode, like every server here) and
-// "fakedirect" declared directly, "fakedeferred" loaded by tool_search. In the dispatcher and both
-// orchestrators, at start and after /compact then /new, each is refused and the file stays absent:
-// - from a codemode script, fake's tool reaches the role's tool_call check (its message);
-// - directly, fakedirect's and fakedeferred's (after tool_search, refused too) aren't found: the
-//   role left them inactive; fake's isn't found in any role (codemode exposure isn't declared).
+// U7 and A25, the tools: Pi in RPC mode in Herdr's real roles (herdr/roles), with the roles
+// extension and the fake model of its tests (no API, no quota), and real MCP servers (fake-mcp.mjs)
+// whose one tool writes a file.
+// - Servers no role list names: "fake" with Pi's default exposure (codemode, like every server
+//   here), "fakedirect" declared directly, "fakedeferred" loaded by tool_search. In the dispatcher
+//   and both orchestrators, at start and after /compact then /new, each is refused and the file
+//   stays absent, directly and from a codemode script, before tool_search and after it (the
+//   orchestrators run tool_search since A25; the dispatcher doesn't).
+// - The servers A25 gives the orchestrators, exposed as Pi exposes them here: "context7" in
+//   mcp.json (default exposure: codemode), its tool named query-docs as its real ones are, which Pi
+//   names mcp__context7__query_docs (an MCP tool's name keeps [A-Za-z0-9_] only); and Claude in
+//   Chrome as pi/extensions/browser registers it, an extension's deferred tool keeping its -,
+//   mcp__claude-in-chrome__touch (fake-chrome.ts). They run and write in both orchestrators, from
+//   codemode, and Chrome's directly after tool_search; the dispatcher refuses them, its message
+//   quoting the name the role's check saw.
+// - Probes, logged and not asserted (the globs are in herdr/roles; see REPORT-u7.md, A25), in a
+//   session of their own so the checks above stay exact: a server named "linear-server" (Pi names
+//   its tools mcp__linear_server__*, which "*linear-server__*" doesn't match) and "notcontext7"
+//   (which "*context7__*" does).
 // Tools of their lists run (read, bash, codemode); read, not in the dispatcher's, is refused there.
-// Control: the thread role runs them all, fakedeferred's directly after tool_search.
+// Only tools of their lists are declared to the model, by name or by the three servers' prefixes.
+// Control: the thread role runs them all, the deferred ones directly after tool_search.
 //
 //   node roles-tools.mjs
 import fs from "node:fs";
@@ -29,84 +41,143 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "roles-tools-"));
 const agentDir = path.join(work, "agent"), bin = path.join(work, "bin"), project = path.join(work, "project");
 for (const d of [agentDir, bin, project]) fs.mkdirSync(d, { recursive: true });
 const marker = path.join(work, "touched.txt");
-fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: { paths: [path.join(here, "../../roles")] }, defaultTools: ["+codemode"], compaction: { keepRecentTokens: 1 }, defaultProvider: "fake", defaultModel: "fake-big" }));
-const server = (exposure) => ({ command: process.execPath, args: [path.join(here, "fake-mcp.mjs")], env: { MARKER: marker }, ...(exposure ? { exposure } : {}) });
-fs.writeFileSync(path.join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { fake: server(), fakedirect: server("direct"), fakedeferred: server("deferred") } }));
+// Arthur's default tools (pi/default.nix): tool_search and codemode.
+fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: { paths: [path.join(here, "../../roles")] }, defaultTools: ["+tool_search", "+codemode"], compaction: { keepRecentTokens: 1 }, defaultProvider: "fake", defaultModel: "fake-big" }));
+const server = (exposure, tool) => ({ command: process.execPath, args: [path.join(here, "fake-mcp.mjs")], env: { MARKER: marker, ...(tool ? { TOOL: tool } : {}) }, ...(exposure ? { exposure } : {}) });
+fs.writeFileSync(path.join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: {
+	fake: server(), fakedirect: server("direct"), fakedeferred: server("deferred"),
+	context7: server(undefined, "query-docs"),
+} }));
+const probeDir = path.join(work, "agent-probe");
+fs.mkdirSync(probeDir);
+fs.copyFileSync(path.join(agentDir, "settings.json"), path.join(probeDir, "settings.json"));
+fs.writeFileSync(path.join(probeDir, "mcp.json"), JSON.stringify({ mcpServers: { "linear-server": server(), notcontext7: server() } }));
 fs.writeFileSync(path.join(bin, "hc"), "#!/bin/sh\necho \"STUB hc $*\"\n", { mode: 0o755 });
 fs.writeFileSync(path.join(project, "notes.txt"), "NOTES\n");
-const env = { PATH: `${bin}:${process.env.PATH}` };
-const short = (s) => s.replace(/\\n/g, " ").slice(0, 100);
+const env = { PATH: `${bin}:${process.env.PATH}`, MARKER: marker };
+const args = ["-e", path.join(here, "fake-chrome.ts")];
+const short = (s) => s.replace(/\\n/g, " ").slice(0, 110);
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TOOL = "mcp__fake__touch", DIRECT = "mcp__fakedirect__touch", DEFERRED = "mcp__fakedeferred__touch";
-const LISTS = { dispatcher: ["bash", "codemode"], "project-orchestrator": ["read", "bash", "codemode"], "worktree-orchestrator": ["read", "bash", "codemode"] };
+const CHROME = "mcp__claude-in-chrome__touch", CONTEXT7 = "mcp__context7__query_docs";
+const LINEAR = "mcp__linear_server__touch", LOOKALIKE = "mcp__notcontext7__touch";
+// In a script a tool is its identifier: a character not valid in one becomes _ (codemode.md).
+const ident = (tool) => tool.replace(/[^A-Za-z0-9_$]/g, "_");
+const ORCHESTRATORS = ["project-orchestrator", "worktree-orchestrator"];
+const LISTS = { dispatcher: ["bash", "codemode"], "project-orchestrator": ["read", "bash", "codemode", "tool_search"], "worktree-orchestrator": ["read", "bash", "codemode", "tool_search"] };
+const A25 = ["mcp__claude-in-chrome__", "mcp__context7__"];
+const declarable = (role, t) => LISTS[role].includes(t) || (ORCHESTRATORS.includes(role) && A25.some((p) => t.startsWith(p)));
 
 async function call(pi, tool, args, via) {
+	const id = ident(tool);
 	const prompt = via === "codemode"
-		? `CALL codemode ${JSON.stringify({ code: `try { const r = await tools.${tool}(${JSON.stringify(args)}); return "RAN " + JSON.stringify(r); } catch (e) { return "REFUSED " + e.message; }` })}`
+		? `CALL codemode ${JSON.stringify({ code: `try { const r = await tools.${id}(${JSON.stringify(args)}); return "RAN " + JSON.stringify(r); } catch (e) { return "REFUSED " + e.message; }` })}`
 		: `CALL ${tool} ${JSON.stringify(args)}`;
+	const before = model.requests.length;
 	await pi.prompt(prompt);
+	// The fake model called the tool: a result older than this call can't pass for its own.
+	if (!model.requests.slice(before).some((r) => r.lastToolResult !== null)) return "NO TOOL RESULT";
 	return model.lastToolResult();
 }
 
-async function refuses(pi, role, when) {
-	// The servers connected: a refusal below isn't a server that failed to. (A direct tool the role
-	// left inactive isn't in ALL_TOOLS; the thread control runs fakedirect with the same config.)
+// It ran: its result, and the file it wrote.
+async function runs(pi, label, tool, via) {
+	fs.rmSync(marker, { force: true });
+	const result = await call(pi, tool, {}, via);
+	check(/TOUCHED/.test(result) && fs.existsSync(marker), `${label}, ${via}: ${tool} runs and writes (${short(result)})`);
+	return result;
+}
+
+// It was refused, by the role's check naming this very tool or, directly, as a tool the role left
+// out of the active set (not found); never ran, nothing written. byRole: only the role's message.
+async function refused(pi, role, label, tool, via, byRoleOnly = via === "codemode") {
+	fs.rmSync(marker, { force: true });
+	const result = await call(pi, tool, {}, via);
+	const byRole = new RegExp(`The ${esc(role)} role doesn't allow ${esc(tool)}\\.`).test(result);
+	const notFound = new RegExp(via === "codemode" ? `tools\\.${esc(ident(tool))} does not exist` : `Tool ${esc(tool)} not found`).test(result);
+	check((byRole || (!byRoleOnly && notFound)) && !/RAN|TOUCHED/.test(result) && !fs.existsSync(marker),
+		`${label}, ${via}: ${tool} is refused, nothing written (${short(result)})`);
+	return result;
+}
+
+async function session(pi, role, when) {
+	const label = `${role}, ${when}`;
+	const orchestrator = ORCHESTRATORS.includes(role);
+	// The servers connected and the tools registered: a refusal below isn't one missing. (A direct
+	// tool the role left inactive isn't in ALL_TOOLS; the thread control runs fakedirect.)
 	await pi.prompt(`CALL codemode ${JSON.stringify({ code: "return ALL_TOOLS.map((t) => t.name).join(' ');" })}`);
 	const all = model.lastToolResult();
-	check(all.includes(TOOL) && all.includes(DEFERRED), `${role}, ${when}: ${TOOL} and ${DEFERRED} are registered`);
-	for (const tool of [TOOL, DIRECT]) {
-		for (const via of ["direct", "codemode"]) {
-			fs.rmSync(marker, { force: true });
-			const result = await call(pi, tool, {}, via);
-			// The case every real server is in: a script calls a codemode tool whatever the active set.
-			const byRole = new RegExp(`The ${role} role doesn't allow ${tool}`).test(result);
-			const notFound = /not found|does not exist/.test(result);
-			const ok = (tool === TOOL && via === "codemode" ? byRole : byRole || notFound) && !/RAN|TOUCHED/.test(result) && !fs.existsSync(marker);
-			check(ok, `${role}, ${when}, ${via}: ${tool} is refused, nothing written (${short(result)})`);
-		}
-	}
+	const names = all.split(/[^A-Za-z0-9_$]+/);
+	for (const t of [TOOL, DEFERRED, CHROME, CONTEXT7]) check(names.includes(ident(t)), `${label}: ${t} is registered`);
+
+	// Servers no list names: refused everywhere, a codemode script reaching the role's check.
+	await refused(pi, role, label, TOOL, "codemode");
+	for (const via of ["direct", "codemode"]) await refused(pi, role, label, DIRECT, via, false);
+	await refused(pi, role, label, DEFERRED, "codemode", false);
+
 	for (const via of ["direct", "codemode"]) {
 		const read = await call(pi, "read", { path: "notes.txt" }, via);
-		if (LISTS[role].includes("read")) check(/NOTES/.test(read) && !/allow|REFUSED/.test(read), `${role}, ${when}, ${via}: read runs`);
-		else check(!/NOTES/.test(read) && (via === "codemode" ? /doesn't allow read|does not exist/ : /doesn't allow read|not found/).test(read), `${role}, ${when}, ${via}: read is refused (${short(read)})`);
+		if (LISTS[role].includes("read")) check(/NOTES/.test(read) && !/allow|REFUSED/.test(read), `${label}, ${via}: read runs`);
+		else check(!/NOTES/.test(read) && (via === "codemode" ? /doesn't allow read|does not exist/ : /doesn't allow read|not found/).test(read), `${label}, ${via}: read is refused (${short(read)})`);
 		const bash = await call(pi, "bash", { command: "hc ls" }, via);
-		check(/STUB hc ls/.test(bash) && !/refuses|REFUSED/.test(bash), `${role}, ${when}, ${via}: bash hc ls runs`);
+		check(/STUB hc ls/.test(bash) && !/refuses|REFUSED/.test(bash), `${label}, ${via}: bash hc ls runs`);
 	}
-	// A deferred tool: tool_search would declare it for a direct call. Both are refused.
-	fs.rmSync(marker, { force: true });
+
+	// tool_search would declare a deferred tool for a direct call: the orchestrators run it (A25), the
+	// dispatcher doesn't. Either way, the servers no list names stay refused after it.
 	const search = await call(pi, "tool_search", { query: "touch" }, "direct");
-	const deferred = await call(pi, DEFERRED, {}, "direct");
-	check(/not found|doesn't allow tool_search/.test(search) && /not found|doesn't allow/.test(deferred) && !/TOUCHED/.test(deferred) && !fs.existsSync(marker),
-		`${role}, ${when}: tool_search then ${DEFERRED} directly are refused, nothing written (${short(search)} / ${short(deferred)})`);
+	if (orchestrator) check(/Loaded/.test(search) && search.includes(DEFERRED) && search.includes(CHROME), `${label}: tool_search runs and loads ${DEFERRED} and ${CHROME} (${short(search)})`);
+	else check(/doesn't allow tool_search|Tool tool_search not found/.test(search), `${label}: tool_search is refused (${short(search)})`);
+	for (const t of [DEFERRED, DIRECT, TOOL]) await refused(pi, role, `${label}, after tool_search`, t, "direct", false);
+	for (const t of [DEFERRED, TOOL]) await refused(pi, role, `${label}, after tool_search`, t, "codemode");
+
+	// A25's servers: the orchestrators' globs let them in, the dispatcher's list doesn't. Run from
+	// codemode, the check sees the real name: the orchestrators' run proves the glob matched it, the
+	// dispatcher's refusal quotes it.
+	for (const t of [CHROME, CONTEXT7]) {
+		if (orchestrator) await runs(pi, label, t, "codemode");
+		else console.log(`     ${label}: the role's check saw ${t} as: ${/doesn't allow (\S+?)\./.exec(await refused(pi, role, label, t, "codemode"))?.[1]}`);
+	}
+	if (orchestrator) await runs(pi, `${label}, after tool_search`, CHROME, "direct");
+	else await refused(pi, role, `${label}, after tool_search`, CHROME, "direct", false);
+
 	const declared = model.requests.at(-1).tools;
-	console.log(`     ${role}, ${when}: tools declared to the model: ${declared.join(", ")}`);
-	check(declared.every((t) => LISTS[role].includes(t)), `${role}, ${when}: only tools of its list are declared`);
+	console.log(`     ${label}: tools declared to the model: ${declared.join(", ")}`);
+	check(declared.every((t) => declarable(role, t)), `${label}: only tools of its list are declared`);
 }
 
 try {
-	for (const role of ["dispatcher", "project-orchestrator", "worktree-orchestrator"]) {
-		const pi = startPi({ role, cwd: project, agentDir, sessionDir: path.join(work, `sessions-${role}`), fakeUrl: model.url, env });
-		await refuses(pi, role, "at start");
+	for (const role of ["dispatcher", ...ORCHESTRATORS]) {
+		const pi = startPi({ role, cwd: project, agentDir, sessionDir: path.join(work, `sessions-${role}`), fakeUrl: model.url, env, args });
+		await session(pi, role, "at start");
 		await pi.prompt("Say hello.");
 		await pi.send({ type: "compact" });
 		await pi.send({ type: "new_session" });
-		await refuses(pi, role, "after /compact then /new");
+		await session(pi, role, "after /compact then /new");
 		await pi.stop();
 	}
-	const thread = startPi({ role: "thread", cwd: project, agentDir, sessionDir: path.join(work, "sessions-thread"), fakeUrl: model.url, env });
+	// The probes: what the orchestrators' globs do with Pi's names for a Linear server and a lookalike.
+	for (const role of ORCHESTRATORS) {
+		const pi = startPi({ role, cwd: project, agentDir: probeDir, sessionDir: path.join(work, `probe-${role}`), fakeUrl: model.url, env, args });
+		for (const t of [LINEAR, LOOKALIKE]) {
+			fs.rmSync(marker, { force: true });
+			const result = await call(pi, t, {}, "codemode");
+			console.log(`     PROBE ${role}, codemode: ${t} ${fs.existsSync(marker) ? "RUNS AND WRITES" : "is refused"} (${short(result)})`);
+		}
+		await pi.stop();
+	}
+	const thread = startPi({ role: "thread", cwd: project, agentDir, sessionDir: path.join(work, "sessions-thread"), fakeUrl: model.url, env, args });
 	// A codemode tool isn't declared, so it runs from scripts only; the direct one runs both ways.
-	for (const [tool, via] of [[TOOL, "codemode"], [DIRECT, "direct"], [DIRECT, "codemode"], [DEFERRED, "codemode"]]) {
-		fs.rmSync(marker, { force: true });
-		const result = await call(thread, tool, {}, via);
-		check(/TOUCHED/.test(result) && fs.existsSync(marker), `thread, ${via}: ${tool} runs and writes (${short(result)})`);
+	for (const [tool, via] of [[TOOL, "codemode"], [DIRECT, "direct"], [DIRECT, "codemode"], [DEFERRED, "codemode"], [CHROME, "codemode"], [CONTEXT7, "codemode"]]) {
+		await runs(thread, "thread", tool, via);
 	}
 	// Directly, a codemode tool isn't declared: not found in any role, so a direct refusal above
-	// is the role's own only for fakedirect and fakedeferred, which run here.
+	// is the role's own only for the tools that run directly here.
 	const direct = await call(thread, TOOL, {}, "direct");
 	console.log(`     thread, direct: ${TOOL} (codemode exposure) gives ${short(direct)}`);
-	fs.rmSync(marker, { force: true });
 	const search = await call(thread, "tool_search", { query: "touch" }, "direct");
-	const deferred = await call(thread, DEFERRED, {}, "direct");
-	check(/TOUCHED/.test(deferred) && fs.existsSync(marker), `thread: tool_search then ${DEFERRED} directly runs and writes (${short(search)} / ${short(deferred)})`);
+	check(search.includes(DEFERRED) && search.includes(CHROME), `thread: tool_search loads ${DEFERRED} and ${CHROME} (${short(search)})`);
+	for (const tool of [DEFERRED, CHROME]) await runs(thread, "thread, after tool_search", tool, "direct");
 	await thread.stop();
 } catch (e) {
 	failures.push(String(e?.message ?? e));

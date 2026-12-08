@@ -37,7 +37,8 @@ export async function startFakeModel() {
 		const text = lastUserText(body.messages ?? []);
 		const toolResults = (body.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_result");
 		requests.push({ model: body.model, system, tools: (body.tools ?? []).map((t) => t.name), text, lastToolResult: text === null ? JSON.stringify(toolResults.at(-1)?.content ?? "") : null });
-		const call = text && /CALL (\w+) (\{[\s\S]*\})\s*$/.exec(text);
+		// Tool names may hold a - (mcp__claude-in-chrome__navigate, mcp__context7__query-docs).
+		const call = text && /CALL ([\w-]+) (\{[\s\S]*\})\s*$/.exec(text);
 		const big = text && /\bBIG\b/.test(text);
 		const usage = { input_tokens: big ? 120_000 : 1_000, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 		const start = { type: "message_start", message: { id: "msg_fake", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage } };
