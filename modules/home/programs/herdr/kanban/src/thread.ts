@@ -179,13 +179,20 @@ export async function threadFolder(project: Project | null, slug: string, home =
  * Whether a terminal's program still runs, from `hc get --json`. A Herdr tab's terminal is
  * `zsh -lic '"$@"; exec "$0" -li' … <argv>`, kept after its program: hc shows no foreground
  * while it starts, then the program's, then the shell's own, `zsh -li`, once the program exited.
- * Seen on Herdr's sandbox (phase 2c).
+ * Seen on Herdr's sandbox (phase 2c). A tab Herdr restores after a restart is a bare login shell
+ * (`/bin/zsh -l`, flags only): there the shell is the terminal's own program, and nothing of
+ * the thread runs until something else is in the foreground. Started by `hc run -- pi …` (no
+ * window), Pi is the terminal's own process, and shows blanked arguments: not a shell, so it runs.
  */
-export function programRuns(t: { state?: string; pid?: number; argv?: string[]; foreground?: { pid?: number; argv?: string[] } | null }): boolean {
+export function programRuns(t: { state?: string; pid?: number; argv?: string[]; foreground?: { pid?: number; argv?: string[]; name?: string } | null }): boolean {
   if (t.state !== "live") return false;
+  const bare = Boolean(t.argv?.length) && t.argv!.slice(1).every((a) => a.startsWith("-"));
   const fg = t.foreground;
-  if (!fg?.pid) return true;
-  return fg.pid !== t.pid || JSON.stringify(fg.argv) === JSON.stringify(t.argv);
+  if (!fg?.pid) return !bare;
+  if (fg.pid !== t.pid) return true;
+  const shell = /^-?(zsh|bash|sh|fish|dash|ksh)$/.test((fg.argv?.[0] ?? fg.name ?? "").split("/").pop()!);
+  if (!shell) return true;
+  return !bare && JSON.stringify(fg.argv) === JSON.stringify(t.argv);
 }
 
 /** hc's view of a terminal (`hc ls --json`): a thread's workers are its children. */

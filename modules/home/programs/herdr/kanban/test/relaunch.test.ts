@@ -18,6 +18,21 @@ test("a thread's program runs while starting and running; not once only the tab'
   assert.equal(programRuns({ state: "finished", pid: 84489, argv }), false);
 });
 
+test("a tab Herdr restored after a restart, a bare shell without its program: not running", () => {
+  // As `hc get --json` showed t1p5 after a restart: the tab's own argv is a login shell.
+  const argv = ["/bin/zsh", "-l"];
+  assert.equal(programRuns({ state: "live", pid: 4183, argv, foreground: { pid: 4183, argv } }), false, "only the shell");
+  assert.equal(programRuns({ state: "live", pid: 4183, argv }), false, "a bare shell never starts a program");
+  // Pi started by hand in that shell runs: a second one would break O15.
+  assert.equal(programRuns({ state: "live", pid: 4183, argv, foreground: { pid: 4190, argv: ["pi"] } }), true);
+});
+
+test("a program hc runs without a shell is the terminal's own process: running, whatever argv it shows", () => {
+  // As `hc get --json` showed t1pr, a `hc run -- pi …`: Pi blanks its arguments in ps.
+  const argv = ["pi", "--approve", "--role", "worker", "brief"];
+  assert.equal(programRuns({ state: "live", pid: 65599, argv, foreground: { pid: 65599, argv: ["pi", "", ""], name: "node" } }), true);
+});
+
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "kanban-relaunch-"));
   const h = {
