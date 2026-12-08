@@ -3,10 +3,14 @@
 // accepted (an Up next card naming @<thread>), one dismissed with its reason; then the person
 // reverses both with `herdr-kanban proposal`. Both are proposed `--after` their parent, so the
 // accepted card waits in To-do rather than starting a thread.
-//   HERDR_APP_HOME=<sandbox home> node test/live/proposal.ts --port 17752 [lib.ts options]
-// Without HERDR_KANBAN_JUDGE_PI, a stand-in judge accepts a title that says "accept". With
-// --by-thread, the thread (a scripted Pi, --pi) runs the two propose commands itself: titles
-// "Accept …" and "Dismiss …", --after its card.
+// E16's check runs it --by-thread: the thread (a scripted Pi, --pi) runs the two propose commands
+// itself (titles "Accept …" and "Dismiss …", --after its card), and HERDR_KANBAN_JUDGE_PI is the
+// branch's Pi on a fake provider:
+//   HERDR_APP_HOME=<sandbox home> HERDR_KANBAN_JUDGE_PI='<argv>' node test/live/proposal.ts --port 17752 --by-thread --pi '<argv>' [lib.ts options]
+// Without HERDR_KANBAN_JUDGE_PI, a stand-in judge accepts a title that says "accept".
+// Known to fail: SIGKILL from outside. With that stand-in judge, its second call (the dismiss)
+// is killed by a signal from outside about 150 ms after it starts, while the branch's Pi as judge
+// passes in both modes; see REPORT-phase2d.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
