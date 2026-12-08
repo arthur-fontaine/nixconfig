@@ -23,6 +23,7 @@
     osdShowBasic = false;
     showIntegrationDetails = true;
     showSliderLabelsAndValues = true;
+    videoKeyboardControl = "displayWithMouse";
 
     SUAutomaticallyUpdate = true;
     SUEnableAutomaticChecks = true;

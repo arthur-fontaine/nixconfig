@@ -79,6 +79,12 @@ let
 
     advisorModel = "fable";
     tui = "fullscreen";
+    outputStyle = "Learning";
+    voiceEnabled = true;
+    voice = {
+      enabled = true;
+      mode = "hold";
+    };
     theme = "auto";
     preferredNotifChannel = "terminal_bell";
     remoteControlAtStartup = true;

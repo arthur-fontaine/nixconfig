@@ -21,7 +21,8 @@
       "^(pomodoro|voiceTranscribe)"
       "^(aiBackgroundRemovalInstalled|lastAutoUpdateCheck|thunderstorm_unlocked)$"
       "^droplet\\."
-      "^(aiCodingHUD_usageAlertedWindows|settingsWindowContent(Height|Width))$"
+      "^(aiCodingHUD_usageAlertedWindows|settingsWindowContent(Height|Width)|settingsRecentSearchAnchorIDs)$"
+      "^settings\\.preview\\."
     ];
   };
 
@@ -38,7 +39,7 @@
     # Notch and shelf
     enableNotchShelf = true;
     autoExpandShelf = false;
-    autoHideOnFullscreen = true;
+    autoHideOnFullscreen = false;
     hideMediaOnlyOnFullscreen = true;
     hideNotchInMissionControl = true;
     hideNotchOnExternalDisplays = true;
