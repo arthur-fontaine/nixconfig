@@ -25,7 +25,8 @@ try {
   // Herdr runs it through the login shell (`zsh -lic "$@"; exec …`): ours is the end of its argv.
   const at = argv.lastIndexOf("--role");
   assert.deepEqual(argv.slice(at - 2 - o.pi.length, at + 2), [...o.pi, "--name", t.slug, "--role", "thread"], JSON.stringify(argv));
-  assert.equal(at + 2, argv.length - 1, "the brief is the last argument");
+  assert.deepEqual(argv.slice(at + 2, at + 4), ["--session-id", t.session], "its session id, to resume it (O15)");
+  assert.equal(at + 4, argv.length - 1, "the brief is the last argument");
   const brief = argv[argv.length - 1];
   assert.match(brief, new RegExp(`^Card ${c.id} \\(high priority\\): Thread start check`));
   assert.ok(brief.includes(`${s.cli} review ${c.id}`), brief);

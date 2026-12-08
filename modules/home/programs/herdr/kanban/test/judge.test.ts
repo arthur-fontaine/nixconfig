@@ -172,3 +172,20 @@ test("a judgement cut by a restart is asked again", async () => {
     assert.equal(r.calls.length, 1);
   } finally { await r.done(); }
 });
+
+test("a start that keeps failing keeps the judge's verdict: one call, not one per retry", async () => {
+  const r = registry(async () => ({ met: true, reason: "green" }));
+  try {
+    (r.k as any).threads.open = async () => { throw new Error("no window"); };
+    const id = r.todo();
+    for (let i = 0; i < 5; i++) {
+      await r.passes(2);
+      r.clock.now += 3 * 60_000; // past the 2-minute retry pause
+    }
+    assert.equal(r.calls.length, 1);
+    const c = r.k.store.get(id)!;
+    assert.equal(c.column, "todo");
+    assert.equal(c.error, "no window");
+    assert.equal(c.requirements.find((x) => x.kind === "judged")!.state, "met");
+  } finally { await r.done(); }
+});

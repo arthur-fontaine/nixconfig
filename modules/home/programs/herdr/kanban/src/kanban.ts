@@ -366,9 +366,11 @@ export class Kanban {
   }
 
   // In progress at once, so no other pass picks it while it's being delivered.
+  // The judge's verdicts stay: a start that fails sends the card back to To-do, where they still
+  // hold, rather than calling the judge again at every retry.
   private mark(card: Card) {
-    const now = Date.now();
-    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: [], error: null, review: null });
+    const now = this.now();
+    this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: card.requirements.filter((r) => r.kind === "judged"), error: null, review: null });
   }
 
   private async deliver(card: Card) {
@@ -392,7 +394,7 @@ export class Kanban {
     } catch (e) {
       const msg = (e as Error).message;
       this.log(`${card.id} dispatch failed: ${msg}`);
-      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: Date.now(), error: msg.slice(0, 500) });
+      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: this.now(), error: msg.slice(0, 500) });
     }
   }
 
@@ -409,7 +411,7 @@ export class Kanban {
     } catch (e) {
       const msg = (e as Error).message;
       this.log(`${card.id} thread start failed: ${msg}`);
-      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: Date.now(), error: msg.slice(0, 500) });
+      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: this.now(), error: msg.slice(0, 500) });
     }
   }
 
