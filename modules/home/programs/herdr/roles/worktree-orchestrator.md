@@ -26,7 +26,6 @@ bash:
   - git [-C *] ls-files **
   - git [-C *] ls-tree **
   - git [-C *] cat-file **
-  - git [-C *] grep **
   - git [-C *] remote [-v]
   - git [-C *] stash list **
   - git [-C *] worktree list **
@@ -42,10 +41,9 @@ bash:
   - tail **
   - wc **
   - jq **
-  # Options that write a file or run a program.
+  # What writes a file or runs a program.
   - "!git ** --output* **"
-  - "!git [-C *] grep ** -O* **"
-  - "!git [-C *] grep ** --open-files-in-pager* **"
+  - "!herdr-kanban daemon **"
   # Steer: talk to chats, start workers (the worker template, or Pi in the worker role), stop them.
   - hc send **
   - hc wait **
