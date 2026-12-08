@@ -198,9 +198,38 @@ test("cards saved before launch existed load as threads, but one an orchestrator
   ] }));
   const s = new Store(dir);
   assert.deepEqual(s.cards().map((c) => [c.id, c.launch]), [["k1", "thread"], ["k2", "thread"], ["k3", "orchestrator"], ["k4", "thread"], ["k5", "thread"]]);
-  // Their refs stay readable; an explicit launch is kept as it was saved.
+  // Their refs stay readable; the orchestrator's card is saved as such, until it leaves In progress.
   assert.deepEqual(s.get("k4")!.orchestrator, ref);
-  s.move("k3", "done");
   await s.flush();
   assert.equal(new Store(dir).get("k3")!.launch, "orchestrator");
+  s.move("k3", "done");
+  assert.equal(s.get("k3")!.launch, "thread");
+  await s.flush();
+}));
+
+test("a card an orchestrator has keeps it until its review; sent back, it starts as a thread (E19)", withDir(async (dir) => {
+  const { host, opened } = fakeHost();
+  const ref = { terminal: "t106", name: "nixconfig", space: "sp-old" };
+  mkdirSync(join(dir, "state"), { recursive: true });
+  writeFileSync(join(dir, "state/state.json"), JSON.stringify({ next: 4, settings: {}, projects: [], clients: [], cards: [{
+    id: "k3", title: "Orchestrated", prompt: "p", project: null, priority: 1, column: "in_progress", factors: null,
+    createdAt: 0, updatedAt: 0, movedAt: 0, startedAt: 1, orchestrator: ref, review: null, waiting: [], error: null, attachments: [],
+  }] }));
+  const k = kanban(dir, host);
+  assert.equal(k.store.get("k3")!.launch, "orchestrator");
+  await k.tick();
+  assert.equal(k.store.get("k3")!.column, "in_progress", "an orchestrator's card isn't started again");
+  assert.equal(opened.length, 0);
+  await k.review("k3", "done by the orchestrator");
+  assert.equal(k.store.get("k3")!.launch, "thread");
+  assert.deepEqual(k.store.get("k3")!.orchestrator, ref, "its ref is still shown in Review");
+  k.move("k3", "todo");
+  await k.tick();
+  await k.settled();
+  const c = k.store.get("k3")!;
+  assert.equal(c.column, "in_progress");
+  assert.equal(c.error, null, "no orchestrator was asked (the stand-in Herdr throws)");
+  assert.equal(c.orchestrator, null);
+  assert.deepEqual(opened.map((o) => o.slug), ["orchestrated"]);
+  await k.store.flush();
 }));

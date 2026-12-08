@@ -24,15 +24,16 @@ Backlog → **To-do** → **In progress** → **Review** → Done
 ## Threads (E11; every card since E19)
 
 A card starts as a **thread** of its own (threads/model.json, `thread.start` and
-`thread.activate`): `launch: "thread"`, the default, and the only value the API, MCP and
-CLI take.
+`thread.activate`): `launch: "thread"`, the default, and the only value the API takes (MCP
+and the CLI don't ask).
 
 **Old cards (E19, until E25).** A card saved before `launch` existed loads as a thread too,
 Review and Done ones included: sent back, it starts as a thread, and its old `orchestrator`
 ref is cleared then. Only a card an orchestrator has right now (In progress, an
 `orchestrator` ref, no thread) loads as `launch: "orchestrator"`: it stays with that
-orchestrator, the Pi chat named `<repo>-project-orchestrator`, until its review, and while
-it runs no other such card of its project is sent there (the `orchestrator` requirement).
+orchestrator, the Pi chat named `<repo>-project-orchestrator`, until it leaves In progress
+(its review, a stop, Done): it is a thread from then on. While it runs, no other such card of
+its project is sent there (the `orchestrator` requirement).
 
 - **Its slug** names its folder, its Pi session and its tab: the title as
   `conventions/thread.js` cuts it (32 characters at most), with `-<card id>` when another

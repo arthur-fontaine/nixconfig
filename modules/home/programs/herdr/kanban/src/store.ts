@@ -56,6 +56,9 @@ const CARD_ID = /^k\d+$/;
 const legacyLaunch = (c: Pick<Card, "column" | "orchestrator" | "thread">): Launch =>
   c.column === "in_progress" && c.orchestrator && !c.thread ? "orchestrator" : "thread";
 
+/** An old card leaves its orchestrator with In progress (review, stop, done): it starts again as a thread. */
+const leaveOrchestrator = (c: Card) => { if (c.launch === "orchestrator") c.launch = "thread"; };
+
 const NO_FACTORS = { ramGB: 0, exclusive: [] as string[], after: [] as string[], when: [] as string[], notes: "" };
 
 export class Store {
@@ -189,7 +192,7 @@ export class Store {
     c.requirements = [];
     if (column === "todo" || column === "backlog") c.error = null;
     // Out of In progress, its thread's claims go back (claim.release).
-    if (column !== "in_progress") c.claims = [];
+    if (column !== "in_progress") { c.claims = []; leaveOrchestrator(c); }
     this.changed_();
     return c;
   }
@@ -203,6 +206,7 @@ export class Store {
     c.waiting = [];
     c.requirements = [];
     c.claims = [];
+    leaveOrchestrator(c);
     this.changed_();
     return c;
   }
