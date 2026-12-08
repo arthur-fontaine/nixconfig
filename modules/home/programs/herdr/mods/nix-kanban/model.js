@@ -14,13 +14,6 @@ export const COLUMNS = [
 ];
 export const PRIORITIES = ["Low", "Normal", "High", "Urgent"];
 
-// The Kanban sidebar's sections, top to bottom: the board's columns, in the order work goes.
-export const SIDE_ORDER = COLUMNS.map((c) => c.id);
-export const FOLDED_BY_DEFAULT = ["backlog", "done"];
-
-/** Whether a sidebar section is folded: the person's choice, else the default. */
-export const isFolded = (folds, column) => folds?.[column] ?? FOLDED_BY_DEFAULT.includes(column);
-
 /** A scheduler reason, in the words the sidebar and the board both show. */
 export function shortReason(w) {
   if (w === "no project picked") return "needs a project";
