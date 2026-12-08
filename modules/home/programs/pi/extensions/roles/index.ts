@@ -3,7 +3,7 @@
 // to compact, and gives its instruction at every turn. Generic: it knows no caller, only the
 // folders it is given. Without --role, or a role noted in the session, it does nothing.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { allows, findRole, type Role } from "./role.ts";
+import { allows, bashRefusal, findRole, type Role } from "./role.ts";
 
 export const ROLE_ENTRY = "role";
 // The advisor setting a provider reads per session (pi-claude-code's advisor-session patch).
@@ -51,12 +51,19 @@ export default function roles(pi: ExtensionAPI) {
 			role = undefined;
 			return;
 		}
-		const found = findRole(name, paths());
+		let found: Role | undefined;
+		let unreadable: string | undefined;
+		try {
+			found = findRole(name, paths());
+		} catch (e) {
+			unreadable = (e as Error).message;
+		}
 		if (!found) {
 			// Fails closed: a role meant to restrict the session mustn't run unrestricted.
 			role = { name, file: "", tools: [], prompt: "", missing: true };
 			pi.events.emit("role", { name, fields: {} });
-			notify(ctx, `roles: no role "${name}" in ${paths().join(", ") || "roles.paths (unset)"}; every tool is refused`, "error");
+			const why = unreadable ? `role "${name}" can't be read (${unreadable})` : `no role "${name}" in ${paths().join(", ") || "roles.paths (unset)"}`;
+			notify(ctx, `roles: ${why}; every tool is refused`, "error");
 			return;
 		}
 		role = found;
@@ -89,14 +96,28 @@ export default function roles(pi: ExtensionAPI) {
 	});
 
 	// An inactive tool stays callable from codemode scripts: every call is checked here,
-	// nested ones included.
+	// nested ones included, and so is every command bash is given.
 	pi.on("tool_call", (event) => {
-		if (!role || allows(role, event.toolName)) return;
+		if (!role) return;
+		if (!allows(role, event.toolName)) {
+			return {
+				block: true,
+				reason: role.missing
+					? `The role ${role.name} wasn't found, so no tool runs.`
+					: `The ${role.name} role doesn't allow ${event.toolName}.`,
+			};
+		}
+		if (event.toolName !== "bash" || !role.bash) return;
+		const refused = bashRefusal(role, (event.input as { command?: unknown }).command);
+		if (!refused) return;
+		const allowed = role.bash.filter((p) => !p.startsWith("!"));
 		return {
 			block: true,
-			reason: role.missing
-				? `The role ${role.name} wasn't found, so no tool runs.`
-				: `The ${role.name} role doesn't allow ${event.toolName}.`,
+			reason:
+				`The ${role.name} role refuses this command: ${refused}. In bash it runs one command at a time, ` +
+				`without redirections, ;, &&, || or substitutions, and only ${allowed.length ? `these: ${allowed.join(" | ")}` : "what its list doesn't exclude"}` +
+				`${role.bash.length > allowed.length ? ` (except ${role.bash.filter((p) => p.startsWith("!")).map((p) => p.slice(1)).join(" | ")})` : ""}. ` +
+				"Don't work around it: delegate the rest (editing, building, committing) to a worker.",
 		};
 	});
 
