@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { CONV_THREAD_SLUG_MAX, convThreadDir, convThreadSlug, convWorktreesDir } from "../../conventions/thread.js";
 import { CONV_ROLES } from "../../conventions/roles.js";
@@ -38,11 +39,11 @@ export function threadResumeText(card: Card, cli: string): string {
  * The thread's first message: its task, what an old orchestrator already did of it (A24), and the
  * registry commands it reports with (thread.md).
  */
-export function threadBrief(card: Card, cli: string, prior?: PriorWork | null): string {
+export function threadBrief(card: Card, cli: string, prior?: PriorWork | null, baseNote?: string | null): string {
   return `Card ${card.id} (${PRIORITIES[card.priority]} priority): ${card.title}
 
 ${card.prompt.trim() || "(no details beyond the title)"}
-${attachedText(card)}${prior ? `\n${priorText(card, prior)}\n` : ""}
+${attachedText(card)}${prior ? `\n${priorText(card, prior)}\n` : ""}${baseNote ? `\n${baseNote}\n` : ""}
 Your card id is ${card.id}. Report to the registry with exactly this command (it reaches the daemon that started you):
 ${cli} status ${card.id} "<one sentence>"
 ${cli} claim ${card.id} <resource>   (then release ${card.id} <resource>)
@@ -50,6 +51,82 @@ ${cli} review ${card.id} "<summary>"`;
 }
 
 const git = (cwd: string, args: string[]) => run("git", ["-C", cwd, ...args], { timeout: 30_000 });
+/** What a thread's base is chosen from (A26): the repo's default branch, locally and on origin. */
+export interface BaseFacts {
+  /** The local default branch (`main`), null when the repo has none. */
+  local: string | null;
+  /** origin's default branch (`origin/main`), null without a remote. */
+  origin: string | null;
+  /** Commits on local only, and on origin only; null when git couldn't compare them. */
+  ahead: number | null;
+  behind: number | null;
+  /** Why the fetch before failed, if it did. */
+  fetchError?: string | null;
+}
+
+export interface ThreadBase { base: string; why: string; note: string | null }
+
+/**
+ * A thread's base is the more advanced of the local default branch and origin's (A26): the local
+ * one when it contains origin's, so unpushed work is never left out; origin's when the local one
+ * is behind or equal, so a stale main is never a base. Diverged, origin's, and the brief says so.
+ */
+export function threadBase(f: BaseFacts): ThreadBase {
+  const fetched = f.fetchError ? ` (fetch failed: ${f.fetchError}; with what was there)` : "";
+  if (!f.origin) return { base: f.local ?? "HEAD", why: `no remote default branch: the local ${f.local ?? "HEAD"}`, note: null };
+  if (!f.local) return { base: f.origin, why: `no local default branch: ${f.origin}${fetched}`, note: null };
+  if (f.ahead === null || f.behind === null) return { base: f.origin, why: `couldn't compare ${f.local} with ${f.origin}: ${f.origin}${fetched}`, note: null };
+  if (f.ahead > 0 && f.behind === 0) return { base: f.local, why: `${f.local} contains ${f.origin} and is ${f.ahead} commit(s) ahead${fetched}`, note: null };
+  if (f.ahead === 0) return { base: f.origin, why: f.behind ? `${f.local} is ${f.behind} commit(s) behind ${f.origin}${fetched}` : `${f.local} is ${f.origin}${fetched}`, note: null };
+  return {
+    base: f.origin, why: `${f.local} and ${f.origin} have diverged (${f.ahead} local, ${f.behind} on origin): ${f.origin}${fetched}`,
+    note: `Your worktree starts from ${f.origin}, not from the local ${f.local}: they have diverged. ${f.ahead} commit(s) on the local ${f.local} aren't on ${f.origin}, and so aren't in your base; ${f.origin} has ${f.behind} the local ${f.local} hasn't. If your task needs those local commits, tell the person before you build on them.`,
+  };
+}
+
+/**
+ * `git fetch origin`, bounded: past `ms` its whole process group is killed (ssh or a credential
+ * helper included, which would keep a pipe open) and the start goes on with what's there. Null
+ * when it worked, else why not.
+ */
+export function fetchOrigin(cwd: string, ms: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false, err = "";
+    const done = (e: string | null) => { if (settled) return; settled = true; clearTimeout(timer); resolve(e); };
+    const child = spawn("git", ["-C", cwd, "fetch", "--quiet", "origin"], {
+      detached: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    });
+    const timer = setTimeout(() => {
+      try { process.kill(-child.pid!, "SIGKILL"); } catch {}
+      done(`no answer in ${ms} ms`);
+    }, ms);
+    child.stderr!.on("data", (d) => { err += d; });
+    child.on("error", (e) => done(e.message));
+    child.on("exit", (code) => done(code === 0 ? null : err.trim().slice(0, 200) || `exit ${code}`));
+  });
+}
+
+/** The facts for threadBase, after a bounded fetch of origin (its failure stops nothing). */
+export async function baseFacts(repo: string, fetchMs = 20_000): Promise<BaseFacts> {
+  const remote = (await git(repo, ["remote", "get-url", "origin"])).code === 0;
+  const fetchError = remote ? await fetchOrigin(repo, fetchMs) : null;
+  const ref = async (r: string) => (await git(repo, ["rev-parse", "--verify", "--quiet", `${r}^{commit}`])).code === 0;
+  let origin = remote ? (await git(repo, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])).stdout.trim() || null : null;
+  let local = origin ? origin.replace(/^origin\//, "") : null;
+  if (!local) local = (await git(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"])).stdout.trim() || null;
+  // A remote without origin/HEAD (added by hand, never set-head): its branch of the same name.
+  if (remote && !origin && local && await ref(`refs/remotes/origin/${local}`)) origin = `origin/${local}`;
+  if (origin && !await ref(origin)) origin = null;
+  if (local && !await ref(`refs/heads/${local}`)) local = null;
+  let ahead: number | null = null, behind: number | null = null;
+  if (local && origin) {
+    const c = await git(repo, ["rev-list", "--left-right", "--count", `refs/heads/${local}...${origin}`]);
+    const m = /^(\d+)\s+(\d+)/.exec(c.stdout.trim());
+    if (c.code === 0 && m) { ahead = Number(m[1]); behind = Number(m[2]); }
+  }
+  return { local, origin, ahead, behind, fetchError };
+}
+
 const parentDir = (p: string) => p.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";
 const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
 
@@ -57,10 +134,11 @@ const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
  * The thread's folder. In a project: a worktree on branch <slug>, where the repo's worktrees
  * already are (beside its bare clone, or where most of its others live), else under
  * ~/.herdr/worktrees/<project>, as nix-worktree places them. Reused when it is there already,
- * so a start that failed later can run again. A new branch starts from origin's default branch,
- * or from `base`: the branch an old orchestrator's work is on (A24).
+ * so a start that failed later can run again. A new branch starts from `base`, where an old
+ * orchestrator's work is (A24), else from the more advanced of the local default branch and
+ * origin's, after a fetch (A26: threadBase), which `start` tells.
  */
-export async function threadFolder(project: Project | null, slug: string, home = homedir(), base?: string | null): Promise<{ folder: string; branch: string | null }> {
+export async function threadFolder(project: Project | null, slug: string, home = homedir(), base?: string | null, o: { fetchMs?: number } = {}): Promise<{ folder: string; branch: string | null; start?: ThreadBase }> {
   if (!project) {
     const folder = convThreadDir(home, slug);
     await mkdir(folder, { recursive: true });
@@ -84,11 +162,15 @@ export async function threadFolder(project: Project | null, slug: string, home =
   if (there) return { folder, branch: there.branch };
   if (existsSync(folder)) throw new Error(`${folder} exists and isn't a worktree of ${project.name}`);
   const local = (await git(main, ["show-ref", "--verify", "--quiet", `refs/heads/${slug}`])).code === 0;
-  const origin = (await git(main, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])).stdout.trim();
-  const add = local ? ["worktree", "add", folder, slug] : ["worktree", "add", "--no-track", "-b", slug, folder, base || origin || "HEAD"];
-  const r = await git(main, add);
+  if (local) {
+    const r = await git(main, ["worktree", "add", folder, slug]);
+    if (r.code !== 0) throw new Error(`git worktree add ${folder}: ${r.stderr.slice(0, 300)}`);
+    return { folder, branch: slug };
+  }
+  const start = base ? { base, why: `the previous work's base (A24)`, note: null } : threadBase(await baseFacts(main, o.fetchMs));
+  const r = await git(main, ["worktree", "add", "--no-track", "-b", slug, folder, start.base]);
   if (r.code !== 0) throw new Error(`git worktree add ${folder}: ${r.stderr.slice(0, 300)}`);
-  return { folder, branch: slug };
+  return { folder, branch: slug, start };
 }
 
 /**
@@ -175,7 +257,7 @@ export type ThreadStart = { ref: ThreadRef; how: "started" | "resumed" | "focuse
  * closed one is resumed from its session. When hc can't tell which, it throws, and the card
  * waits in To-do for the next try.
  */
-export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void; prior?: PriorWork | null }): Promise<ThreadStart> {
+export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void; prior?: PriorWork | null; fetchMs?: number }): Promise<ThreadStart> {
   const prev = card.thread;
   if (prev?.terminal) {
     const running = await o.host.running(prev.terminal);
@@ -186,11 +268,12 @@ export async function startThread(card: Card, project: Project | null, o: { host
     }
   }
   const slug = prev?.slug ?? threadSlug(card, o.taken);
-  const { folder, branch } = await threadFolder(project, slug, o.home, o.prior?.base);
+  const { folder, branch, start } = await threadFolder(project, slug, o.home, o.prior?.base, { fetchMs: o.fetchMs });
+  if (start) o.log?.(`${card.id}: worktree from ${start.base}: ${start.why}`);
   // A thread started before sessions were recorded can't be resumed: it starts afresh.
   const resumed = Boolean(prev?.session);
   const session = prev?.session ?? randomUUID();
-  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli, o.prior);
+  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli, o.prior, start?.note);
   const { terminal, space } = await o.host.open(slug, folder, threadArgv(slug, text, o.pi, session), prev?.space ?? null);
   // The shell its old tab kept after Pi exited: closed, so the space keeps one tab for it.
   if (prev?.terminal && prev.terminal !== terminal) await o.host.kill(prev.terminal).catch(() => {});

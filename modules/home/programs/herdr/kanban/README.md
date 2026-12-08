@@ -42,8 +42,8 @@ worker's) Pi session made for the card, checked against git (`git --no-optional-
 fetch); names like the card's and the default branch's commits of its time are only leads.
 - **Found and not merged**: the thread's worktree starts from that branch, on its own `<slug>`
   branch, and its brief says to continue it (and where the old worktree is, if it still is).
-- **Already merged**: the brief says the work is in `origin/<default>`, where threads start
-  anyway, or in the local default branch when origin lacks it; then the worktree starts there.
+- **Already merged**: the brief says the work is in `origin/<default>`, which every thread's
+  base contains anyway (A26), or in the local default branch when origin lacks it; then the worktree starts there.
 - **Not proven**: no base; the brief says a previous work may exist and lists the leads, to look
   before redoing anything.
 
@@ -59,6 +59,12 @@ gives what was found and why.
   already are (beside a bare clone, or where most of its others live), else under
   `~/.herdr/worktrees/<project>`. Without a project: `~/.herdr/threads/<slug>`. One that is
   there already is reused, so a start that failed can run again.
+- **Its base (A26)**: an old orchestrator's branch when A24 found one; else, after `git fetch
+  origin` (20 s at most, its process group killed past that; a failure stops nothing), the more
+  advanced of the local default branch and `origin/HEAD`: the local one when it contains
+  origin's (unpushed work isn't left out), origin's when the local one is behind or equal, and
+  origin's when they have diverged, which the brief tells the thread. Without a remote, the local
+  one. The daemon's log gives the base and why.
 - **Its tab**: `herdr-app do space.new` (in the background) running
   `pi --name <slug> --role thread --session-id <uuid> "<brief>"`, the brief being the card and
   the registry commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
