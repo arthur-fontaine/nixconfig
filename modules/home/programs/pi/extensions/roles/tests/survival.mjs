@@ -6,6 +6,7 @@
 // codemode script too, leaving no trace on disk.
 //
 //   node survival.mjs [--probe-tools edit,write,bash,codemode]
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,6 +31,9 @@ fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: {
 const INSTRUCTION = "ROLE-PROBE-INSTRUCTION: report to your thread only.";
 fs.writeFileSync(path.join(rolesDir, "probe.md"), `---\nmodel: fake/fake-small\neffort: low\ntools: [codemode, read, tool_search]\nadvisor: off\ncompactAt: 100k\n---\n${INSTRUCTION}\n`);
 fs.writeFileSync(path.join(rolesDir, "locked.md"), "---\nmodel: fake/fake-small\ntools: [read]\n---\nLOCKED-INSTRUCTION\n");
+// Bash limited to a list, and the same role without one.
+fs.writeFileSync(path.join(rolesDir, "looker.md"), "---\nmodel: fake/fake-small\ntools: [!edit, !write]\nbash:\n  - git [-C *] status **\n  - \"!git ** --output* **\"\n---\nLOOKER\n");
+fs.writeFileSync(path.join(rolesDir, "free.md"), "---\nmodel: fake/fake-small\ntools: [!edit, !write]\n---\nFREE\n");
 const target = path.join(project, "keep.txt");
 fs.writeFileSync(target, "original\n");
 const eventsFile = path.join(work, "events.jsonl");
@@ -118,6 +122,35 @@ try {
 		check(!(r?.tools ?? []).includes("codemode"), `codemode isn't declared in a role without it (${(r?.tools ?? []).join(", ")})`);
 		await locked.stop();
 	}
+
+	// bash with a list: from a codemode script, what writes is refused and git status runs, after
+	// /compact then /new too; without a list, everything runs.
+	execFileSync("git", ["init", "-q"], { cwd: project });
+	const bashFrom = async (pi, command) => {
+		await pi.prompt(`CALL codemode ${JSON.stringify({ code: `try { const r = await tools.bash({ command: ${JSON.stringify(command)} }); return "RAN " + JSON.stringify(r.output ?? r); } catch (e) { return "REFUSED " + e.message; }` })}`);
+		return model.lastToolResult();
+	};
+	const writes = { "echo x > bash-written.txt": "bash-written.txt", "sed -i '' s/original/SED/ keep.txt": null, "git commit --allow-empty -m x": null };
+	const looksOnly = async (pi, when) => {
+		for (const command of Object.keys(writes)) {
+			const result = await bashFrom(pi, command);
+			check(/REFUSED[^"]*looker role refuses this command/.test(result), `${when}: bash ${command} is refused (${result.replace(/^[\s\S]*?REFUSED/, "REFUSED").slice(0, 110)})`);
+		}
+		const ok = await bashFrom(pi, "git status --short --branch");
+		check(/RAN[\s\S]*##/.test(ok), `${when}: bash git status runs (${ok.slice(0, 80)})`);
+	};
+	const looker = startPi("looker");
+	await looksOnly(looker, "bash list at start");
+	await looker.send({ type: "compact" });
+	await looker.send({ type: "new_session" });
+	await looksOnly(looker, "bash list after /compact then /new");
+	await looker.stop();
+	check(fs.readFileSync(target, "utf8") === "original\n" && !fs.existsSync(path.join(project, "bash-written.txt")), "the refused commands left no trace");
+	check(execFileSync("git", ["rev-list", "--all", "--count"], { cwd: project, encoding: "utf8" }).trim() === "0", "no commit was made");
+	const free = startPi("free");
+	const ran = await bashFrom(free, "echo x > bash-written.txt");
+	check(/RAN/.test(ran) && fs.existsSync(path.join(project, "bash-written.txt")), `without a bash list, any command runs (${ran.slice(0, 80)})`);
+	await free.stop();
 } catch (e) {
 	failures.push(String(e?.message ?? e));
 	console.log("FAIL " + (e?.message ?? e));

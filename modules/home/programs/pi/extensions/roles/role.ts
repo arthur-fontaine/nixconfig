@@ -9,6 +9,9 @@
 //                                            only !exclusions, like [!edit, !write]: all but those)
 //   advisor: off            (off, or an advisor model)
 //   compactAt: 400k         (compact once the context reaches it)
+//   bash:                   (the commands bash may run, see bashRefusal; absent: any)
+//     - git [-C *] status **
+//     - "!git ** --output* **"
 //   ---
 //   The instruction.
 import fs from "node:fs";
@@ -23,6 +26,8 @@ export type Role = {
 	tools?: string[];
 	advisor?: string;
 	compactAt?: number;
+	/** Command patterns bash may run (see bashRefusal); undefined: any command. */
+	bash?: string[];
 	prompt: string;
 	/** Every frontmatter field, for other extensions (the "role" event): cacheWarm: off, say. */
 	fields?: Record<string, string | string[]>;
@@ -76,6 +81,14 @@ export function parseRole(text: string, file: string): Role {
 	const tools = fields.tools === undefined ? undefined : Array.isArray(fields.tools) ? fields.tools : String(fields.tools).split(/[\s,]+/).filter(Boolean);
 	const compactAt = fields.compactAt === undefined ? undefined : tokens(fields.compactAt);
 	if (fields.compactAt !== undefined && compactAt === undefined) throw new Error(`${file}: compactAt must be tokens, like 100k`);
+	const bash = fields.bash === undefined ? undefined : Array.isArray(fields.bash) ? fields.bash : [fields.bash];
+	for (const p of bash ?? []) {
+		try {
+			commandPattern(p.replace(/^!/, ""));
+		} catch (e) {
+			throw new Error(`${file}: bash: ${(e as Error).message}`);
+		}
+	}
 	return {
 		name: str("name") ?? path.basename(file, ".md"),
 		file,
@@ -84,6 +97,7 @@ export function parseRole(text: string, file: string): Role {
 		tools,
 		advisor: str("advisor"),
 		compactAt,
+		bash,
 		prompt: body.trim(),
 		fields,
 	};
@@ -120,4 +134,150 @@ export function allows(role: Pick<Role, "tools">, tool: string): boolean {
 	const allowed = role.tools.filter((p) => !p.startsWith("!"));
 	if (excluded.some((p) => matches(p, tool))) return false;
 	return allowed.length === 0 ? excluded.length > 0 : allowed.some((p) => matches(p, tool));
+}
+
+// --- bash: which commands a role runs. A command is read the way the shell would read it, and
+// anything the shell would do besides running one program with literal arguments is refused,
+// whatever the patterns say: redirections, ; & && ||, `…`, $(…), here-docs, an unquoted $,
+// glob or brace (they'd turn into other words than the ones checked). A pipe is fine when every
+// stage is allowed. What can't be read for sure is refused (fails closed).
+
+const META: Record<string, string> = {
+	">": "a redirection (>)", "<": "a redirection or here-doc (<)", ";": "a command separator (;)", "&": "& (background, &&, or a redirection)",
+	"(": "a subshell or substitution (()", ")": "a subshell or substitution ())", "`": "a command substitution (`…`)", "$": "an unquoted $ (expansion or substitution)",
+	"*": "an unquoted glob (*)", "?": "an unquoted glob (?)", "[": "an unquoted glob ([)", "]": "an unquoted glob (])", "{": "a brace expansion ({)", "}": "a brace expansion (})",
+	"!": "an unquoted !", "^": "an unquoted ^", "\n": "a second line (a command separator)", "\r": "a carriage return",
+};
+
+/** A command's pipeline stages as the words the shell would pass, or why it can't be run as is. */
+export function commandWords(command: string): { stages: string[][] } | { error: string } {
+	const stages: string[][] = [[]];
+	let word: string | null = null;
+	const end = () => {
+		if (word !== null) stages[stages.length - 1].push(word);
+		word = null;
+	};
+	for (let i = 0; i < command.length; i++) {
+		const c = command[i];
+		if (c === " " || c === "\t") {
+			end();
+		} else if (c === "\\") {
+			if (i + 1 >= command.length) return { error: "a trailing backslash" };
+			const n = command[++i];
+			// A line continuation is a space; any other escaped character is itself.
+			if (n === "\n") end();
+			else word = (word ?? "") + n;
+		} else if (c === "'") {
+			const close = command.indexOf("'", i + 1);
+			if (close < 0) return { error: "an unclosed quote (')" };
+			word = (word ?? "") + command.slice(i + 1, close);
+			i = close;
+		} else if (c === '"') {
+			// In double quotes the shell still expands: only a plain $NAME or ${NAME} passes, kept as
+			// written (a variable is one word there, and patterns match its name).
+			let text = "";
+			let j = i + 1;
+			for (; j < command.length && command[j] !== '"'; j++) {
+				const d = command[j];
+				if (d === "`") return { error: "a command substitution (`…`) in double quotes: single-quote the text" };
+				if (d === "$") {
+					const v = /^\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})/.exec(command.slice(j));
+					if (!v) return { error: "a $ in double quotes other than $NAME: single-quote the text" };
+					text += v[0];
+					j += v[0].length - 1;
+				} else if (d === "\\" && j + 1 < command.length && "$`\"\\\n".includes(command[j + 1])) {
+					if (command[j + 1] !== "\n") text += command[j + 1];
+					j++;
+				} else text += d;
+			}
+			if (j >= command.length) return { error: 'an unclosed quote (")' };
+			word = (word ?? "") + text;
+			i = j;
+		} else if (c === "|") {
+			if (command[i + 1] === "|") return { error: "a command separator (||)" };
+			if (command[i + 1] === "&") return { error: "a redirection (|&)" };
+			end();
+			if (stages[stages.length - 1].length === 0) return { error: "a pipe without a command before it" };
+			stages.push([]);
+		} else if (c === "#" && word === null) {
+			return { error: "a comment (#)" };
+		} else if (META[c]) {
+			return { error: META[c] };
+		} else {
+			word = (word ?? "") + c;
+		}
+	}
+	end();
+	if (stages.some((s) => s.length === 0)) return { error: stages.length > 1 ? "a pipe without a command after it" : "no command" };
+	return { stages };
+}
+
+/**
+ * A pattern's words, each alternative of its optional groups spelled out. Words are separated by
+ * spaces; `*` is any one word, `**` any number of words (none too), a `*` inside a word any
+ * characters of that word, and `[…]` words that may be left out: `git [-C *] log **`.
+ */
+export function commandPattern(pattern: string): string[][] {
+	const words = pattern.trim().split(/\s+/).filter(Boolean);
+	if (words.length === 0) throw new Error("an empty pattern");
+	let variants: string[][] = [[]];
+	for (let i = 0; i < words.length; i++) {
+		if (!words[i].startsWith("[")) {
+			if (words[i].endsWith("]")) throw new Error(`a ] without its [ in "${pattern}"`);
+			variants = variants.map((v) => [...v, words[i]]);
+			continue;
+		}
+		const group: string[] = [];
+		let j = i;
+		for (; j < words.length; j++) {
+			const w = words[j].replace(j === i ? /^\[/ : /^$/, "");
+			const last = w.endsWith("]");
+			const inner = last ? w.slice(0, -1) : w;
+			if (inner.includes("[") || inner.includes("]")) throw new Error(`nested brackets in "${pattern}"`);
+			if (inner) group.push(inner);
+			if (last) break;
+		}
+		if (j >= words.length) throw new Error(`a [ without its ] in "${pattern}"`);
+		variants = variants.flatMap((v) => [v, [...v, ...group]]);
+		i = j;
+	}
+	return variants;
+}
+
+// A word with a variable in it ($HC_X in double quotes) is known only once the shell expands it:
+// it matches a whole-word * and nothing more precise.
+const wordMatches = (p: string, w: string) =>
+	p === "*" ||
+	(!w.includes("$") && (p.includes("*") ? new RegExp(`^${p.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(w) : p === w));
+
+function wordsMatch(p: string[], w: string[], i = 0, j = 0): boolean {
+	if (i === p.length) return j === w.length;
+	if (p[i] === "**") {
+		for (let k = j; k <= w.length; k++) if (wordsMatch(p, w, i + 1, k)) return true;
+		return false;
+	}
+	return j < w.length && wordMatches(p[i], w[j]) && wordsMatch(p, w, i + 1, j + 1);
+}
+
+/** Whether a pattern (see commandPattern) matches a command's words. */
+export const commandMatches = (pattern: string, words: string[]) => commandPattern(pattern).some((p) => wordsMatch(p, words));
+
+/**
+ * Why the role doesn't let bash run this command, or undefined when it does. The bash list works
+ * as tools does: patterns allow, "!pattern" excludes, only exclusions allow all but those; no
+ * list, any command. Every pipeline stage must be allowed.
+ */
+export function bashRefusal(role: Pick<Role, "bash">, command: unknown): string | undefined {
+	if (!role.bash) return undefined;
+	if (typeof command !== "string") return "the command isn't text";
+	const read = commandWords(command);
+	if ("error" in read) return `it has ${read.error}`;
+	const excluded = role.bash.filter((p) => p.startsWith("!")).map((p) => p.slice(1));
+	const allowed = role.bash.filter((p) => !p.startsWith("!"));
+	for (const words of read.stages) {
+		const shown = words.join(" ");
+		if (excluded.some((p) => commandMatches(p, words))) return `${shown} is excluded`;
+		if (allowed.length === 0 ? excluded.length === 0 : !allowed.some((p) => commandMatches(p, words))) return `${shown} isn't in the list`;
+	}
+	return undefined;
 }
