@@ -73,7 +73,7 @@ export function glance(cards, limit = 6) {
 export const neighbor = (column, step) => {
   const i = COLUMNS.findIndex((c) => c.id === column) + step;
   const next = COLUMNS[i]?.id ?? null;
-  // Review is the orchestrator's to reach: arrows step over it.
+  // Review is the thread's to reach (herdr-kanban review): arrows step over it.
   if (next === "review") return step > 0 ? "done" : "in_progress";
   return next;
 };
@@ -106,6 +106,15 @@ export function parseNumber(text, { min = 0, integer = false } = {}) {
   const n = Number(m[1]) * (m[2].toLowerCase() === "k" ? 1e3 : m[2].toLowerCase() === "m" ? 1e6 : 1);
   if (!Number.isFinite(n) || n < min) return null;
   return integer ? Math.round(n) : n;
+}
+
+/**
+ * Who has the card: its thread (E19: every card starts as one), else the orchestrator an old card
+ * was sent to. A thread wins over a stale orchestrator ref.
+ */
+export function cardAgent(c) {
+  if (c.launch === "thread") return c.thread ? { terminal: c.thread.terminal, name: c.thread.slug, thread: true } : null;
+  return c.orchestrator ? { ...c.orchestrator, thread: false } : null;
 }
 
 /** Repo keys the daemon started an orchestrator space for that the sidebar doesn't know. */

@@ -49,6 +49,13 @@ const MAX_SLUG = 40;
 /** A judged condition: a sentence, and a handful per card (each is a model call). */
 const MAX_WHEN = 300, MAX_WHENS = 5;
 const CARD_ID = /^k\d+$/;
+/**
+ * A card saved before `launch` existed starts as a thread (E19), unless an orchestrator is on it
+ * right now: that one keeps its orchestrator until its review. Saved explicit from then on.
+ */
+const legacyLaunch = (c: Pick<Card, "column" | "orchestrator" | "thread">): Launch =>
+  c.column === "in_progress" && c.orchestrator && !c.thread ? "orchestrator" : "thread";
+
 const NO_FACTORS = { ramGB: 0, exclusive: [] as string[], after: [] as string[], when: [] as string[], notes: "" };
 
 export class Store {
@@ -78,7 +85,7 @@ export class Store {
       // budget are gone: a state written with them reads without them.
       const cards = (s.cards ?? []).map(({ estimate: _e, estimating: _s, ...c }: Card & { estimate?: unknown; estimating?: unknown }) => ({
         ...c,
-        launch: c.launch ?? "orchestrator",
+        launch: c.launch ?? legacyLaunch(c),
         thread: c.thread ? { ...c.thread, session: c.thread.session ?? null } : null,
         line: c.line ?? null,
         claims: c.claims ?? [],
@@ -148,7 +155,7 @@ export class Store {
     const now = this.now();
     const fields = this.validate({ prompt: "", project: null, priority: 1, column: "backlog", ...input }, true);
     const card: Card = {
-      id: `k${this.state.next++}`, title: "", prompt: "", project: null, priority: 1, column: "backlog", launch: "orchestrator",
+      id: `k${this.state.next++}`, title: "", prompt: "", project: null, priority: 1, column: "backlog", launch: "thread",
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
@@ -336,6 +343,8 @@ export class Store {
     }
     if (input.launch !== undefined) {
       if (!LAUNCHES.includes(input.launch)) throw new StoreError(`launch is ${LAUNCHES.join(" or ")}`);
+      // E19: no card goes to an orchestrator any more; the ones that already do keep it.
+      if (input.launch === "orchestrator") throw new StoreError("launch orchestrator is gone: a card starts as a thread");
       out.launch = input.launch;
     }
     if (input.factors !== undefined) out.factors = this.validateFactors(input.factors);

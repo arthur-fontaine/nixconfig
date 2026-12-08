@@ -30,8 +30,8 @@ export const CHECKS: Check[] = [
     check: (c) => (c.launch === "thread" ? [] : [{ what: "a project", unmet: c.project ? null : "no project picked" }]),
   },
   {
-    // The project orchestrators' one-at-a-time, for the cards still sent to them, until E19
-    // removes that path. Threads neither wait for it nor keep it busy.
+    // The project orchestrators' one-at-a-time, only for old cards still sent to them (a new card
+    // is a thread since E19), until E25 removes that path. Threads neither wait for it nor keep it busy.
     kind: "orchestrator",
     check: (c, ctx, running) => {
       if (!c.project || c.launch === "thread") return [];

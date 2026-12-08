@@ -10,7 +10,7 @@ import { CODE_TTL_MS, PairingError } from "./pairing.ts";
 import { StoreError } from "./store.ts";
 import { KNOWN_EXCLUSIVE } from "./types.ts";
 import type { Kanban } from "./kanban.ts";
-import { COLUMNS, LAUNCHES, type PairedClient } from "./types.ts";
+import { COLUMNS, type PairedClient } from "./types.ts";
 
 const text = (o: unknown) => ({ content: [{ type: "text" as const, text: typeof o === "string" ? o : JSON.stringify(o, null, 2) }] });
 const error = (msg: string) => ({ ...text(msg), isError: true });
@@ -52,7 +52,6 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
 
   const column = z.enum(COLUMNS);
   const priority = z.number().int().min(0).max(3).describe("0 low, 1 normal, 2 high, 3 urgent");
-  const launch = z.enum(LAUNCHES).describe("orchestrator (default): sent to the project's orchestrator; thread: started as a Pi thread of its own, in its own worktree");
 
   server.registerTool("list_projects", { description: "The repos cards can target (key, name, root folder)." },
     authed(() => k.projects()));
@@ -67,17 +66,17 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
   server.registerTool("get_card", { description: "One card, with its factors, waiting reasons and review summary.", inputSchema: { id: z.string() } },
     authed(({ id }: { id: string }) => k.store.get(id) ?? (() => { throw new StoreError(`no card ${id}`, 404); })()));
   server.registerTool("create_card", {
-    description: "A new card. In `todo`, it starts as soon as its requirements are met; `backlog` (default) keeps it as an idea and never starts on its own.",
+    description: "A new card, started as a Pi thread of its own in its own worktree. In `todo`, it starts as soon as its requirements are met; `backlog` (default) keeps it as an idea and never starts on its own.",
     inputSchema: {
       title: z.string().min(1).max(500), prompt: z.string().max(100_000).optional(),
       project: z.string().optional().describe("A project key from list_projects"), priority: priority.optional(),
-      column: z.enum(["backlog", "todo"]).optional(), launch: launch.optional(),
+      column: z.enum(["backlog", "todo"]).optional(),
     },
   }, authed((a: any) => k.create(a)));
   server.registerTool("update_card", {
     description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person.",
     inputSchema: {
-      id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(), launch: launch.optional(),
+      id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(),
       factors: z.object({
         ramGB: z.number().min(0).max(512).optional(),
         exclusive: z.array(z.string()).optional().describe(`Resources only one running card may hold, e.g. ${KNOWN_EXCLUSIVE.join(", ")}`),

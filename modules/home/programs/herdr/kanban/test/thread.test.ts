@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
@@ -141,6 +141,32 @@ test("a running thread doesn't keep its project's orchestrator busy", () => {
   assert.deepEqual(start.map((c) => c.id), ["k2"]);
 });
 
+test("an old Review card an orchestrator did, sent back, starts again as a thread and drops its stale ref (E19)", withDir(async (dir) => {
+  const { host, opened } = fakeHost();
+  const ref = { terminal: "t106", name: "nixconfig", space: "sp-old" };
+  mkdirSync(join(dir, "state"), { recursive: true });
+  writeFileSync(join(dir, "state/state.json"), JSON.stringify({ next: 12, settings: {}, projects: [], clients: [], cards: [{
+    id: "k11", title: "Edit the factors", prompt: "p", project: null, priority: 1, column: "review", factors: null,
+    createdAt: 0, updatedAt: 0, movedAt: 0, startedAt: 1, orchestrator: ref, review: "Done, check it", waiting: [], error: null, attachments: [],
+  }] }));
+  const k = kanban(dir, host);
+  assert.equal(k.store.get("k11")!.launch, "thread");
+  k.move("k11", "todo");
+  await k.tick();
+  await k.settled();
+  const c = k.store.get("k11")!;
+  assert.equal(c.column, "in_progress");
+  assert.equal(c.error, null);
+  assert.equal(c.orchestrator, null, "the old orchestrator's terminal isn't shown nor focused any more");
+  assert.equal(c.thread!.terminal, "t1");
+  assert.deepEqual(opened.map((o) => o.slug), ["edit-the-factors"]);
+  k.store.review("k11", "again");
+  k.move("k11", "done");
+  assert.equal(k.store.get("k11")!.column, "done");
+  await k.settled();
+  await k.store.flush();
+}));
+
 test("a thread that can't open goes back to To-do with why", withDir(async (dir) => {
   const { host } = fakeHost(true);
   const k = kanban(dir, host);
@@ -152,18 +178,29 @@ test("a thread that can't open goes back to To-do with why", withDir(async (dir)
   await k.store.flush();
 }));
 
-test("cards saved before threads load as orchestrator cards; launch is checked", withDir(async (dir) => {
+test("a new card is a thread; orchestrator can't be asked for any more (E19)", withDir(async (dir) => {
   const s = new Store(dir);
-  const c = s.create({ title: "old" });
+  const c = s.create({ title: "new" });
+  assert.equal(c.launch, "thread");
+  assert.throws(() => s.create({ title: "x", launch: "orchestrator" }), /launch orchestrator is gone/);
+  assert.throws(() => s.update(c.id, { launch: "orchestrator" }), /launch orchestrator is gone/);
+  assert.throws(() => s.update(c.id, { launch: "subagent" as any }), /launch is orchestrator or thread/);
+  assert.equal(s.update(c.id, { launch: "thread" }).launch, "thread");
   await s.flush();
-  const file = join(dir, "state.json");
-  const raw = JSON.parse(execFileSync("cat", [file], { encoding: "utf8" }));
-  delete raw.cards[0].launch; delete raw.cards[0].thread;
-  writeFileSync(file, JSON.stringify(raw));
-  const again = new Store(dir);
-  assert.equal(again.get(c.id)!.launch, "orchestrator");
-  assert.equal(again.get(c.id)!.thread, null);
-  assert.throws(() => again.update(c.id, { launch: "subagent" as any }), /launch is orchestrator or thread/);
-  assert.equal(again.update(c.id, { launch: "thread" }).launch, "thread");
-  await again.flush();
+}));
+
+test("cards saved before launch existed load as threads, but one an orchestrator has now keeps it until its review (E19)", withDir(async (dir) => {
+  const ref = { terminal: "t106", name: "nixconfig", space: "sp1" };
+  const old = (id: string, column: string, orchestrator: unknown) => ({ id, title: id, prompt: "", project: null, priority: 1, column, factors: null,
+    createdAt: 0, updatedAt: 0, movedAt: 0, startedAt: orchestrator ? 1 : null, orchestrator, review: column === "review" ? "done" : null, waiting: [], error: null, attachments: [] });
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ next: 6, settings: {}, projects: [], clients: [], cards: [
+    old("k1", "backlog", null), old("k2", "backlog", ref), old("k3", "in_progress", ref), old("k4", "review", ref), old("k5", "done", ref),
+  ] }));
+  const s = new Store(dir);
+  assert.deepEqual(s.cards().map((c) => [c.id, c.launch]), [["k1", "thread"], ["k2", "thread"], ["k3", "orchestrator"], ["k4", "thread"], ["k5", "thread"]]);
+  // Their refs stay readable; an explicit launch is kept as it was saved.
+  assert.deepEqual(s.get("k4")!.orchestrator, ref);
+  s.move("k3", "done");
+  await s.flush();
+  assert.equal(new Store(dir).get("k3")!.launch, "orchestrator");
 }));

@@ -39,7 +39,10 @@ export interface Requirement {
 /** The exclusive resources the dialog offers; any lowercase name works. */
 export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
 
-/** How a card starts: sent to its project's orchestrator, or as a thread of its own (E11). */
+/**
+ * How a card starts: as a thread of its own (E11; the only way since E19), or, for a card that
+ * already had it, sent to its project's orchestrator. That path stays readable until E25.
+ */
 export const LAUNCHES = ["orchestrator", "thread"] as const;
 export type Launch = (typeof LAUNCHES)[number];
 

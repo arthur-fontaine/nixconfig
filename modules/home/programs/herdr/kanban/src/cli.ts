@@ -21,14 +21,14 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
   herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-kanban show <id>                 one card, as JSON
   herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
-                                         --thread: it starts as a thread of its own
-                                         (pi --role thread), not at the project's orchestrator
+                                         it starts as a thread of its own (pi --role thread),
+                                         in a worktree of its project; --thread says so again
   herdr-kanban move <id> <column>
   herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none]
-                    [--when <condition>]… [--when none] [--launch thread|orchestrator]
+                    [--when <condition>]… [--when none]
                                          what a card needs before it starts: RAM, exclusive
                                          resources, cards done first, conditions in words (each
-                                         judged by a model); how it starts
+                                         judged by a model)
   herdr-kanban projects
   herdr-kanban add-project <folder>      a repo no Herdr space is in yet
   herdr-kanban daemon                    run the daemon (launchd does this)
@@ -152,21 +152,17 @@ export async function cli(argv: string[]) {
       const projectArg = takeFlag(rest, "--project");
       const priority = takeFlag(rest, "--priority");
       const todo = rest.includes("--todo");
-      const thread = rest.includes("--thread");
       const title = rest.filter((a) => a !== "--todo" && a !== "--thread").join(" ");
       const project = projectArg ? await projectKey(base, projectArg) : undefined;
-      const c = await call(base, "POST", "/api/cards", { title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog", launch: thread ? "thread" : undefined });
+      const c = await call(base, "POST", "/api/cards", { title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog" });
       console.log(json ? JSON.stringify(c, null, 2) : line(c));
       return;
     }
     case "move": console.log(line(await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/move`, { column: rest[1] }))); return;
     case "set": {
-      const launch = takeFlag(rest, "--launch");
       const factors = takeFactors(rest);
-      if (!rest[0] || (launch === undefined && !factors)) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]… [--launch thread|orchestrator]");
-      const body: Record<string, unknown> = {};
-      if (launch !== undefined) body.launch = launch;
-      if (factors) body.factors = factors;
+      if (!rest[0] || !factors) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]…");
+      const body: Record<string, unknown> = { factors };
       const c = await call(base, "PATCH", `/api/cards/${encodeURIComponent(rest[0])}`, body);
       const f = c.factors;
       console.log(json ? JSON.stringify(c, null, 2) : [line(c), `  ${f?.ramGB ?? 0} GB, ${f?.exclusive?.join(", ") || "no exclusive resource"}${f?.after?.length ? `, after ${f.after.join(", ")}` : ""}`,

@@ -1,7 +1,7 @@
 # herdr-kanban
 
-A kanban whose cards are tasks for the Pi project orchestrators in Herdr. The
-`nix-kanban` mod is its UI; this folder is the daemon behind it and the
+A kanban whose cards start as Pi threads in Herdr, each in a worktree of its project.
+The `nix-kanban` mod is its UI; this folder is the daemon behind it and the
 `herdr-kanban` CLI.
 
 In Herdr, the left sidebar is one of two sidebars, switched at its top (or ⌘⇧K):
@@ -11,25 +11,28 @@ it to another section). ↗ opens the whole board as a tab.
 
 A card can carry files of any kind: in its dialog, paste a screenshot (⌘V in the prompt),
 drop files from Finder, or use Attach files. Images show as thumbnails, other files as
-chips; × removes one. The orchestrator gets their paths with the card.
+chips; × removes one. The thread gets their paths with the card.
 
 Backlog → **To-do** → **In progress** → **Review** → Done
 
 - **To-do** cards start by themselves, most urgent (then oldest) first, as soon as
   all their requirements are met (below). Backlog cards never start by themselves.
-- **In progress**: the card's prompt was sent to its project's orchestrator, the Pi
-  chat named `<repo>-project-orchestrator` (nix-sidebar's naming). If it isn't
-  running, the daemon starts it the way the sidebar does: its own space at the repo's
-  root, `pi --name … --role project-orchestrator` (herdr/roles/project-orchestrator.md).
-- **Review**: only the orchestrator puts a card there, by running
-  `herdr-kanban review <id> "<summary>"` when the work is done (the prompt it gets
-  says so).
+- **In progress**: the card runs as a thread of its own (below).
+- **Review**: only the thread puts a card there, by running
+  `herdr-kanban review <id> "<summary>"` when the work is done (its brief says so).
 
-## Threads (E11, beside the orchestrators until E19)
+## Threads (E11; every card since E19)
 
-A card with `launch: "thread"` (`add --thread`, `set <id> --launch thread`, or
-`launch` in the API and MCP) doesn't go to its project's orchestrator: it starts as a
-**thread** of its own (threads/model.json, `thread.start` and `thread.activate`).
+A card starts as a **thread** of its own (threads/model.json, `thread.start` and
+`thread.activate`): `launch: "thread"`, the default, and the only value the API, MCP and
+CLI take.
+
+**Old cards (E19, until E25).** A card saved before `launch` existed loads as a thread too,
+Review and Done ones included: sent back, it starts as a thread, and its old `orchestrator`
+ref is cleared then. Only a card an orchestrator has right now (In progress, an
+`orchestrator` ref, no thread) loads as `launch: "orchestrator"`: it stays with that
+orchestrator, the Pi chat named `<repo>-project-orchestrator`, until its review, and while
+it runs no other such card of its project is sent there (the `orchestrator` requirement).
 
 - **Its slug** names its folder, its Pi session and its tab: the title as
   `conventions/thread.js` cuts it (32 characters at most), with `-<card id>` when another
@@ -85,7 +88,7 @@ clients' token hashes), written atomically (temp file + rename).
 | `HERDR_KANBAN_PORT` | `7742` | local API, 127.0.0.1 only (lsp-bridge has 7741 and 7743) |
 | `HERDR_KANBAN_MCP_PORT` | `7744` | MCP, all interfaces, only while enabled |
 | `HERDR_KANBAN_NAME` | `Herdr Kanban` | the Bonjour instance name |
-| `HERDR_KANBAN_CLI` | `herdr-kanban` | how the orchestrator's prompt says to call `review` |
+| `HERDR_KANBAN_CLI` | `herdr-kanban` | how a thread's brief says to call `review` |
 | `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
 | `HERDR_KANBAN_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
 | `HERDR_KANBAN_JUDGE_PI` | `["pi"]` | the same for the judge's `pi --print` |
@@ -110,7 +113,7 @@ the guards: cards started in a pass count against the RAM and resources of the r
 **The Backlog never starts on its own**; only To-do cards are checked.
 
 - **project**: a project is picked (not for a thread).
-- **orchestrator** (cards still sent to project orchestrators, until E19 removes that path):
+- **orchestrator** (only old cards an orchestrator has, until E25 removes that path):
   no other such card of the project in progress, and its orchestrator isn't `working`,
   `blocked` or `error` (`herdr-app ls`). Threads neither wait for it nor keep it busy.
 - **ram**: free RAM (`vm_stat`: free + inactive + speculative + purgeable) minus what cards
@@ -159,14 +162,14 @@ cross-origin without a preflight, which is never answered).
 |---|---|
 | `GET /api/state?since=<version>&wait=<ms>` | everything the UI shows: `{version, cards, settings, projects, orchestrators: {key: status}, freeRamGB, pairing: {pending, clients}, mcp: {enabled, listening, port, error}}`. With `since`, waits (25 s, at most 60) for a newer version: a long poll. |
 | `GET /api/cards` | all cards |
-| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (orchestrator \| thread), attachments? }` → the card (201) |
+| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (thread), attachments? }` → the card (201) |
 | `GET /api/cards/:id` | one card |
 | `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, launch?, attachments?, factors?: {ramGB?, exclusive?, after?, when?}}` |
 | `DELETE /api/cards/:id` | the card and its attached files |
 | `POST /api/attachments` | `{path, name?}`: copies that local file (absolute path, 512 MB at most) into the staging area → `{id, name, size, mime, path}` (201) |
 | `DELETE /api/attachments/:id` | throws a staged file away |
 | `POST /api/cards/:id/move` | `{column}`: `backlog`, `todo`, `in_progress` (starts it now), `done`. Not `review`. |
-| `POST /api/cards/:id/review` | `{summary}`: the orchestrator's report, the only way to Review |
+| `POST /api/cards/:id/review` | `{summary}`: the thread's report, the only way to Review |
 | `POST /api/cards/:id/status` | `{line}`: what its thread is doing, one sentence (300 characters at most) |
 | `POST /api/cards/:id/claim` | `{resource}`: a running card takes an exclusive resource; 409 while another holds it |
 | `POST /api/cards/:id/release` | `{resource?}`: gives it back, or all of them |
@@ -181,7 +184,7 @@ Errors are `{error}` with 400 (bad input), 404, 413, 415, 429 (pairing rate limi
 
 A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent),
 factors ({ramGB, exclusive, after, when, notes} | null), requirements ([{kind, what, state, reason, at}]),
-column, launch (orchestrator | thread), createdAt, updatedAt, movedAt, startedAt,
+column, launch (thread, or orchestrator for an old card), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
 space, session} | null), line (its thread's status | null), claims (resources), workers
 ([{terminal, name, status}]), needsYou, review (summary | null), waiting (reasons), error, attachments
@@ -191,8 +194,8 @@ space, session} | null), line (its thread's status | null), claims (resources), 
 gets (pasted, dropped, picked) with `POST /api/attachments`, then saves the card with
 `attachments`: the card's whole list of ids, those it keeps and staged ones. Staged files
 move to `<state dir>/attachments/<card id>/<name>` (`name (2).ext` on a clash), files
-left out of the list are deleted, and so is the folder with its card. The message an
-orchestrator gets lists their absolute paths. Staged files a day old, and folders of
+left out of the list are deleted, and so is the folder with its card. A thread's brief
+lists their absolute paths. Staged files a day old, and folders of
 cards that are gone, are swept when the daemon starts.
 
 ## MCP (remote agents)
@@ -214,8 +217,8 @@ Pairing, like a Chromecast:
    token gets HTTP 401; no token gets a tool error on everything but pairing.
 
 Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, project?}`,
-`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo, launch?}`,
-`update_card {id, title?, prompt?, project?, priority?, launch?, factors?: {ramGB?, exclusive?, after?, when?}}`, `move_card {id, column}` (not to Review).
+`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo}`,
+`update_card {id, title?, prompt?, project?, priority?, factors?: {ramGB?, exclusive?, after?, when?}}`, `move_card {id, column}` (not to Review).
 
 ## CLI
 
@@ -228,7 +231,7 @@ herdr-kanban ls [column] [--json]
 herdr-kanban show <id>
 herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
 herdr-kanban move <id> <column>
-herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none] [--launch thread|orchestrator]
+herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none]
 herdr-kanban projects
 herdr-kanban add-project <folder>
 herdr-kanban daemon
@@ -241,7 +244,6 @@ herdr-kanban daemon
 ```sh
 pnpm test                          # unit: scheduler, pairing, store, adapters, threads (also run by nix)
 node test/live/mcp-check.ts        # a real daemon on 17742/17743: Bonjour, pairing, auth, MCP on/off
-node test/live/dispatch-check.ts   # Herdr open: a card to a scratch repo's orchestrator and back to Review
 node test/live/thread-start.ts --port 17752   # E11: a thread card gets its worktree and pi --role thread
 node test/live/workers.ts --port 17752        # E13, O14: a thread's hc child is its worker; review refused while it lives, reaped at a stop
 ```

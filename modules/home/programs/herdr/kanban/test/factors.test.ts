@@ -17,15 +17,19 @@ function withDir(fn: (dir: string) => void | Promise<void>) {
   };
 }
 
-// A kanban that never reaches Herdr.
+// A kanban that never reaches Herdr nor hc: `started` has each thread it opened.
 function kanban(dir: string) {
   const started: string[] = [];
   const k = new Kanban({
-    dir, log: () => {}, ram: async () => 64,
+    dir, log: () => {}, ram: async () => 64, home: dir,
     herdr: {
       ls: async () => null,
       send: async () => { throw new Error("no"); },
-      start: async (p) => { started.push(p.key); return { terminal: `t-${started.length}`, name: p.name, space: "s" }; },
+      start: async () => { throw new Error("no orchestrator since E19"); },
+    },
+    threads: {
+      open: async (slug) => { started.push(slug); return { terminal: `t-${started.length}`, space: "s" }; },
+      running: async () => true, focus: async () => {}, terminals: async () => [], kill: async () => {},
     },
   });
   return { k, started };
@@ -104,15 +108,16 @@ test("a card waiting on ios-simulator starts once that resource is removed", wit
   k.store.setProjects([{ key: "a", name: "A", root: "/a" }, { key: "b", name: "B", root: "/b" }]);
   const holder = k.store.create({ title: "holder", project: "a", column: "in_progress" });
   k.store.update(holder.id, { factors: { exclusive: ["ios-simulator"] } });
+  // No project: its thread lives under ~/.herdr/threads, here under dir.
   const id = k.store.create({ title: "waits" }).id;
-  k.store.update(id, { project: "b", column: "todo", factors: { ramGB: 6, exclusive: ["ios-simulator", "heavy-build"] } });
+  k.store.update(id, { column: "todo", factors: { ramGB: 6, exclusive: ["ios-simulator", "heavy-build"] } });
   await k.tick();
   assert.equal(k.store.get(id)!.column, "todo");
   assert.match(k.store.get(id)!.waiting.join(), /ios-simulator held by/);
   k.update(id, { factors: { exclusive: ["heavy-build"] } });
   await k.settled();
   assert.equal(k.store.get(id)!.column, "in_progress");
-  assert.deepEqual(started, ["b"]);
+  assert.deepEqual(started, ["waits"]);
 }));
 
 test("a state file with Sonnet's estimates and the token budget reads without them", withDir(async (dir) => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KNOWN_EXCLUSIVE, factorsDraft, factorsEdits, resourceName, API, COLUMNS, SIDE_ORDER, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, isFolded, livePending, neighbor, parseNumber, spacedCode, unrecordedSpaces, waitLabel, waitLabels } from "../model.js";
+import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, SIDE_ORDER, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, isFolded, livePending, neighbor, parseNumber, spacedCode, unrecordedSpaces, waitLabel, waitLabels } from "../model.js";
 
 const card = (id, column, o = {}) => ({ id, column, priority: 1, createdAt: 0, movedAt: 0, startedAt: null, project: null, orchestrator: null, ...o });
 
@@ -153,4 +153,13 @@ test("a typed resource becomes a slug, or nothing", () => {
   assert.equal(resourceName("!!"), null);
   assert.equal(resourceName("x".repeat(41)), null);
   assert.ok(KNOWN_EXCLUSIVE.includes("ios-simulator"));
+});
+
+test("a card's agent is its thread, even over an old orchestrator ref; else the orchestrator an old card has (E19)", () => {
+  const orch = { terminal: "t106", name: "nixconfig", space: "sp1" };
+  const thread = { terminal: "t9", slug: "edit-factors", folder: "/w", branch: "edit-factors", space: "sp2", session: null };
+  assert.deepEqual(cardAgent(card("k1", "in_progress", { launch: "thread", orchestrator: orch, thread })), { terminal: "t9", name: "edit-factors", thread: true });
+  assert.equal(cardAgent(card("k2", "review", { launch: "thread", orchestrator: orch })), null);
+  assert.deepEqual(cardAgent(card("k3", "in_progress", { launch: "orchestrator", orchestrator: orch })), { ...orch, thread: false });
+  assert.equal(cardAgent(card("k4", "backlog", { launch: "thread" })), null);
 });

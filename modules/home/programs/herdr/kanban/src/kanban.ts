@@ -1,5 +1,5 @@
 // The daemon's core: the store, the scheduler loop that moves To-do cards to In
-// progress by sending them to their project's orchestrator.
+// progress by starting each as a thread (or, for an old card, sending it to its orchestrator).
 import { Store, StoreError, type CardInput, type ProposalInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
@@ -510,7 +510,8 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       if (card.project && !project) throw new Error("its project isn't known any more");
       const taken = new Set(this.store.cards().filter((c) => c.id !== card.id && c.thread).map((c) => c.thread!.slug));
       const { ref, how } = await startThread(card, project ?? null, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log });
-      this.store.patch(card.id, { thread: ref });
+      // An old card's orchestrator ref is stale once it runs as a thread: the UI shows the thread.
+      this.store.patch(card.id, { thread: ref, orchestrator: null });
       this.log(`${card.id} → thread ${ref.slug} ${how} in ${ref.terminal} (${ref.folder})`);
     } catch (e) {
       const msg = (e as Error).message;

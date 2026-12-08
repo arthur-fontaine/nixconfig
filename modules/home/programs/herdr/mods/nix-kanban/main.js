@@ -1,4 +1,4 @@
-// The kanban: cards that become tasks for the Pi project orchestrators, through the
+// The kanban: cards that start as Pi threads, each in a worktree of its project, through the
 // herdr-kanban daemon (modules/home/programs/herdr/kanban, its local API on 127.0.0.1:7742).
 // One mod, five faces, by props:
 //   (none)            the Kanban sidebar (the sidebar's stack shows it or Repos): cards in
@@ -10,7 +10,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, settings, run, props, shared, setShared, spaces, openOverlay, closeOverlay, notify, pickFolder, layout, nextCommand, exec, appHome } from "herdr";
-import { KNOWN_EXCLUSIVE, factorsDraft, factorsEdits, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, ago, byColumn, neighbor, projectName, factorChips, livePending, spacedCode, parseNumber, unrecordedSpaces, SIDE_ORDER, isFolded, waitLabel, waitLabels, firstLine } from "./model.js";
+import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, ago, byColumn, neighbor, projectName, factorChips, livePending, spacedCode, parseNumber, unrecordedSpaces, SIDE_ORDER, isFolded, waitLabel, waitLabels, firstLine } from "./model.js";
 import { paneRadius } from "../_lib/pane.js";
 import { tipText } from "../_lib/tip.js";
 
@@ -264,7 +264,7 @@ export default class Kanban extends View {
   }
 
   // A section: its header folds it; cards dragged over it can land in it (not in Review,
-  // which only an orchestrator's report reaches).
+  // which only a thread's report reaches).
   section(id, cards, s, t) {
     const name = COLUMNS.find((c) => c.id === id).name;
     const folded = isFolded(this.folds(), id);
@@ -292,7 +292,7 @@ export default class Kanban extends View {
     const project = projectName(s.projects, c.project);
     // A thread is no orchestrator's: its own terminal, and no project orchestrator's status (E11).
     const status = c.project && c.launch !== "thread" ? s.orchestrators?.[c.project] : null;
-    const agent = c.orchestrator ?? (c.thread ? { terminal: c.thread.terminal, name: c.thread.slug } : null);
+    const agent = cardAgent(c);
     const prio = [t.dim, t.muted, t.foreground, t.blocked][c.priority] ?? t.dim;
     const line = (el) => el.text_size(11.5).truncate();
     return v_flex().id(`sc-${c.id}`).px(10).py(8).gap(4).rounded(8).bg(t.surface).border_1().border_color(t.border).cursor_pointer()
@@ -316,7 +316,7 @@ export default class Kanban extends View {
           .child(svg(ICON(c.waiting.length ? "clock" : "chevron-right")).size(11).flex_none().text_color(t.dim))
           .child(line(div().flex_1().min_w(0)).child(waitLabel(c)))))
       .when(c.column === "in_progress", (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_color(t.muted)
-        .when(Boolean(agent), (e) => e.hover((x) => x.text_color(t.foreground)).tooltip(c.thread ? "Show the thread" : "Show the orchestrator")
+        .when(Boolean(agent), (e) => e.hover((x) => x.text_color(t.foreground)).tooltip(agent?.thread ? "Show the thread" : "Show the orchestrator")
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); }))
         .child(svg(ICON("loader")).size(11).flex_none().text_color(t.working).spin(900))
@@ -416,7 +416,7 @@ export default class Kanban extends View {
       .child(v_flex().id(`cards-${c.id}`).flex_1().min_h(0).px(8).pb(8).gap(6).overflow_y_scrollbar()
         .children(cards.map((card) => this.card(card, s, t)))
         .when(!cards.length, (e) => e.child(div().px(4).py(6).text_size(11.5).text_color(t.dim).child(
-          { backlog: "Ideas wait here.", todo: "Cards here start by themselves.", in_progress: "Nothing running.", review: "The orchestrators report here.", done: "" }[c.id]))));
+          { backlog: "Ideas wait here.", todo: "Cards here start by themselves.", in_progress: "Nothing running.", review: "Threads report here.", done: "" }[c.id]))));
   }
 
   drop(column, cx) {
@@ -425,7 +425,7 @@ export default class Kanban extends View {
     this.over = null;
     if (!d || d.from === column) { cx.notify(); return; }
     this.dragged = true;
-    if (column === "review") { notify({ title: "Kanban", body: "Cards reach Review when their orchestrator reports the work done.", level: "info" }); cx.notify(); return; }
+    if (column === "review") { notify({ title: "Kanban", body: "Cards reach Review when their thread reports the work done.", level: "info" }); cx.notify(); return; }
     this.act(cx, "POST", `/cards/${d.id}/move`, { column });
   }
 
@@ -435,7 +435,7 @@ export default class Kanban extends View {
     const project = projectName(s.projects, c.project);
     // A thread is no orchestrator's: its own terminal, and no project orchestrator's status (E11).
     const status = c.project && c.launch !== "thread" ? s.orchestrators?.[c.project] : null;
-    const agent = c.orchestrator ?? (c.thread ? { terminal: c.thread.terminal, name: c.thread.slug } : null);
+    const agent = cardAgent(c);
     const back = neighbor(c.column, -1), next = neighbor(c.column, 1);
     return v_flex().id(`card-${c.id}`).p(10).gap(6).rounded(6).bg(t.background).border_1()
       .border_color(hovered ? t.input : t.border).cursor_pointer()
@@ -460,7 +460,7 @@ export default class Kanban extends View {
           .child(svg(ICON("clock")).size(11).mt(2).flex_none().text_color(t.dim)).child(div().flex_1().min_w(0).child(w))))))
       .when(Boolean(c.error) && c.column === "todo", (e) => e.child(div().text_size(11.5).text_color(t.blocked).child(c.error)))
       .when(c.column === "in_progress" && Boolean(agent), (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_size(11.5).text_color(t.muted)
-        .hover((x) => x.text_color(t.foreground)).tooltip(c.thread ? "Show the thread" : "Show the orchestrator")
+        .hover((x) => x.text_color(t.foreground)).tooltip(agent?.thread ? "Show the thread" : "Show the orchestrator")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); })
         .child(svg(ICON("terminal")).size(11).flex_none())
@@ -481,7 +481,7 @@ export default class Kanban extends View {
     this.title = InputState.new({ placeholder: "What should be done" });
     // Sized by rows only: the textarea scrolls as if it shows `rows` lines, so a fixed h() under
     // that clips the last lines out of reach.
-    this.prompt = TextareaState.new({ placeholder: "Details for the orchestrator: context, where to look, what done means", rows: 7 });
+    this.prompt = TextareaState.new({ placeholder: "Details for the thread: context, where to look, what done means", rows: 7 });
     this.prompt.set_soft_wrap(true);
     // ⌘V with no text on the clipboard: maybe a screenshot.
     this.prompt.on("paste_other", (_e, cx) => this.pasteImage(cx));
@@ -746,7 +746,7 @@ export default class Kanban extends View {
             const folder = await pickFolder({ prompt: "Add repo" });
             if (folder) this.act(cx, "POST", "/projects", { folder }, (p) => { this.project = p.key; });
           }))
-          .child(svg(ICON("folder-plus")).size(12).flex_none()).child(div().text_size(12.5).child("Add a repo…"))), "its project orchestrator gets the card"))
+          .child(svg(ICON("folder-plus")).size(12).flex_none()).child(div().text_size(12.5).child("Add a repo…"))), "its thread works in a worktree of it"))
       .child(h_flex().gap(18).items_end()
         .child(field("Priority", this.segmented("prio", PRIORITIES.map((n, i) => [i, n]), this.priority, (v) => { this.priority = v; }, t)))
         .when(!c, (e) => e.child(field("Start", this.segmented("col", [["todo", "As soon as possible"], ["backlog", "Keep as an idea"]], this.column, (v) => { this.column = v; }, t)))))
