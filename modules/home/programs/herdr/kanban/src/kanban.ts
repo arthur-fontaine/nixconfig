@@ -532,10 +532,9 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
    * lookup that fails says so in its evidence: the thread starts anyway, told to look first.
    */
   private async priorWork(card: Card, project: Project | null): Promise<PriorWork> {
-    let facts: PriorFacts;
-    try { facts = await this.priorFacts(card, project); }
-    catch (e) { facts = { ...noFacts(), errors: [`the project's git and sessions: ${(e as Error).message.slice(0, 200)}`] }; }
-    const w = findPriorWork(card, facts);
+    let w: PriorWork;
+    try { w = findPriorWork(card, await this.priorFacts(card, project)); }
+    catch (e) { w = findPriorWork(card, { ...noFacts(), errors: [`the project's git and sessions: ${(e as Error).message.slice(0, 200)}`] }); }
     const found = w.merged ? `in ${w.base ?? w.merged.into} (${w.merged.sha.slice(0, 8)})` : w.branch ? `on ${w.branch}` : "not found";
     this.log(`${card.id}: previous work ${found}, ${w.confidence}: ${[...w.evidence, ...w.leads].join("; ").slice(0, 600)}`);
     return w;

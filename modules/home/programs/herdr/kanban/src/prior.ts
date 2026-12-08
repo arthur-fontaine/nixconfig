@@ -30,9 +30,9 @@ export interface PriorFacts {
   main: string | null;
   refs: GitRef[];
   worktrees: GitTree[];
-  /** Merge commits on the default branch since the card started. */
+  /** Merge commits on the default branch since the card started (their date: the author's). */
   merges: GitCommit[];
-  /** Commits on the default branch between the card's start and its review. */
+  /** Commits on the default branch authored between the card's start and its review. */
   window: GitCommit[];
   sessions: SessionPart[];
   /** What couldn't be read. */
@@ -169,9 +169,15 @@ export function findPriorWork(card: Pick<Card, "id" | "title" | "review">, f: Pr
   }
   const known = new Set([...refs.keys(), ...merges.keys(), ...(f.defaultBranch ? [f.defaultBranch] : [])]);
   const cited = citedNames(review, known);
-  for (const n of cited) {
+  // "branch feat/x, not merged into main yet": the default branch only counts when the review
+  // names no other branch git can't account for.
+  const isDefault = (n: string) => n === f.defaultBranch || n === f.origin;
+  let lost = false;
+  for (const n of [...cited.filter((n) => !isDefault(n)), ...cited.filter(isDefault)]) {
+    if (isDefault(n) && lost) { leads.push(`${n}: the review names it too, but beside a branch that is gone: the work may be merged there`); continue; }
     const w = check(n, `the review names ${n}`);
     if (w) return w;
+    lost = true;
     leads.push(`${n}: the review names it, but no branch, worktree or merge of it is left (deleted, renamed, rebased?)`);
   }
   evidence.push(cited.length ? `the review names ${cited.join(", ")}: none is a branch, a worktree or a merge git knows` : "the review names no branch or worktree");
@@ -285,16 +291,17 @@ async function gatherGit(project: Project, from: number | null, to: number, f: P
   const d = new Set(lines(inDef.stdout)), o = new Set(lines(inOrig.stdout));
   f.refs = lines(refs.stdout).map((l) => { const [name, sha] = l.split("\t"); return { name, sha, inDefault: d.has(name), inOrigin: o.has(name) }; });
   if (from === null) { f.errors.push("the card's start time (none recorded)"); return; }
-  const fields = "--format=%H%x09%ct%x09%s";
+  // The window goes by author date: a rebase or a signature after the review moves the committer's.
+  const fields = "--format=%H%x09%at%x09%s";
   const [merges, window, originShas] = await Promise.all([
     git(main, ["log", def, "--merges", "--max-count=500", `--since=${sec(from)}`, fields]),
-    git(main, ["log", def, "--no-merges", "--max-count=200", `--since=${sec(from)}`, `--until=${sec(to)}`, fields]),
+    git(main, ["log", def, "--no-merges", "--max-count=2000", `--since=${sec(from)}`, fields]),
     f.origin ? git(main, ["rev-list", "--max-count=20000", `--since=${sec(from - 86_400_000)}`, f.origin]) : none,
   ]);
   const inOrigin = new Set(lines(originShas.stdout));
   const commits = (s: string) => lines(s).map((l) => { const [sha, ct, ...rest] = l.split("\t"); return { sha, date: Number(ct) * 1000, subject: rest.join("\t"), inOrigin: inOrigin.has(sha) }; });
   f.merges = commits(merges.stdout);
-  f.window = commits(window.stdout);
+  f.window = commits(window.stdout).filter((c) => c.date >= from - 1000 && c.date <= to + 1000);
 }
 
 async function gatherSessions(id: string, root: string, from: number | null, to: number, f: PriorFacts, o: { sessions?: string; home?: string; maxFiles?: number; maxBytes?: number }) {

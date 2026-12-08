@@ -95,6 +95,12 @@ test("work done on the default branch itself (\"sur main en local\"): in origin 
   assert.deepEqual(tipOnly.merged, { into: "origin/main", sha: "d".repeat(40) });
   assert.match(tipOnly.evidence.join("\n"), /the review names main: the default branch; no commit on it is dated in the card's time \(rebased or signed since\?\), and its tip dddddddd is in origin\/main/);
   assert.equal(findPriorWork({ id: "k1", title: "x", review: "the main thing is done" }, facts()).confidence, "none", "\"main\" alone is no branch");
+  for (const r of ["branch feat/gone, not merged into main yet", "On branch feat/gone; then merge into main.", "branche feat/gone, pas encore mergée dans main"]) {
+    const w = findPriorWork({ id: "k1", title: "x", review: r }, facts({ refs: [{ name: "main", sha: "d".repeat(40), inDefault: true, inOrigin: true }] }));
+    assert.equal(w.confidence, "maybe", r);
+    assert.equal(w.merged, undefined, r);
+    assert.match(w.leads.join("\n"), /main: the review names it too, but beside a branch that is gone/, r);
+  }
 });
 
 test("no proof, no branch: a gone branch, paths and a look-alike worktree are leads at most (k27's shape)", () => {
@@ -159,6 +165,11 @@ test("gatherPrior reads the repo: branches, merges into origin, its worktrees; a
   assert.ok(f.merges.find((m) => m.subject === "Merge branch 'feat/done'" && m.inOrigin));
   assert.ok(f.worktrees.find((t) => t.path === root && t.branch === "main"));
   assert.equal(findPriorWork({ id: "k5", title: "x", review: "on branch feat/done" }, f).merged?.into, "origin/main");
+  // Authored in the card's time, committed after its review (signed or rebased since): in its window.
+  execFileSync("git", ["-C", root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "signed later"],
+    { env: { ...process.env, GIT_AUTHOR_DATE: new Date(start + 5000).toISOString(), GIT_COMMITTER_DATE: new Date(reviewed.at + 3_600_000).toISOString() } });
+  const later = await gatherPrior({ id: "k5", reviewed, startedAt: null }, p, { home: join(dir, "home") });
+  assert.ok(later.window.some((c) => c.subject === "signed later"), JSON.stringify(later.window));
 
   // The review says nothing; the orchestrator's session made the branch for the card.
   const sessions = join(dir, "home/.pi/agent/sessions", piSessionDir(p.root));
