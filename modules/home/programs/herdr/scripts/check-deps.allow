@@ -31,9 +31,7 @@ R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.terminalSplits" 
 
 R6 | modules/home/programs/pi/extensions/browser/index.ts | "../remote-control/api.ts" | E36 | the shared files move to pi/extensions/_shared
 R6 | modules/home/programs/pi/extensions/browser/index.ts | "../image-view/kitty.ts" | E36 | kitty.ts moves to pi/extensions/_shared
-
-R8 | modules/home/programs/pi/default.nix | npm:pi-intercom | E37 | pi-intercom leaves settings.packages
-R8 | modules/home/programs/pi/extensions/intercom/index.ts | pi-intercom | E37 | the intercom extension stops loading pi-intercom
+R6 | modules/home/programs/pi/extensions/session-name/index.ts | "../intercom/sessions.ts" | E36 | the recent-sessions directory moves to pi/extensions/_shared (E34 replaces it by hc's)
 
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | ["send", "--json" | E19 | cards stop being sent to project orchestrators
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | `hc send ${terminal} | E19 | cards stop being sent to project orchestrators
