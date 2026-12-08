@@ -66,7 +66,8 @@ gives what was found and why.
   origin's when they have diverged, which the brief tells the thread. Without a remote, the local
   one. The daemon's log gives the base and why.
 - **Its tab**: `herdr-app do space.new` (in the background) running
-  `pi --name <slug> --role thread --session-id <uuid> "<brief>"`, the brief being the card and
+  `pi --name <slug> --role thread --session-id <uuid> --approve "<brief>"` (`--approve`: the
+  worktree's project files are trusted, as a worker's are), the brief being the card and
   the registry commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
 - **The card** keeps `thread: {slug, folder, branch, terminal, space, session}`; `orchestrator`
   stays null.

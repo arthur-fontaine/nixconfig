@@ -24,11 +24,13 @@ export function threadSlug(card: Card, taken: Set<string>): string {
 }
 
 /**
- * `pi --name <slug> --role thread "<first message>"`, with `--session-id` when the thread has one:
- * Pi opens the folder's session of that id, or makes it, so the same argv resumes it (O15).
+ * `pi --name <slug> --role thread --approve "<first message>"`, with `--session-id` when the thread
+ * has one: Pi opens the folder's session of that id, or makes it, so the same argv resumes it (O15).
+ * --approve trusts the worktree's project files, as a worker's `pi --approve` does: the registry
+ * made that worktree, and without it a new thread stops at "Trust project folder?".
  */
 export const threadArgv = (slug: string, brief: string, pi: string[] = ["pi"], session?: string | null) =>
-  [...pi, "--name", slug, "--role", CONV_ROLES.thread, ...(session ? ["--session-id", session] : []), brief];
+  [...pi, "--name", slug, "--role", CONV_ROLES.thread, ...(session ? ["--session-id", session] : []), "--approve", brief];
 
 /** A resumed thread's message: its session holds the brief already. */
 export function threadResumeText(card: Card, cli: string): string {

@@ -43,11 +43,12 @@ test("a thread's slug is its title, made unique with the card id", () => {
   assert.ok(s.length <= 32 && s.endsWith("-k7"), s);
 });
 
-test("a thread runs pi --name <slug> --role thread, its brief as the first message", () => {
+test("a thread runs pi --name <slug> --role thread --approve, its brief as the first message", () => {
   const brief = threadBrief(card(), "herdr-kanban --url http://127.0.0.1:1");
-  assert.deepEqual(threadArgv("fix", brief), ["pi", "--name", "fix", "--role", "thread", brief]);
-  assert.deepEqual(threadArgv("fix", "b", ["node", "fake-pi.mjs"]), ["node", "fake-pi.mjs", "--name", "fix", "--role", "thread", "b"]);
-  assert.deepEqual(threadArgv("fix", "b", ["pi"], "s-1"), ["pi", "--name", "fix", "--role", "thread", "--session-id", "s-1", "b"]);
+  // --approve: a new worktree's project files are trusted, else Pi waits on "Trust project folder?".
+  assert.deepEqual(threadArgv("fix", brief), ["pi", "--name", "fix", "--role", "thread", "--approve", brief]);
+  assert.deepEqual(threadArgv("fix", "b", ["node", "fake-pi.mjs"]), ["node", "fake-pi.mjs", "--name", "fix", "--role", "thread", "--approve", "b"]);
+  assert.deepEqual(threadArgv("fix", "b", ["pi"], "s-1"), ["pi", "--name", "fix", "--role", "thread", "--session-id", "s-1", "--approve", "b"]);
   assert.match(brief, /^Card k7 \(high priority\): Fix the login button/);
   assert.match(brief, /It does nothing on Safari\./);
   assert.match(brief, /herdr-kanban --url http:\/\/127\.0\.0\.1:1 status k7 "<one sentence>"/);
@@ -116,7 +117,8 @@ test("a thread card started by hand opens its thread, not an orchestrator", with
   assert.deepEqual(ref, { slug: "fix-the-login", folder: join(dir, "home/.herdr/threads/fix-the-login"), branch: null, terminal: "t1", space: "sp1" });
   assert.match(String(session), /^[0-9a-f-]{36}$/, "its Pi session id is recorded, to resume it");
   assert.deepEqual(opened[0].argv.slice(0, 7), ["pi", "--name", "fix-the-login", "--role", "thread", "--session-id", session]);
-  assert.match(opened[0].argv[7], /hk review k1 "<summary>"/);
+  assert.equal(opened[0].argv[7], "--approve");
+  assert.match(opened[0].argv[8], /hk review k1 "<summary>"/);
   await k.store.flush();
 }));
 

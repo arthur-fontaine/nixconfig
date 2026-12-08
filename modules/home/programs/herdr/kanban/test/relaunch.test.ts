@@ -81,8 +81,9 @@ test("a card back from Backlog whose Pi exited: its session is resumed in its sp
     assert.equal(h.opened.length, 2);
     const argv = h.opened[1].argv;
     assert.deepEqual(argv.slice(0, 7), ["pi", "--name", first.slug, "--role", "thread", "--session-id", first.session]);
-    assert.match(argv[7], /back in progress/);
-    assert.doesNotMatch(argv[7], /^Card k1 \(/, "the brief is in the session already");
+    assert.equal(argv[7], "--approve", "the resumed thread trusts its worktree too");
+    assert.match(argv[8], /back in progress/);
+    assert.doesNotMatch(argv[8], /^Card k1 \(/, "the brief is in the session already");
     assert.equal(h.opened[1].space, first.space, "back in its own space");
     assert.deepEqual(h.killed, ["t1"]);
     assert.deepEqual(again, { ...first, terminal: "t2" });
@@ -115,6 +116,6 @@ test("a thread started before sessions were recorded starts afresh, with one now
     k.move(c.id, "in_progress");
     const t = (await started(k, c.id, "t1")).thread!;
     assert.match(String(t.session), /^[0-9a-f-]{36}$/);
-    assert.match(h.opened[0].argv[7], /^Card k1 \(/, "a fresh start gets the brief");
+    assert.match(h.opened[0].argv.at(-1)!, /^Card k1 \(/, "a fresh start gets the brief");
   } finally { await done(); }
 });
