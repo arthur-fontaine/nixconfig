@@ -26,7 +26,7 @@ let
     inherit args;
   };
 
-  # Claude Code starts every server with the session, before any app is open;
+  # The agent may start every server with the session, before any app is open;
   # see live-mcp.py.
   liveMcp = pkgs.writeScript "craft-live-mcp" ''
     #!${pkgs.python3}/bin/python3

@@ -117,9 +117,8 @@ let
   settingsJson = (pkgs.formats.json { }).generate "pi-settings.json" settings;
   settingsPath = "${config.home.homeDirectory}/.pi/agent/settings.json";
 
-  # The MCP servers Claude Code has: those other modules contribute through
-  # nixconfig.claudeMcpServers, and the claude module's own two. ${VAR}
-  # expands at connect time, from ~/.config/.env.
+  # Those other modules contribute through nixconfig.claudeMcpServers, and
+  # two of Pi's own. ${VAR} expands at connect time, from ~/.config/.env.
   mcpServers = config.nixconfig.claudeMcpServers // {
     context7 = {
       url = "https://mcp.context7.com/mcp";

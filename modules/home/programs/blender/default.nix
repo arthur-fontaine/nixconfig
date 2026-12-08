@@ -35,7 +35,7 @@ let
   addonModule = "bl_ext.user_default.mcp";
 
   # Starts a windowless Blender for this server alone, on a free port, so
-  # several Claude sessions don't share one scene, and stops it on exit.
+  # several agent sessions don't share one scene, and stops it on exit.
   headless = pkgs.writeShellScript "blender-mcp-headless" ''
     port=$(${python}/bin/python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
     "${blender}" --background --online-mode --command blender_mcp --port "$port" </dev/null >&2 &

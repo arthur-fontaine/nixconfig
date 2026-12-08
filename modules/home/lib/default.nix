@@ -27,8 +27,8 @@ in
       type = types.attrsOf types.anything;
       default = { };
       description = ''
-        User-scope Claude Code MCP servers that program modules contribute.
-        The claude module merges them into ~/.claude.json with its own.
+        MCP servers that program modules contribute. Despite the name, only
+        the pi module uses them now, merged into ~/.pi/agent/mcp.json.
       '';
     };
 
