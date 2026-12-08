@@ -423,6 +423,14 @@ in
       fi
     '';
 
+  # The tokens-left estimate is gone: its history, ledger and fit files have no
+  # reader left. Named files only.
+  home.activation.piDropUsageEstimate = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    for f in history.jsonl ledger.json estimate.json estimate.lock; do
+      $DRY_RUN_CMD rm -f "$HOME/.pi/agent/claude-usage.$f"
+    done
+  '';
+
   # Claude Code's sessions, copied into Pi's session store so /resume lists them
   # (Pi only resumes its own). Incremental, and never overwrites a copy that was
   # continued in Pi; see the script.
