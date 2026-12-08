@@ -197,6 +197,7 @@ Plain defaults domains, one module each under `modules/home/programs/`:
 - BetterDisplay keys named `<setting>@Display:<tag>` are tied to displays this Mac has seen. Only app-wide keys are managed.
 - ProtonVPN stores per-account settings under keys suffixed with the account email. Those stay out of the repo.
 - Keka's archive file associations live in `modules/darwin/core/defaults/archives.nix`.
+- Keka and ProtonVPN are sandboxed: their prefs live in `~/Library/Containers/<domain>/`, which macOS only lets a terminal read with access to other apps' data. Without it, the drift report says the domain is unreadable.
 
 ## Llama
 

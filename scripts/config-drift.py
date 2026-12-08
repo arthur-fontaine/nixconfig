@@ -256,6 +256,13 @@ def check_defaults(domain: str, managed: dict) -> dict:
     if live is None:
         report["missing"].append((domain, "domain (app never launched?)"))
         return report
+    # A sandboxed app's prefs sit in its container, which macOS hides from a
+    # terminal without App Data access: `defaults` then returns an empty
+    # domain, and every key would show as missing.
+    container = Path.home() / f"Library/Containers/{domain}/Data/Library/Preferences/{domain}.plist"
+    if not live and container.exists() and not os.access(container, os.R_OK):
+        report["missing"].append((domain, "container prefs unreadable from this terminal (macOS app data protection), not compared"))
+        return report
     live = {k: decode_data(v) for k, v in live.items()}
     walk(managed, live, "", report)
     return report
