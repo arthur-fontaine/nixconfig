@@ -4,7 +4,7 @@
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand } from "herdr";
+import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
@@ -37,8 +37,8 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 const base = (p) => String(p).replace(/\/+$/, "").split("/").pop();
 
 export default class Sidebar extends View {
-  init(props, cx) {
-    this.port = props?.port; // a test daemon's, else the launchd one
+  init(_props, cx) {
+    this.port = props()?.port ?? null; // a test daemon's, else the launchd one
     this.git = {}; // JSON [machine, cwd] -> { common, branch } (branch "" when detached), or null outside git
     this.working = {}; // session address -> working at the last look
     this.trees = {}; // JSON [machine, common dir] -> its worktrees [{ on, path, branch, folder }]
@@ -266,7 +266,7 @@ export default class Sidebar extends View {
 
   // A card opens in nix-kanban's dialog, as from the Kanban sidebar.
   openCard(card) {
-    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: card.id, column: card.column } });
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: card.id, column: card.column, port: this.port } });
   }
 
   matches(text) { return !this.filter || String(text ?? "").toLowerCase().includes(this.filter); }
