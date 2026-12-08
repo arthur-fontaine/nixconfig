@@ -1,14 +1,12 @@
 // The kanban: cards that start as Pi threads, each in a worktree of its project, through the
 // herdr-kanban daemon (modules/home/programs/herdr/kanban, its local API on 127.0.0.1:7742).
-// One mod, four faces, by props (nix-sidebar opens the dialogs):
-//   (none), { full }  the board, as its own tab: five columns, drag or arrows to move
+// One mod, two dialogs, by props (nix-sidebar opens the dialogs):
 //   { edit, column }  the card dialog (edit: a card id, or null for a new card)
 //   { settings: true } MCP on/off, pairing code, paired agents, scheduler limits
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { theme, settings, run, props, openOverlay, closeOverlay, notify, pickFolder, layout, exec, appHome } from "herdr";
-import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, ago, byColumn, neighbor, projectName, factorChips, livePending, spacedCode, parseNumber, waitLabels } from "./model.js";
-import { paneRadius } from "../_lib/pane.js";
+import { theme, settings, run, props, openOverlay, closeOverlay, notify, pickFolder, exec, appHome } from "herdr";
+import { KNOWN_EXCLUSIVE, factorsDraft, factorsEdits, resourceName, apiBase, fileSize, isImage, pickedPaths, pastedName, COLUMNS, PRIORITIES, columnColor, ago, livePending, spacedCode, parseNumber, waitLabels } from "./model.js";
 import { tipText } from "../_lib/tip.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
@@ -44,8 +42,6 @@ const PICK = [
   "end repeat",
   "return out",
 ];
-// A board column's narrowest: a card title on two lines, the header's name whole.
-const COLUMN_MIN = 272;
 
 async function api(base, method, path, body) {
   const r = await fetch(base + path, {
@@ -65,14 +61,10 @@ export default class Kanban extends View {
     this.port = p.port ?? null;
     this.base = apiBase(this.port);
     // The sidebar's gestures, capture and pairing toast are nix-sidebar's: this mod is the dialogs (and the board tab).
-    this.mode = p.settings ? "settings" : "edit" in p ? "edit" : "board";
+    this.mode = p.settings ? "settings" : "edit";
     this.state = null;
     this.offline = false;
     this.version = 0;
-    this.hovered = null;
-    this.head = null;
-    this.drag = null;
-    this.over = null;
     this.error = null;
     if (this.mode === "edit") this.initEditor(p);
     if (this.mode === "settings") this.fields = null;
@@ -146,16 +138,6 @@ export default class Kanban extends View {
   }
 
   // Priority as a signal: one to four rising bars, the urgent one in the attention color.
-  priorityBars(p, t) {
-    return h_flex().flex_none().gap(1.5).items_end().h(10).tooltip(`${PRIORITIES[p]} priority`)
-      .children([0, 1, 2, 3].map((i) => div().w(2.5).h(3 + i * 2.3).rounded(1)
-        .bg(i <= p ? (p === 3 ? t.blocked : t.muted) : t.border)));
-  }
-
-  columnIcon(column, t, size = 14) {
-    return svg(ICON(COLUMNS.find((c) => c.id === column).icon)).size(size).flex_none().text_color(columnColor(t, column));
-  }
-
   segmented(id, options, value, onPick, t) {
     return h_flex().p(2).gap(2).rounded(7).bg(t.raised).children(options.map(([v, label]) =>
       div().id(`${id}-${v}`).h(24).px(10).rounded(5).flex().items_center().text_size(12).cursor_pointer()
@@ -180,130 +162,6 @@ export default class Kanban extends View {
       .child(div().text_size(compact ? 22 : 30).font_semibold().text_color(t.foreground).font_family("JetBrains Mono").child(spacedCode(p.code)))
       .child(div().text_size(11).text_color(t.dim).child(`Give it this code. Expires in ${left <= 1 ? "under a minute" : `${left} min`}.`));
   }
-
-  renderBoard(t) {
-    const s = this.state;
-    // A pane's rounded frame doesn't clip the mod's fill: the board rounds it (and its header) itself.
-    const radius = paneRadius(layout());
-    const root = v_flex().id("board").size_full().min_h(0).bg(t.canvas ?? t.background).text_color(t.foreground).rounded(radius)
-      .on_mouse_up("left", (_e, cx) => { if (this.drag) { this.drag = null; this.over = null; cx.notify(); } });
-    if (this.offline) return root.child(this.offlineNote(t));
-    if (!s) return root;
-    const col = byColumn(s.cards);
-    const pending = livePending(s.pairing.pending);
-    const width = this.columnWidth();
-    const header = h_flex().h(48).flex_none().px(16).gap(14).items_center().border_b(1).border_color(t.border).bg(t.chrome).rounded_t(radius)
-      .child(svg(ICON("square-kanban")).size(15).text_color(t.muted))
-      .child(div().text_size(15).font_semibold().child("Kanban"))
-      .child(div().flex_1())
-      .when(s.freeRamGB != null, (e) => e.child(div().text_size(11.5).text_color(s.freeRamGB < s.settings.minFreeRamGB ? t.blocked : t.dim)
-        .child(`${Math.round(s.freeRamGB)} GB free`)))
-      .child(div().text_size(11.5).text_color(t.dim).child(this.capacity(s, col)))
-      .child(this.iconButton("mcp", "radio", s.mcp?.listening ? `Remote agents: on, port ${s.mcp.port}` : "Remote agents: off", () => this.openSettings(), t,
-        { size: 28, iconSize: 14, color: s.mcp?.listening ? t.accent : t.dim }))
-      .child(this.iconButton("settings", "settings", "Kanban settings", () => this.openSettings(), t, { size: 28, iconSize: 14 }))
-      .child(this.button("new-card", "New card", () => this.openCard(null, "todo"), t, { primary: true }));
-    return root.child(header)
-      .when(pending.length > 0, (e) => e.child(div().px(16).pt(12).child(this.pairingBanner(pending[0], t, false))))
-      // Columns share the width down to COLUMN_MIN, then the row scrolls sideways. Its scroll
-      // offset is kept under its id, so a poll's repaint leaves it where it was.
-      .child(h_flex().id("board-columns").flex_1().min_h(0).p(12).gap(10).items_start().overflow_x_scrollbar()
-        // Reported in window pixels, while w() is in pixels before the person's zoom.
-        .on_size_change((size, cx) => {
-          const width = size.width / (Number(settings().zoom) || 1);
-          if (width !== this.boardWidth) { this.boardWidth = width; cx.notify(); }
-        })
-        .children(COLUMNS.map((c) => this.column(c, col[c.id], s, t, width)))
-        // Scrolled to the end, the row's right padding is lost: this keeps Done off the edge.
-        .when(width === COLUMN_MIN, (e) => e.child(div().w(2).h(1).flex_none())));
-  }
-
-  // An explicit width: inside a scrolling row, flex_1 columns take their content's width.
-  columnWidth() {
-    const n = COLUMNS.length;
-    return Math.max(COLUMN_MIN, Math.floor(((this.boardWidth ?? 0) - 24 - 10 * (n - 1)) / n));
-  }
-
-  column(c, cards, s, t, width) {
-    const target = this.drag && this.drag.from !== c.id && c.id !== "review";
-    const lit = target && this.over === c.id;
-    return v_flex().id(`col-${c.id}`).w(width).flex_none().h_full().rounded(8).bg(t.chrome).border_1()
-      .border_color(lit ? columnColor(t, c.id) : t.border)
-      .on_hover((h, cx) => {
-        if (h && this.over !== c.id) { this.over = c.id; if (this.drag) cx.notify(); }
-        const was = this.head; this.head = h ? c.id : this.head === c.id ? null : this.head; if (was !== this.head) cx.notify();
-      })
-      .on_mouse_up("left", (_e, cx) => this.drop(c.id, cx))
-      .child(h_flex().h(36).flex_none().px(12).gap(8).items_center()
-        .child(this.columnIcon(c.id, t))
-        // Narrow columns cut the name, never the icon, the count or the +.
-        .child(h_flex().flex_1().min_w(0).gap(8).items_center()
-          .child(div().flex_shrink_1().min_w(0).truncate().text_size(13).font_medium().child(c.name))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(`${cards.length}`)))
-        // Under the pointer only, as the sidebar's +: narrow columns keep their name.
-        .when((c.id === "backlog" || c.id === "todo") && this.head === c.id, (e) => e.child(this.iconButton(`add-${c.id}`, "plus", `New card in ${c.name}`, () => this.openCard(null, c.id), t))))
-      .child(v_flex().id(`cards-${c.id}`).flex_1().min_h(0).px(8).pb(8).gap(6).overflow_y_scrollbar()
-        .children(cards.map((card) => this.card(card, s, t)))
-        .when(!cards.length, (e) => e.child(div().px(4).py(6).text_size(11.5).text_color(t.dim).child(
-          { backlog: "Ideas wait here.", todo: "Cards here start by themselves.", in_progress: "Nothing running.", review: "Threads report here.", done: "" }[c.id]))));
-  }
-
-  drop(column, cx) {
-    const d = this.drag;
-    this.drag = null;
-    this.over = null;
-    if (!d || d.from === column) { cx.notify(); return; }
-    this.dragged = true;
-    if (column === "review") { notify({ title: "Kanban", body: "Cards reach Review when their thread reports the work done.", level: "info" }); cx.notify(); return; }
-    this.act(cx, "POST", `/cards/${d.id}/move`, { column });
-  }
-
-  card(c, s, t) {
-    const hovered = this.hovered === c.id;
-    const chips = factorChips(c);
-    const project = projectName(s.projects, c.project);
-    // A thread is no orchestrator's: its own terminal, and no project orchestrator's status (E11).
-    const status = c.project && c.launch !== "thread" ? s.orchestrators?.[c.project] : null;
-    const agent = cardAgent(c);
-    const back = neighbor(c.column, -1), next = neighbor(c.column, 1);
-    return v_flex().id(`card-${c.id}`).p(10).gap(6).rounded(6).bg(t.background).border_1()
-      .border_color(hovered ? t.input : t.border).cursor_pointer()
-      .when(this.drag?.id === c.id, (e) => e.opacity(0.5))
-      .on_hover((h, cx) => { const was = this.hovered; this.hovered = h ? c.id : this.hovered === c.id ? null : this.hovered; if (was !== this.hovered) cx.notify(); })
-      .on_mouse_down("left", () => { this.drag = { id: c.id, from: c.column }; })
-      .on_click((_e, cx) => { if (this.dragged) { this.dragged = false; return; } this.drag = null; this.openCard(c.id); cx.notify(); })
-      .child(h_flex().h(18).gap(7).items_center()
-        .child(this.priorityBars(c.priority, t))
-        .child(div().text_size(11).text_color(t.dim).child(c.id))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(project ?? "no project"))
-        .when(hovered, (e) => e
-          .when(Boolean(back), (e) => e.child(this.iconButton(`back-${c.id}`, "chevron-left", `To ${COLUMNS.find((x) => x.id === back).name}`, (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: back }), t, { size: 18, iconSize: 11 })))
-          .when(Boolean(next), (e) => e.child(this.iconButton(`next-${c.id}`, "chevron-right", `To ${COLUMNS.find((x) => x.id === next).name}`, (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: next }), t, { size: 18, iconSize: 11 })))))
-      .child(div().text_size(13).text_color(c.column === "done" ? t.muted : t.foreground).child(c.title))
-      .when(chips.length > 0, (e) => e.child(h_flex().flex_wrap().gap(4)
-        .children(chips.map((x, i) => div().id(`chip-${c.id}-${i}`).h(18).px(6).rounded(4).bg(t.raised).flex().items_center().text_size(10.5).text_color(t.muted)
-          .when(i === 0 && Boolean(c.factors?.notes), (e) => e.tooltip(tipText(c.factors.notes))).child(x)))))
-      .when(c.column === "todo" && c.waiting.length > 0, (e) => e.child(v_flex().gap(2)
-        .tooltip(tipText(c.waiting.join("\n")))
-        .children(waitLabels(c).map((w) => h_flex().gap(5).items_start().text_size(11.5).text_color(t.muted)
-          .child(svg(ICON("clock")).size(11).mt(2).flex_none().text_color(t.dim)).child(div().flex_1().min_w(0).child(w))))))
-      .when(Boolean(c.error) && c.column === "todo", (e) => e.child(div().text_size(11.5).text_color(t.blocked).child(c.error)))
-      .when(c.column === "in_progress" && Boolean(agent), (e) => e.child(h_flex().id(`orch-${c.id}`).gap(6).items_center().text_size(11.5).text_color(t.muted)
-        .hover((x) => x.text_color(t.foreground)).tooltip(agent?.thread ? "Show the thread" : "Show the orchestrator")
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.terminal }); })
-        .child(svg(ICON("terminal")).size(11).flex_none())
-        .child(div().flex_1().min_w(0).truncate().child(`${agent.terminal} · ${agent.name}`))
-        .when(Boolean(status), (e) => e.child(div().flex_none().text_color(t[status] ?? t.dim).child(status === "missing" ? "not running" : status)))))
-      .when(c.column === "review" && Boolean(c.review), (e) => e.child(v_flex().gap(8)
-        .child(div().pl(8).border_l(2).border_color(columnColor(t, "review")).text_size(12).text_color(t.foreground).child(c.review))
-        .child(h_flex().flex_wrap().gap(6)
-          .child(this.button(`done-${c.id}`, "Mark done", (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: "done" }), t))
-          .child(this.button(`redo-${c.id}`, "Send back", (cx) => this.act(cx, "POST", `/cards/${c.id}/move`, { column: "todo" }), t)))))
-      .when(c.column !== "todo" && c.column !== "backlog", (e) => e.child(div().text_size(10.5).text_color(t.dim).child(`${COLUMNS.find((x) => x.id === c.column).name} ${ago(c.movedAt)}`)));
-  }
-
-  // ---- The card dialog ----
 
   initEditor(p) {
     this.cardId = p.edit ?? null;
@@ -659,8 +517,6 @@ export default class Kanban extends View {
 
   render() {
     const t = theme();
-    if (this.mode === "edit") return this.renderEditor(t);
-    if (this.mode === "settings") return this.renderSettings(t);
-    return this.renderBoard(t);
+    return this.mode === "settings" ? this.renderSettings(t) : this.renderEditor(t);
   }
 }

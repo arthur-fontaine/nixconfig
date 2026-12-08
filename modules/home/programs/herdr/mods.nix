@@ -64,5 +64,5 @@
   nix-games = { modules = [ "../nix-info/model.js" "model.js" ]; };
   # The kanban (the card and settings dialogs, the board as a tab), on the
   # herdr-kanban daemon below; model.js (its figures) joined in.
-  nix-kanban = { shared = [ "pane.js" "tip.js" ]; modules = [ "model.js" ]; };
+  nix-kanban = { shared = [ "tip.js" ]; modules = [ "model.js" ]; };
 }
