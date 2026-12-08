@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// A session whose advisor goes off after its first turn (an hc worker's brief ran before its role
-// turned it off) goes on: its second turn mustn't replay the first's advisor tool. Two Pi runs on
-// the claude-code provider, the second continuing the first's session with PI_ADVISOR=off, against
-// a loopback stand-in for api.anthropic.com that refuses, as the API does, a tool_addition or
-// tool_removal naming a tool the request doesn't declare. Nothing reaches the API.
+// A session whose advisor changes after its first turn (an hc worker's brief ran before its role
+// turned it off) goes on: its second turn mustn't replay the first's advisor tool, and one whose
+// advisor stays the same still replays its first turn's system message as it was sent (the
+// cached prefix). Per scenario, two Pi runs on the claude-code provider, the second continuing the
+// first's session, PI_ADVISOR=off where the advisor is off, against a loopback stand-in for
+// api.anthropic.com that refuses, as the API does, a tool_addition or tool_removal naming a tool
+// the request doesn't declare. Nothing reaches the API.
 //
 //   node advisor-replay.mjs [--pkg <pi-claude-code>] [--model claude-opus-5-5]
 //
@@ -75,40 +77,54 @@ const server = http.createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "advisor-replay-"));
-fs.mkdirSync(path.join(work, "project/.pi"), { recursive: true });
-fs.writeFileSync(path.join(work, "project/.pi/settings.json"), JSON.stringify({ advisorModel: "fable" }));
-const run = (prompt, extraArgs, env) =>
-	new Promise((resolve) => {
-		const pi = spawn("pi", ["-p", "--approve", "--no-extensions", "--no-mcp", "--no-skills", "--no-context-files", "--no-prompt-templates",
-			"-e", path.join(pkg, "src/index.ts"), "--provider", "claude-code", "--model", model, "--thinking", "low", "--session-dir", path.join(work, "sessions"), ...extraArgs, prompt],
-			{ cwd: path.join(work, "project"), env: { ...process.env, PI_CLAUDE_CODE_UPSTREAM_URL: `http://127.0.0.1:${port}`, ...env }, stdio: ["ignore", "pipe", "pipe"] });
-		let output = "";
-		pi.stdout.on("data", (d) => (output += d));
-		pi.stderr.on("data", (d) => (output += d));
-		const timer = setTimeout(() => pi.kill("SIGTERM"), 180_000);
-		pi.on("close", (code) => { clearTimeout(timer); resolve({ code, output: output.trim().slice(-300) }); });
-	});
-
 const isTurn = (r) => !!r.body?.stream && Array.isArray(r.body?.messages);
-const first = await run("Reply with one word: OK.", [], {});
-const firstTurns = requests.filter(isTurn);
-const second = await run("Again, one word.", ["--continue"], { PI_ADVISOR: "off" });
-const secondTurns = requests.filter(isTurn).slice(firstTurns.length);
+const advisorAdditions = (r) => r.body.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b?.type === "tool_addition" && b.tool?.name === "advisor").length;
+const declaresAdvisor = (r) => (r.body.tools ?? []).some((t) => t.name === "advisor");
+const hasPrompt = (r) => JSON.stringify(r.body).includes("# Advisor Tool");
+const failures = [];
+const results = {};
+
+// Each scenario: the advisor in the first run, then in the second.
+for (const [name, firstOn, secondOn] of [["on-off", true, false], ["off-on", false, true], ["on-on", true, true]]) {
+	const work = fs.mkdtempSync(path.join(os.tmpdir(), "advisor-replay-"));
+	fs.mkdirSync(path.join(work, "project/.pi"), { recursive: true });
+	fs.writeFileSync(path.join(work, "project/.pi/settings.json"), JSON.stringify({ advisorModel: "fable" }));
+	const run = (prompt, extraArgs, on) =>
+		new Promise((resolve) => {
+			const pi = spawn("pi", ["-p", "--approve", "--no-extensions", "--no-mcp", "--no-skills", "--no-context-files", "--no-prompt-templates",
+				"-e", path.join(pkg, "src/index.ts"), "--provider", "claude-code", "--model", model, "--thinking", "low", "--session-dir", path.join(work, "sessions"), ...extraArgs, prompt],
+				{ cwd: path.join(work, "project"), env: { ...process.env, PI_CLAUDE_CODE_UPSTREAM_URL: `http://127.0.0.1:${port}`, ...(on ? {} : { PI_ADVISOR: "off" }) }, stdio: ["ignore", "pipe", "pipe"] });
+			let output = "";
+			pi.stdout.on("data", (d) => (output += d));
+			pi.stderr.on("data", (d) => (output += d));
+			const timer = setTimeout(() => pi.kill("SIGTERM"), 180_000);
+			pi.on("close", (code) => { clearTimeout(timer); resolve({ code, output: output.trim().slice(-300) }); });
+		});
+	const start = requests.length;
+	const first = await run("Reply with one word: OK.", [], firstOn);
+	const firstTurns = requests.slice(start).filter(isTurn);
+	const mid = requests.length;
+	const second = await run("Again, one word.", ["--continue"], secondOn);
+	const secondTurns = requests.slice(mid).filter(isTurn);
+	fs.rmSync(work, { recursive: true, force: true });
+
+	const fail = (what) => failures.push(`${name}: ${what}`);
+	const t1 = firstTurns.at(-1), t2 = secondTurns.at(-1);
+	results[name] = { first: { exit: first.code, advisorAdditions: t1 && advisorAdditions(t1) }, second: { exit: second.code, unknown: secondTurns.flatMap((r) => r.unknown), advisorAdditions: t2 && advisorAdditions(t2), declaresAdvisor: t2 && declaresAdvisor(t2), prompt: t2 && hasPrompt(t2), answer: second.output.slice(-160) } };
+	if (first.code !== 0 || !t1) { fail(`the first run failed (exit ${first.code}): ${first.output}`); continue; }
+	// The first turn must have the advisor as the scenario says, or the check proves nothing.
+	if (firstOn !== advisorAdditions(t1) > 0) fail(`the first turn ${firstOn ? "didn't add" : "added"} the advisor tool`);
+	if (!t2) { fail(`the second run sent no turn (exit ${second.code}): ${second.output}`); continue; }
+	for (const u of t2.unknown) fail(`the second turn names a tool it doesn't declare (${u})`);
+	if (second.code !== 0) fail(`the second run failed (exit ${second.code}): ${second.output}`);
+	if (declaresAdvisor(t2) !== secondOn) fail(`the second turn ${secondOn ? "doesn't declare" : "declares"} the advisor`);
+	if (advisorAdditions(t2) !== (secondOn ? 1 : 0)) fail(`the second turn adds the advisor ${advisorAdditions(t2)} times`);
+	if (hasPrompt(t2) !== secondOn) fail(`the second turn ${secondOn ? "lacks" : "carries"} the advisor prompt`);
+	// Unchanged advisor: the first turn's system message goes out again as it was sent.
+	if (firstOn === secondOn && JSON.stringify(t2.body.messages[1]) !== JSON.stringify(t1.body.messages[1])) fail("the second turn doesn't replay the first turn's system message as sent");
+}
 server.close();
 if (process.env.ADVISOR_REPLAY_DUMP) fs.writeFileSync(process.env.ADVISOR_REPLAY_DUMP, JSON.stringify(requests));
-fs.rmSync(work, { recursive: true, force: true });
-
-const advisorIn = (turns) => turns.some((r) => JSON.stringify(r.body.messages).includes('"name":"advisor"'));
-console.log(JSON.stringify({ pkg, model, first: { exit: first.code, turns: firstTurns.length, advisorAdded: advisorIn(firstTurns) }, second: { exit: second.code, turns: secondTurns.length, unknown: secondTurns.flatMap((r) => r.unknown), advisorPrompt: secondTurns.some((r) => JSON.stringify(r.body).includes("# Advisor Tool")), answer: second.output } }));
-
-const failures = [];
-if (first.code !== 0 || !firstTurns.length) failures.push(`the first run failed (exit ${first.code}, ${firstTurns.length} turns): ${first.output}`);
-// Without the advisor in the first turn's messages the check proves nothing.
-if (!advisorIn(firstTurns)) failures.push("the first turn didn't add the advisor tool, so nothing is tested");
-if (!secondTurns.length) failures.push("the second run sent no turn");
-for (const r of secondTurns) for (const u of r.unknown) failures.push(`the second turn names a tool it doesn't declare (${u})`);
-if (secondTurns.some((r) => JSON.stringify(r.body).includes("# Advisor Tool"))) failures.push("the second turn still carries the advisor prompt");
-if (second.code !== 0) failures.push(`the second run failed (exit ${second.code}): ${second.output}`);
+console.log(JSON.stringify({ pkg, model, ...results }));
 for (const f of failures) console.error("advisor-replay: " + f);
 process.exit(failures.length ? 1 : 0);
