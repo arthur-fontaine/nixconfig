@@ -95,25 +95,39 @@ export function threadParseWorktrees(out) {
   return list;
 }
 
+// `git for-each-ref --format='%(refname:short) %(committerdate:unix)' refs/heads`: { branch: date }.
+export function threadParseBranchDates(out) {
+  const dates = {};
+  for (const line of String(out ?? "").split("\n")) {
+    const m = /^(\S+) (\d+)$/.exec(line.trim());
+    if (m) dates[m[1]] = Number(m[2]);
+  }
+  return dates;
+}
+
 // Idle (A20): what no agent session runs in, so it stays reachable. spaces: [{ id, name, on,
 // place, folder, branch, active }] (place: where its first terminal is); worktrees: [{ on, path,
 // branch, folder }] of the repos open; sessions: [{ space, on, cwd }]. Every space without a session
-// (the dispatcher's aside), then every worktree with neither a session nor a space in it.
+// (the dispatcher's aside), then every worktree with neither a session nor a space in it; the
+// most recent activity first. A worktree's date is `at` (its branch's last commit, or HEAD's when
+// detached); a space has no terminal date to read (hc ls has none), so it takes its worktree's.
+// Rows with no date go last, each group in the order it came.
 export function threadIdle({ spaces, worktrees, sessions, home }) {
   const busySpace = new Set(sessions.map((s) => s.space).filter(Boolean));
   const rows = [];
   const base = (p) => String(p ?? "").replace(/\/+$/, "").split("/").pop() || "/";
   for (const s of spaces) {
     if (busySpace.has(s.id) || (s.place && threadIsDispatcher(s.place, home))) continue;
-    rows.push({ kind: "idle", key: `space:${s.id}`, title: s.name || base(s.place), path: s.place, on: s.on ?? null, space: s.id, active: Boolean(s.active), folder: s.folder ?? null, branch: s.branch || null });
+    rows.push({ kind: "idle", key: `space:${s.id}`, at: (s.place && threadWorktreeOf(worktrees, s.on ?? null, s.place)?.at) ?? null, title: s.name || base(s.place), path: s.place, on: s.on ?? null, space: s.id, active: Boolean(s.active), folder: s.folder ?? null, branch: s.branch || null });
   }
   const taken = (on, dir) => dir && threadWorktreeOf(worktrees, on, dir);
   const used = new Set([...sessions.map((s) => taken(s.on, s.cwd)), ...spaces.map((s) => taken(s.on, s.place))].filter(Boolean));
   for (const w of worktrees) {
     if (used.has(w)) continue;
-    rows.push({ kind: "idle", key: `worktree:${w.on ?? ""}:${w.path}`, title: base(w.path), path: w.path, on: w.on ?? null, space: null, active: false, folder: w.folder ?? null, branch: w.branch || null });
+    rows.push({ kind: "idle", key: `worktree:${w.on ?? ""}:${w.path}`, at: w.at ?? null, title: base(w.path), path: w.path, on: w.on ?? null, space: null, active: false, folder: w.folder ?? null, branch: w.branch || null });
   }
-  return rows;
+  // Array.prototype.sort is stable: equal dates keep the order above.
+  return rows.sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity) || 0);
 }
 
 // An Idle row's click: its space as it was left; without one, a space on the worktree with Pi
@@ -130,16 +144,28 @@ export function threadIdleCommands(row) {
 // session no card owns stays under In progress (reversible: it'd be unreachable otherwise), and
 // a card whose Pi is gone is a plain card row. Need you is jump's list, plus the cards and
 // proposals that wait for you.
+// A proposal's decision in words (I1): its card's id once accepted.
+export const threadProposalDecision = (p) => p.state === "accepted" && p.card ? `→ ${p.card}` : p.state;
+// The overrides a proposal allows: from judging both (I2), else the other one.
+export const threadProposalGestures = (state) => state === "judging" ? ["accept", "dismiss"] : state === "accepted" ? ["dismiss"] : ["accept"];
+// "proposal:<pid>:<accept|dismiss>", by script: the override it asks for.
+export function threadProposalCommand(command) {
+  const m = /^proposal:([^:]+):(accept|dismiss)$/.exec(command);
+  return m ? { id: m[1], to: m[2] === "accept" ? "accepted" : "dismissed" } : null;
+}
+
 export function threadBuckets(sessions, cards, idle = [], proposals = []) {
   const out = Object.fromEntries(THREAD_STATUSES.map((s) => [s.id, []]));
   const byAddress = new Map(sessions.map((s) => [s.address, s]));
   const owned = new Set();
+  const kids = new Map();
+  for (const p of proposals ?? []) kids.set(p.parent, [...(kids.get(p.parent) ?? []), p]);
   const cardRow = (card) => {
     const folder = threadCardFolder(card);
     const s = card.thread?.terminal ? byAddress.get(card.thread.terminal) : null;
-    if (!s) return { kind: "card", card, folder, line: card.column === "in_progress" ? card.line || null : null };
+    if (!s) return { kind: "card", card, folder, proposals: kids.get(card.id) ?? [], line: card.column === "in_progress" ? card.line || null : null };
     owned.add(s.address);
-    return { kind: "session", ...s, card, title: card.title, folder: folder ?? s.folder ?? (card.thread.folder ? folderOf({ cwd: card.thread.folder }) : null),
+    return { kind: "session", ...s, card, proposals: kids.get(card.id) ?? [], title: card.title, folder: folder ?? s.folder ?? (card.thread.folder ? folderOf({ cwd: card.thread.folder }) : null),
       branch: card.thread.branch || s.branch || null, line: card.column === "in_progress" ? card.line || null : null };
   };
   const col = byColumn(cards ?? []);
@@ -153,8 +179,15 @@ export function threadBuckets(sessions, cards, idle = [], proposals = []) {
     listed.add(s.address);
     out.need_you.push(joined.get(s.address) ?? { kind: "session", ...s });
   }
-  for (const r of Object.values(rows).flat()) if (r.kind === "card" ? r.card.needsYou : r.card.needsYou && !listed.has(r.address)) out.need_you.push(r);
-  for (const p of proposals ?? []) if (p.needsYou) out.need_you.push({ kind: "proposal", proposal: p });
+  // A thread that waits for you, or whose proposal does (O8): once, its proposals under it.
+  const known = new Set();
+  for (const r of Object.values(rows).flat()) {
+    known.add(r.card.id);
+    const waits = r.card.needsYou || r.proposals.some((p) => p.needsYou);
+    if (waits && !(r.kind === "session" && listed.has(r.address))) out.need_you.push(r);
+  }
+  // A proposal whose thread isn't in any column stays alone.
+  for (const p of proposals ?? []) if (p.needsYou && !known.has(p.parent)) out.need_you.push({ kind: "proposal", proposal: p });
   out.idle.push(...idle);
   return out;
 }

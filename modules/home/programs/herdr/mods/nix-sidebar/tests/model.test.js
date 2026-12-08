@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -46,6 +46,19 @@ test("sidebar: Idle is the spaces without a session, then the worktrees nothing 
   });
   assert.deepEqual(rows.map((r) => r.key), ["space:s1", "space:s3", "worktree::/c/repo/wt-b"]);
   assert.deepEqual(rows.map((r) => [r.title, r.branch, r.space]), [["s1", "main", "s1"], ["s3", null, "s3"], ["wt-b", "b", null]]);
+});
+
+test("sidebar: for-each-ref's lines are branch -> last commit date", () =>
+  assert.deepEqual(threadParseBranchDates("main 300\nfeat/a 200\n\nbad\n"), { main: 300, "feat/a": 200 }));
+
+test("sidebar: Idle goes from the most recent activity to the oldest; a space has its worktree's date, none goes last (A20)", () => {
+  const dated = (path, branch, at) => ({ ...wt(path, branch), at });
+  const rows = threadIdle({
+    spaces: [sp("old", "/c/repo/wt-a"), sp("none", "/tmp/notes", { folder: "/tmp/notes", branch: "" }), sp("new", "/c/repo/wt-b/src")],
+    worktrees: [dated("/c/repo/wt-a", "a", 100), dated("/c/repo/wt-b", "b", 500), dated("/c/repo/wt-c", "c", 300), dated("/c/repo/wt-d", "", null), dated("/c/repo/wt-e", "e", 300)],
+    sessions: [], home: "/u",
+  });
+  assert.deepEqual(rows.map((r) => r.key), ["space:new", "worktree::/c/repo/wt-c", "worktree::/c/repo/wt-e", "space:old", "space:none", "worktree::/c/repo/wt-d"]);
 });
 
 test("sidebar: an Idle row's click goes to its space, else opens one with Pi in the worktree (A20)", () => {
@@ -183,4 +196,49 @@ test("sidebar: a thread that needs you keeps its place and is in Need you once (
 test("sidebar: proposals that need you are in Need you", () => {
   const b = threadBuckets([], [], [], [{ id: "p1", title: "P", needsYou: true }, { id: "p2", title: "Q", needsYou: false }]);
   assert.deepEqual(b.need_you.map((r) => [r.kind, r.proposal.id]), [["proposal", "p1"]]);
+});
+
+const prop = (id, parent, state = "judging", extra = {}) => ({ id, parent, title: "T" + id, state, decidedBy: null, reason: null, overridden: false, card: null, needsYou: false, ...extra });
+
+test("sidebar: a thread's proposals are its child rows, wherever the thread is (A12)", () => {
+  const cards = [card("k1", "in_progress", { thread: thread("a") }), card("k2", "review", { thread: thread("gone") }), card("k3", "done")];
+  const b = threadBuckets([live("a", "working")], cards, [], [prop("p1", "k1"), prop("p2", "k2", "accepted", { card: "k9" }), prop("p3", "k3", "dismissed"), prop("p4", "k1", "dismissed")]);
+  assert.deepEqual(b.in_progress[0].proposals.map((p) => p.id), ["p1", "p4"]);
+  assert.deepEqual(b.review[0].proposals.map((p) => p.id), ["p2"]);
+  assert.deepEqual(b.done[0].proposals.map((p) => p.id), ["p3"]);
+});
+
+test("sidebar: a proposal that needs you shows under its thread in Need you (O8)", () => {
+  const cards = [card("k1", "in_progress", { title: "T1", thread: thread("a") })];
+  const b = threadBuckets([live("a", "working")], cards, [], [prop("p1", "k1", "judging", { needsYou: true }), prop("p2", "k1", "judging")]);
+  assert.deepEqual(b.need_you.map((r) => [r.kind, r.title, r.proposals.map((p) => p.id)]), [["session", "T1", ["p1", "p2"]]]);
+  assert.equal(b.need_you.length, 1);
+});
+
+test("sidebar: a proposal that needs you and whose thread is gone stays alone in Need you", () => {
+  const b = threadBuckets([], [], [], [prop("p1", "nope", "judging", { needsYou: true })]);
+  assert.deepEqual(b.need_you.map((r) => [r.kind, r.proposal.id]), [["proposal", "p1"]]);
+});
+
+test("sidebar: a thread in Need you once even if both it and its proposal wait", () => {
+  const cards = [card("k1", "in_progress", { needsYou: true, thread: thread("a") })];
+  const b = threadBuckets([live("a", "blocked", { seq: 1 })], cards, [], [prop("p1", "k1", "judging", { needsYou: true })]);
+  assert.equal(b.need_you.length, 1);
+});
+
+test("sidebar: a proposal's decision words, and the gestures its state allows (I2)", () => {
+  assert.equal(threadProposalDecision(prop("p", "k", "judging")), "judging");
+  assert.equal(threadProposalDecision(prop("p", "k", "accepted", { card: "k12" })), "→ k12");
+  assert.equal(threadProposalDecision(prop("p", "k", "accepted")), "accepted");
+  assert.equal(threadProposalDecision(prop("p", "k", "dismissed")), "dismissed");
+  assert.deepEqual(threadProposalGestures("judging"), ["accept", "dismiss"]);
+  assert.deepEqual(threadProposalGestures("accepted"), ["dismiss"]);
+  assert.deepEqual(threadProposalGestures("dismissed"), ["accept"]);
+});
+
+test("sidebar: the proposal command is proposal:<pid>:<accept|dismiss>, as an override", () => {
+  assert.deepEqual(threadProposalCommand("proposal:p3:accept"), { id: "p3", to: "accepted" });
+  assert.deepEqual(threadProposalCommand("proposal:p3:dismiss"), { id: "p3", to: "dismissed" });
+  assert.equal(threadProposalCommand("proposal:p3:nope"), null);
+  assert.equal(threadProposalCommand("status:x"), null);
 });
