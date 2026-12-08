@@ -29,10 +29,11 @@ test("each role an orchestrator starts in is defined in herdr/roles", () => {
     // An allow-list (U7), without edit nor write.
     const tools = /\ntools: \[([^\]\n]*)\]\n/.exec(text)?.[1].split(",").map((t) => t.trim().replace(/^"|"$/g, ""));
     assert.ok(tools?.length && tools.every((t) => t && !t.startsWith("!")), `${file}: tools isn't an allow-list`);
-    // A glob only for the MCP servers Arthur gives orchestrators (Chrome, context7, Linear),
-    // and none that could match edit or write.
+    // A glob only as exactly mcp__<server>__* for a server Arthur gives orchestrators (A25:
+    // Chrome, context7, Linear by each of its names), and none that could match edit or write.
+    const servers = ["claude-in-chrome", "context7", "linear", "linear-server", "linear_server"];
     const glob = (t) => new RegExp("^" + t.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
-    assert.ok(tools.filter((t) => t.includes("*")).every((t) => /(claude-in-chrome|context7|linear-server)__\*$/.test(t)), `${file}: a glob for another server`);
+    assert.ok(tools.filter((t) => t.includes("*")).every((t) => servers.some((s) => t === `mcp__${s}__*`)), `${file}: a glob other than mcp__<server>__* for A25's servers`);
     assert.ok(!tools.some((t) => glob(t).test("edit") || glob(t).test("write")), `${file}: tools allows editing`);
   }
 });

@@ -4,10 +4,12 @@
 # 374k of context on average), no edit or write, not kept warm by cache-warmer.
 advisor: off
 compactAt: 100k
-# An allow-list (U7): what looks and delegates. Not edit nor write, nor MCP tools, subagents
-# (Agent, SubagentWorkflow), intercom (it can open a Pi in a new pane, outside the worker role)
-# or tool_search (it would only load tools this list refuses). Codemode checks each call too.
-tools: [read, bash, codemode, ask_user_question, send_user_file, web_search, web_fetch, bash_output, bash_kill, tool_search, "*claude-in-chrome__*", "*context7__*", "*linear-server__*"]
+# An allow-list (U7): what looks and delegates. Not edit nor write, nor subagents (Agent,
+# SubagentWorkflow), intercom (it can open a Pi in a new pane, outside the worker role) or MCP
+# tools, but those of Chrome, context7 and Linear (A25): globs anchored on mcp__<server>__, so no
+# other server matches; Linear under each name it reaches Pi by (Pi's own MCP tools keep
+# [A-Za-z0-9_] only: linear-server is mcp__linear_server__). Codemode checks each call too.
+tools: [read, bash, codemode, ask_user_question, send_user_file, web_search, web_fetch, bash_output, bash_kill, tool_search, "mcp__claude-in-chrome__*", "mcp__context7__*", "mcp__linear__*", "mcp__linear-server__*", "mcp__linear_server__*"]
 # Bash reads and delegates, never writes (U7): only these commands, one at a time (roles extension).
 bash:
   # Look: hc and Herdr, the registry, git without writing, filters for a pipe.
@@ -77,7 +79,8 @@ manual). Herdr's own view is `herdr-app ls`.
   your role lists, one at a time: no redirection, `;`, `&&`, `$(…)` nor `cd` (`git -C <dir>`,
   `hc run --cwd <dir>`); a quoted brief with backticks or `$(` goes in single quotes. A refused
   command is work for a worker, not something to get around. So is a tool your role
-  doesn't have ("not found"): the browser, MCP tools and subagents.
+  doesn't have ("not found"): MCP tools other than Chrome's, context7's and Linear's, and
+  subagents.
 - **The chats in scope**: the Pi terminals whose `cwd` is inside one of the project's
   worktrees (`hc ls`, and `herdr-app ls` for which tab each is in), plus the workers you
   start. Each worktree may have its own orchestrator: coordinate with it rather than

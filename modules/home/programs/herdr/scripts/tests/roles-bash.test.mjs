@@ -82,17 +82,19 @@ test("the dispatcher and the orchestrators use only the tools of their allow-lis
 	const steers = ["read", "ask_user_question", "send_user_file", "web_search", "web_fetch", "bash_output", "bash_kill", "tool_search"];
 	// As Pi names them: an extension's tool keeps its - (pi/extensions/browser), an MCP server's
 	// keeps [A-Za-z0-9_] only (mcp__context7__query_docs).
-	const a25 = ["mcp__claude-in-chrome__navigate", "mcp__claude-in-chrome__browser_batch", "mcp__context7__query_docs", "mcp__context7__resolve_library_id"];
+	const a25 = ["mcp__claude-in-chrome__navigate", "mcp__claude-in-chrome__browser_batch", "mcp__context7__query_docs", "mcp__context7__resolve_library_id",
+		"mcp__linear__get_issue", "mcp__linear-server__get_issue", "mcp__linear_server__get_issue"];
 	const never = ["edit", "write", "intercom", "contact_supervisor", "Agent", "SubagentWorkflow", "get_subagent_result",
 		"steer_subagent", "get_goal", "create_goal", "advisor", "view_image", "mcp__blender__execute_blender_code", "mcp__claude_in_chrome__navigate",
-		"mcp__filmcraft__x", "mcp__playwright__browser_click", "mcp__excalidraw__create_view", "list_mcp_resources", "list_mcp_resource_templates",
+		"mcp__filmcraft__x", "mcp__playwright__browser_click", "mcp__notcontext7__x", "mcp__notlinear__x", "mcp__xclaude-in-chrome__x",
+		"mcp__blender__context7__x", "mcp__blender__linear__x", "mcp__linearx__x", "mcp__excalidraw__create_view", "list_mcp_resources", "list_mcp_resource_templates",
 		"read_mcp_resource", "grep", "find", "some_future_tool"];
 	for (const name of ALL) {
 		const tools = role(name).tools;
 		assert.ok(tools?.length && tools.every((t) => !t.startsWith("!")), `${name}: tools is an allow-list`);
 		// Globs only for A25's three servers, and none that matches edit or write.
 		const globs = tools.filter((t) => t.includes("*"));
-		assert.deepEqual(globs, name === "dispatcher" ? [] : ["*claude-in-chrome__*", "*context7__*", "*linear-server__*"], `${name}: its globs`);
+		assert.deepEqual(globs, name === "dispatcher" ? [] : ["mcp__claude-in-chrome__*", "mcp__context7__*", "mcp__linear__*", "mcp__linear-server__*", "mcp__linear_server__*"], `${name}: its globs`);
 		for (const tool of ["edit", "write"]) assert.ok(!allows({ tools: globs }, tool), `${name}: a glob matches ${tool}`);
 		for (const tool of looks) assert.ok(allows(role(name), tool), `${name} should allow ${tool}`);
 		for (const tool of never) assert.ok(!allows(role(name), tool), `${name} should refuse ${tool}`);
