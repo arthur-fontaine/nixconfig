@@ -117,6 +117,7 @@ clients' token hashes), written atomically (temp file + rename).
 | `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
 | `HERDR_KANBAN_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
 | `HERDR_KANBAN_JUDGE_PI` | `["pi"]` | the same for the judge's `pi --print` |
+| `HERDR_KANBAN_DISCOVER` | `1`, `0` with `HERDR_KANBAN_STATE_DIR` | `1`: Herdr's spaces and project spaces add projects. `0`: only `add-project`'s and those in the state, for a test's daemon (never the person's repos) |
 
 Why TypeScript without a build: Node 24 strips types itself, so `src/*.ts` run as they
 are (erasable syntax only, see `tsconfig.json`). Nix fetches the pnpm dependencies

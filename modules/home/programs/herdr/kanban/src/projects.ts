@@ -58,12 +58,13 @@ export async function projectSpaces(): Promise<Record<string, string>> {
 }
 
 /**
- * This computer's repos: every local space's folder, the project spaces' keys, and those
- * already known. `known` is read last: a repo added while git answered isn't lost.
+ * This computer's repos: every local space's folder, the project spaces' keys (`recorded`,
+ * from projectSpaces), and those already known. `known` is read last: a repo added while git
+ * answered isn't lost.
  */
-export async function discover(spaceFolders: string[], known: () => Project[]): Promise<Project[]> {
+export async function discover(spaceFolders: string[], recorded: Record<string, string>, known: () => Project[]): Promise<Project[]> {
   const commons = new Set<string>();
-  for (const key of Object.keys(await projectSpaces())) {
+  for (const key of Object.keys(recorded)) {
     const [machine, common] = JSON.parse(key);
     if (machine === null && typeof common === "string") commons.add(common);
   }
