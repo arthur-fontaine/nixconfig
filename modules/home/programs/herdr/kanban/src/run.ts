@@ -11,6 +11,9 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; timeout?:
       const why = e && typeof e.code !== "number" ? (e.killed ? `killed (${e.signal}) after ${opts.timeout ?? 30_000} ms` : String(e.code ?? e.message)) : "";
       resolve({ code, stdout: String(stdout), stderr: [String(stderr).trim(), why].filter(Boolean).join("\n") });
     });
+    // A child that exits (or is killed) before reading its input makes this write fail with
+    // EPIPE; unhandled, that error took the whole daemon down. The exit code says enough.
+    child.stdin?.on("error", () => {});
     // Always closed: `pi --print` waits for piped input while its stdin is open.
     child.stdin?.end(opts.input ?? "");
   });
