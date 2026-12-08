@@ -76,6 +76,14 @@ export default class Sidebar extends View {
         else if (command === "new") this.capture();
         // settings: the kanban's settings dialog (MCP, pairing code, paired agents, limits).
         else if (command === "settings") this.openSettings();
+        // card-open:<id>: a card's dialog, as a right-click on its row opens it.
+        else if (command.startsWith("card-open:")) {
+          const card = (this.cards ?? []).find((c) => c.id === command.slice(10));
+          if (card) this.openCard(card);
+        }
+        // hover:<row id>: a row drawn as under the pointer (its buttons), for checks and shots: Herdr
+        // has no pointer to drive. "hover:" clears it.
+        else if (command.startsWith("hover:")) this.hovered = command.slice(6) || null;
         else if (command.startsWith("open:")) {
           const row = this.model().buckets.idle.find((r) => r.path === command.slice(5).replace(/\/+$/, ""));
           if (row) this.openRow(row);
@@ -439,6 +447,10 @@ export default class Sidebar extends View {
     const id = `session-${row.address}`, mark = this.status(t, row.status);
     return this.hoverable(id, this.focusBg(h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer(), state, t)
       .on_click(() => this.openRow(row))
+      // A thread's row goes to its session; its card (review, conditions, attachments) is a
+      // right-click away, since the row's buttons are its gestures.
+      .when(Boolean(row.card), (e) => e.tooltip("Right-click: the card")
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openCard(row.card); }))
       .child(this.onTitle(this.picture(row.lead, t, 14, true)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title)))
