@@ -4,10 +4,10 @@
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props, notify } from "herdr";
+import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props, notify, shared, setShared } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
-import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
+import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode, unrecordedSpaces } from "../nix-kanban/model.js";
 import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
@@ -74,6 +74,8 @@ export default class Sidebar extends View {
         // card:<id>:<column>: a card's move, by script (what a row's buttons do); new: the capture dialog.
         else if (threadCardCommand(command)) this.move(threadCardCommand(command));
         else if (command === "new") this.capture();
+        // settings: the kanban's settings dialog (MCP, pairing code, paired agents, limits).
+        else if (command === "settings") this.openSettings();
         else if (command.startsWith("open:")) {
           const row = this.model().buckets.idle.find((r) => r.path === command.slice(5).replace(/\/+$/, ""));
           if (row) this.openRow(row);
@@ -113,6 +115,7 @@ export default class Sidebar extends View {
         if (!r.ok) throw new Error(s?.error ?? `HTTP ${r.status}`);
         this.cards = s.cards;
         this.proposals = s.proposals ?? [];
+        this.react(s, cx);
         version = s.version;
       } catch {
         this.cards = null;
@@ -123,6 +126,21 @@ export default class Sidebar extends View {
       }
       cx.notify();
     }
+  }
+
+  // What the registry's snapshot asks of this sidebar: the pairing code in a toast, once, and the
+  // orchestrator spaces the daemon started, recorded for nix-new (until E24 retires the key).
+  react(s, cx) {
+    const pending = livePending(s.pairing?.pending ?? []);
+    if (pending[0] && shared("nix-sidebar.toasted") !== pending[0].code) {
+      setShared("nix-sidebar.toasted", pending[0].code);
+      // The settings dialog, where the code shows large.
+      notify({ title: "Pairing request", level: "info", timeout: 120_000, body: `${pending[0].client} wants to use the kanban. Code: ${spacedCode(pending[0].code)}`, action: { name: "nix-sidebar.settings" } });
+    }
+    // The toast's code expires: nothing to redraw here, the dialog does.
+    const recorded = shared("nix.orchestrators") ?? {};
+    const add = unrecordedSpaces(s.cards, recorded, new Set(spaces().map((x) => x.id)));
+    if (Object.keys(add).length) setShared("nix.orchestrators", { ...recorded, ...add });
   }
 
   // The repo of each session's folder: new folders at once, those where a turn just ended, the
@@ -255,6 +273,10 @@ export default class Sidebar extends View {
     } catch (e) { notify({ title: "Kanban", body: e?.message ?? String(e), level: "error" }); }
   }
 
+  openSettings() {
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 540, height: 660, props: { settings: true, port: this.port } });
+  }
+
   // The capture: a new card, in Up next, in the card dialog.
   capture() {
     openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: null, column: "todo", port: this.port } });
@@ -310,7 +332,7 @@ export default class Sidebar extends View {
     this.runAll([["space.select", { id: row.space }], ["tab.select", { id: row.tab }], ["pane.focus", { pane: row.pane }]]);
   }
 
-  // A card opens in nix-kanban's dialog, as from the Kanban sidebar.
+  // A card opens in nix-kanban's dialog: the panel of its detail (edit, conditions, attachments).
   openCard(card) {
     openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: card.id, column: card.column, port: this.port } });
   }
