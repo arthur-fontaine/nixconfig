@@ -7,6 +7,7 @@ import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHan
 import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props, notify, shared, setShared } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
+import { attentionRegistry } from "../_lib/attention.js";
 import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode, unrecordedSpaces } from "../nix-kanban/model.js";
 import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
@@ -123,10 +124,12 @@ export default class Sidebar extends View {
         if (!r.ok) throw new Error(s?.error ?? `HTTP ${r.status}`);
         this.cards = s.cards;
         this.proposals = s.proposals ?? [];
+        this.publish();
         this.react(s, cx);
         version = s.version;
       } catch {
         this.cards = null;
+        this.publish();
         version = 0;
         cx.notify();
         await new Promise((r) => cx.timer.after(3000, r));
@@ -134,6 +137,12 @@ export default class Sidebar extends View {
       }
       cx.notify();
     }
+  }
+
+  // The registry's part of ⌘J (nix-status reads it; this mod is its one writer), only when it changed.
+  publish() {
+    const digest = attentionRegistry(this.cards, this.proposals);
+    if (JSON.stringify(digest) !== JSON.stringify(shared("nix-sidebar.attention"))) setShared("nix-sidebar.attention", digest);
   }
 
   // What the registry's snapshot asks of this sidebar: the pairing code in a toast, once, and the

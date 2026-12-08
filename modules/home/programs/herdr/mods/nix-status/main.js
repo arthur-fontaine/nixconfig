@@ -1,6 +1,7 @@
 // The status bar, and the one always-shown mod, so it also runs the keys bound
 // to `nix-status.<command>` (a key reaches shown copies only):
-//   jump      the agent that needs you (blocked, then done), most recent first
+//   jump      the next that needs you: agents blocked, then done; cards and proposals that wait; then
+//             cards in Review (from nix-sidebar's registry digest); repeated, it moves on
 //   back      where jump came from
 //   dispatch  new worktree: a branch, then Pi or a terminal in it
 //   worktree  the worktree dialog (new), worktrees (open)
@@ -19,7 +20,7 @@ import { spaces, agents, panes, focused, theme, run, window, keys, nextCommand, 
 import { sessionHidden, wtSessionDirName } from "../_lib/worktree.js";
 import { closeAsk, closePlan, closeQuestion, closeTarget } from "../_lib/close.js";
 import { terminalSplitStep, terminalSplitTip, terminalSplitsLive } from "../_lib/terminal.js";
-import { attentionNext } from "../_lib/attention.js";
+import { attentionTargets, attentionAfter } from "../_lib/attention.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 
@@ -95,11 +96,16 @@ export default class Status extends View {
       return;
     }
     if (c === "jump") {
-      const target = attentionNext(agents());
-      if (!target) return;
+      const list = agents();
+      const stop = attentionAfter(attentionTargets(list, shared("nix-sidebar.attention")), shared("nix-status.jumpAt"), list.find((a) => a.focused)?.address);
+      if (!stop) return;
       const f = focused();
       if (f?.pane) setShared("nix.jumpBack", f.pane);
-      run("agent.focus", { terminal: target.address });
+      setShared("nix-status.jumpAt", stop.key);
+      if (stop.address) return run("agent.focus", { terminal: stop.address });
+      // No live Pi: its row's bucket in the sidebar, then its card (a proposal's: its parent's).
+      run("nix-sidebar.status:" + stop.bucket);
+      run("nix-sidebar.card-open:" + stop.card);
     } else if (c === "terminal") {
       const ps = panes(), tab = f?.tab;
       const splits = terminalSplitsLive(shared("nix.terminalSplits"), ps);
