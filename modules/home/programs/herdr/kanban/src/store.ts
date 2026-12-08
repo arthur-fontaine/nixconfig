@@ -90,7 +90,8 @@ export class Store {
         requirements: (c.requirements ?? []).map((r) => (r.state === "judging" ? { ...r, state: "unchecked" as const, at: null } : r)),
       }));
       const settings = Object.fromEntries(Object.entries({ ...DEFAULT_SETTINGS, ...s.settings }).filter(([k]) => k in DEFAULT_SETTINGS)) as unknown as Settings;
-      return { ...empty, ...s, cards, settings };
+      const proposals = (s.proposals ?? []).map((p: Proposal) => ({ ...p, needsYou: p.needsYou ?? false }));
+      return { ...empty, ...s, cards, settings, proposals };
     } catch {
       renameSync(this.file, `${this.file}.corrupt-${this.now()}`);
       return empty;
@@ -267,7 +268,7 @@ export class Store {
     if (same) return same;
     const p: Proposal = {
       id: `p${this.state.nextProposal++}`, parent, title, brief, project: input.project === undefined ? card.project : input.project || null, factors,
-      state: "judging", createdAt: this.now(), decidedBy: null, reason: null, at: null, overridden: false, card: null, tries: 0, triedAt: null, error: null,
+      state: "judging", createdAt: this.now(), decidedBy: null, reason: null, at: null, overridden: false, card: null, tries: 0, triedAt: null, error: null, needsYou: false,
     };
     this.state.proposals.push(p);
     this.changed_();

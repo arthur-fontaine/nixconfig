@@ -79,6 +79,8 @@ export const PROPOSAL_TIMEOUT_MS = 60_000;
  * failing isn't a model call every 15 s.
  */
 export const PROPOSAL_RETRY_MS = 5 * 60_000;
+/** After this many calls without a decision, the judge isn't asked again: the person decides. */
+export const PROPOSAL_MAX_TRIES = 5;
 const MAX_BRIEF = 2_000, MAX_PARENT = 800, MAX_OPEN = 30;
 const COLUMN_WORDS: Record<string, string> = { backlog: "backlog", todo: "up next", in_progress: "in progress", review: "in review", done: "done" };
 

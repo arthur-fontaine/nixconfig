@@ -143,6 +143,8 @@ export interface Proposal {
   tries: number;
   triedAt: number | null;
   error: string | null;
+  /** The judge failed PROPOSAL_MAX_TRIES times: no more calls, the person decides (Need you). */
+  needsYou: boolean;
 }
 
 /** No limit on how many cards run (A10): a card's requirements decide when it starts. */

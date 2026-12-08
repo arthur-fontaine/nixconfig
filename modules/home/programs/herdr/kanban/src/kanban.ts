@@ -3,7 +3,7 @@
 import { Store, StoreError, type CardInput, type ProposalInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
-import { JUDGE_AGAIN_MS, PROPOSAL_RETRY_MS, piJudge, piProposalJudge, type Judge, type ProposalJudge } from "./judge.ts";
+import { JUDGE_AGAIN_MS, PROPOSAL_MAX_TRIES, PROPOSAL_RETRY_MS, piJudge, piProposalJudge, type Judge, type ProposalJudge } from "./judge.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
@@ -224,7 +224,7 @@ export class Kanban {
     const p = this.store.proposal(pid)!;
     let card = p.card && this.store.get(p.card) ? p.card : null;
     if (to === "accepted" && !card) card = this.cardFor(p, by, reason);
-    this.store.patchProposal(pid, { state: to, decidedBy: by, reason, at: this.now(), card, error: null });
+    this.store.patchProposal(pid, { state: to, decidedBy: by, reason, at: this.now(), card, error: null, needsYou: false });
   }
 
   /**
@@ -417,11 +417,12 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
 
   /**
    * A proposal to the judge (A12), before any condition: model.json expects its decision within
-   * a minute. A call that gives none leaves it judging, asked again at the next pass, then every
-   * 5 minutes. A decision that comes after the person's is dropped.
+   * a minute. A call that gives none leaves it judging, asked again at once, then every 5 minutes,
+   * 5 calls at most: then it needs the person, who decides with an override. A decision that comes
+   * after the person's is dropped.
    */
   private askProposal(now: number): boolean {
-    const p = this.store.proposals().find((x) => x.state === "judging" && (x.tries <= 1 || x.triedAt === null || now - x.triedAt >= PROPOSAL_RETRY_MS));
+    const p = this.store.proposals().find((x) => x.state === "judging" && x.tries < PROPOSAL_MAX_TRIES && (x.tries <= 1 || x.triedAt === null || now - x.triedAt >= PROPOSAL_RETRY_MS));
     if (!p) return false;
     const parent = this.store.get(p.parent) ?? null;
     const open = this.store.cards().filter((c) => c.column !== "done" && c.id !== p.parent);
@@ -435,8 +436,10 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       } catch (e) {
         const cur = this.store.proposal(p.id);
         const msg = `the judge couldn't answer (${(e as Error).message.slice(0, 200)})`;
-        if (cur?.state === "judging") this.store.patchProposal(p.id, { tries: cur.tries + 1, triedAt: this.now(), error: msg });
-        this.log(`${p.id}: ${msg}; still judging`);
+        const tries = (cur?.tries ?? 0) + 1;
+        const giveUp = tries >= PROPOSAL_MAX_TRIES;
+        if (cur?.state === "judging") this.store.patchProposal(p.id, { tries, triedAt: this.now(), error: msg, needsYou: giveUp });
+        this.log(`${p.id}: ${msg}; ${giveUp ? `${tries} tries: no more, it needs the person` : "still judging"}`);
       }
       this.poke();
     })();

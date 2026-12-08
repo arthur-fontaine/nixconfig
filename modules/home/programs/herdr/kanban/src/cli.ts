@@ -76,7 +76,7 @@ async function projectKey(base: string, name: string): Promise<string> {
   return key;
 }
 
-const proposalLine = (p: Proposal) => `${p.id.padEnd(5)} ${p.state.padEnd(9)} from ${p.parent.padEnd(5)} ${p.title}${p.reason ? `  (${p.decidedBy === "arthur" ? "you" : "judge"}: ${p.reason}${p.card ? `, card ${p.card}` : ""})` : p.error ? `  (not judged yet: ${p.error})` : ""}`;
+const proposalLine = (p: Proposal) => `${p.id.padEnd(5)} ${p.state.padEnd(9)} from ${p.parent.padEnd(5)} ${p.title}${p.reason ? `  (${p.decidedBy === "arthur" ? "you" : "judge"}: ${p.reason}${p.card ? `, card ${p.card}` : ""})` : p.error ? `  (${p.needsYou ? "needs you, the judge gave up" : "not judged yet"}: ${p.error})` : ""}`;
 
 const line = (c: Card) => `${c.id.padEnd(5)} ${c.column.padEnd(11)} ${PRIORITIES[c.priority].padEnd(6)} ${c.title}${c.waiting.length ? `  (waiting: ${c.waiting.join("; ")})` : ""}`;
 

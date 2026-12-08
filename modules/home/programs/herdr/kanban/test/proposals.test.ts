@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../src/store.ts";
 import { Kanban } from "../src/kanban.ts";
-import { PROPOSAL_RETRY_MS, type ProposalJudge, type ProposalQuestion } from "../src/judge.ts";
+import { PROPOSAL_MAX_TRIES, PROPOSAL_RETRY_MS, type ProposalJudge, type ProposalQuestion } from "../src/judge.ts";
 import type { ThreadHost } from "../src/thread.ts";
 
 const temp = () => mkdtempSync(join(tmpdir(), "kanban-proposals-"));
@@ -25,7 +25,7 @@ test("a proposal is recorded as judging, under its parent card, in the parent's 
     const p = s.propose(parent.id, { title: "  Migrate the   auth DB ", brief: "The schema is old; not my task." });
     assert.deepEqual(p, {
       id: "p1", parent: parent.id, title: "Migrate the auth DB", brief: "The schema is old; not my task.", project: "proj-key", factors: null,
-      state: "judging", createdAt: 1000, decidedBy: null, reason: null, at: null, overridden: false, card: null, tries: 0, triedAt: null, error: null,
+      state: "judging", createdAt: 1000, decidedBy: null, reason: null, at: null, overridden: false, card: null, tries: 0, triedAt: null, error: null, needsYou: false,
     });
     const q = s.propose(parent.id, { title: "Bench it", brief: "x", project: null, factors: { ramGB: 8, when: ["after the demo"] } });
     assert.equal(q.id, "p2");
@@ -243,4 +243,19 @@ test("the person reverses the judge either way; a late verdict after their decis
     assert.deepEqual([kept.state, kept.decidedBy, kept.reason, kept.overridden], ["accepted", "arthur", "mine", false]);
     assert.equal(late.k.store.cards().filter((c) => c.title === "Z").length, 1);
   } finally { await late.done(); }
+});
+
+test("after 5 calls without a decision the judge isn't asked again: the proposal needs the person, until they decide", async () => {
+  const r = await registry(async () => { throw new Error("exit 1: 429 rate limited"); });
+  try {
+    const p = r.k.propose(r.parent.id, { title: "Bench it", brief: "x", factors: held });
+    for (let i = 0; i < 40; i++) { await r.passes(3); r.clock.now += PROPOSAL_RETRY_MS; }
+    assert.equal(PROPOSAL_MAX_TRIES, 5);
+    assert.equal(r.calls.length, 5, "5 calls over 3 hours, then none");
+    const stuck = r.k.store.proposal(p.id)!;
+    assert.deepEqual([stuck.state, stuck.tries, stuck.needsYou, stuck.card], ["judging", 5, true, null]);
+    const decided = r.k.override(p.id, "accepted", "go").proposal;
+    assert.deepEqual([decided.state, decided.needsYou, decided.error], ["accepted", false, null]);
+    assert.equal(r.calls.length, 5);
+  } finally { await r.done(); }
 });
