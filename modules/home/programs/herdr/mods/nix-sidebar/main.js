@@ -484,7 +484,7 @@ export default class Sidebar extends View {
   model() {
     const terms = terminals();
     const top = threadTopSessions(this.sessions(), terms).map((s) => ({ ...s, workers: threadWorkers(terms, s.address) }));
-    const buckets = threadBuckets(top, this.cards, this.idle(this.sessions()));
+    const buckets = threadBuckets(top, this.cards, this.idle(this.sessions()), this.proposals);
     const rows = buckets[this.picked];
     const labels = folderLabels(rows.map((r) => r.folder).filter(Boolean));
     const label = (r) => (r.folder ? labels.get(r.folder) : null);
