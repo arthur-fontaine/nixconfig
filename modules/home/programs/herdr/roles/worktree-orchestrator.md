@@ -7,7 +7,7 @@ compactAt: 100k
 # An allow-list (U7): what looks and delegates. Not edit nor write, nor MCP tools, subagents
 # (Agent, SubagentWorkflow), intercom (it can open a Pi in a new pane, outside the worker role)
 # or tool_search (it would only load tools this list refuses). Codemode checks each call too.
-tools: [read, bash, codemode, ask_user_question, send_user_file, web_search, web_fetch, bash_output, bash_kill]
+tools: [read, bash, codemode, ask_user_question, send_user_file, web_search, web_fetch, bash_output, bash_kill, tool_search, "*claude-in-chrome__*", "*context7__*", "*linear-server__*"]
 # Bash reads and delegates, never writes (U7): only these commands, one at a time (roles extension).
 bash:
   # Look: hc and Herdr, the registry, git without writing, filters for a pipe.
