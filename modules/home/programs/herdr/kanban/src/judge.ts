@@ -1,12 +1,14 @@
 // The stateless judge (model.json judge, O6): the registry's only call to a model (R11). One
 // decision per call: `pi --print` in the dispatcher's role (A23), in a fresh session named
-// judge-<card>, with no tools, skills, context files nor history: the condition and the facts
-// it needs, under 10k tokens, and a JSON answer. Anything else is an unmet condition.
+// judge-<card or proposal>, with no tools, skills, context files nor history: what it decides
+// and the facts it needs, under 10k tokens, and a JSON answer. Two questions: whether a card's
+// condition in words holds ({met, reason}, E15), and whether a thread's proposal becomes a
+// thread ({accept, reason}, E17, A12).
 import { mkdir } from "node:fs/promises";
 import { CONV_JUDGE_ROLE } from "../../conventions/roles.js";
 import roles from "../../conventions/roles.json" with { type: "json" };
 import { run } from "./run.ts";
-import type { Card } from "./types.ts";
+import type { Card, Proposal } from "./types.ts";
 
 export interface Verdict { met: boolean; reason: string }
 
@@ -41,17 +43,73 @@ Answer with one JSON object and nothing else: {"met": true or false, "reason": "
   return text.length > MAX_PROMPT ? `${text.slice(0, MAX_PROMPT - 200)}\n[…]\n\nAnswer with one JSON object and nothing else: {"met": true or false, "reason": "<one sentence>"}` : text;
 }
 
-/** The last `{"met": …, "reason": …}` object of the answer, or null. */
-export function parseVerdict(out: string): Verdict | null {
+// The answer's last `{"<key>": <boolean>, "reason": …}` object, or null.
+function parseLast(out: string, key: string): { yes: boolean; reason: string } | null {
   for (const m of [...out.matchAll(/\{[^{}]*\}/g)].reverse()) {
     try {
       const v = JSON.parse(m[0]);
-      if (typeof v?.met === "boolean" && typeof v.reason === "string" && v.reason.trim()) {
-        return { met: v.met, reason: v.reason.trim().replace(/\s+/g, " ").slice(0, MAX_REASON) };
+      if (typeof v?.[key] === "boolean" && typeof v.reason === "string" && v.reason.trim()) {
+        return { yes: v[key], reason: v.reason.trim().replace(/\s+/g, " ").slice(0, MAX_REASON) };
       }
     } catch {}
   }
   return null;
+}
+
+/** The last `{"met": …, "reason": …}` object of the answer, or null. */
+export function parseVerdict(out: string): Verdict | null {
+  const v = parseLast(out, "met");
+  return v && { met: v.yes, reason: v.reason };
+}
+
+// ---- Proposals (E17) ----
+
+export interface ProposalVerdict { accept: boolean; reason: string }
+
+/** A thread's proposal, the thread that made it, and the threads already open. */
+export interface ProposalQuestion { proposal: Proposal; parent: Card | null; project: string | null; open: Card[] }
+
+export type ProposalJudge = (q: ProposalQuestion) => Promise<ProposalVerdict>;
+
+/** model.json: a proposal's answer is expected within 60 s. */
+export const PROPOSAL_TIMEOUT_MS = 60_000;
+/**
+ * A proposal the judge gave no decision on stays judging (the person's decision, A12: nothing
+ * invented). It is asked again at the next pass once, then at this pace, so a judge that keeps
+ * failing isn't a model call every 15 s.
+ */
+export const PROPOSAL_RETRY_MS = 5 * 60_000;
+const MAX_BRIEF = 2_000, MAX_PARENT = 800, MAX_OPEN = 30;
+const COLUMN_WORDS: Record<string, string> = { backlog: "backlog", todo: "up next", in_progress: "in progress", review: "in review", done: "done" };
+
+export function proposalPrompt(q: ProposalQuestion): string {
+  const p = q.proposal, parent = q.parent;
+  const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)} […]` : t);
+  const f = p.factors;
+  const conditions = [f?.ramGB ? `${f.ramGB} GB of RAM` : "", ...(f?.exclusive ?? []).map((x) => `holds ${x}`), ...(f?.after ?? []).map((x) => `after ${x}`), ...(f?.when ?? [])].filter(Boolean);
+  const answer = `Answer with one JSON object and nothing else: {"accept": true or false, "reason": "<one sentence>"}`;
+  const text = `You are the registry's judge, for the dispatcher. A running thread proposes a new thread: decide whether it starts (accept) or not (dismiss). You have no tools and no history: decide from what is below only. The person sees your decision and may reverse it.
+
+Accept a task that stands on its own, that a fresh session can start from its brief, and that no open thread already covers. Dismiss a duplicate of an open thread, a step the proposing thread should do itself, or a proposal too vague to act on.
+
+The proposal: ${p.id} ${JSON.stringify(p.title)}
+${clip(p.brief.trim(), MAX_BRIEF)}
+Project: ${q.project ?? "none"}. Conditions before it starts: ${conditions.join("; ") || "none"}.
+
+The thread that proposes it: ${parent ? `${parent.id} ${JSON.stringify(parent.title)} (${COLUMN_WORDS[parent.column]})${parent.line ? `, doing now: ${parent.line}` : ""}
+${clip(parent.prompt.trim(), MAX_PARENT)}` : `${p.parent} (gone)`}
+
+Open threads (${q.open.length}):
+${q.open.slice(0, MAX_OPEN).map((c) => `- ${c.id} ${JSON.stringify(c.title.slice(0, 120))} (${COLUMN_WORDS[c.column]})`).join("\n") || "- none"}${q.open.length > MAX_OPEN ? `\n- … ${q.open.length - MAX_OPEN} more` : ""}
+
+${answer}`;
+  return text.length > MAX_PROMPT ? `${text.slice(0, MAX_PROMPT - 200)}\n[…]\n\n${answer}` : text;
+}
+
+/** The last `{"accept": …, "reason": …}` object of the answer, or null. */
+export function parseProposalVerdict(out: string): ProposalVerdict | null {
+  const v = parseLast(out, "accept");
+  return v && { accept: v.yes, reason: v.reason };
 }
 
 const dispatcher = (roles as Record<string, { model?: string; effort?: string }>)[CONV_JUDGE_ROLE];
@@ -61,21 +119,30 @@ const dispatcher = (roles as Record<string, { model?: string; effort?: string }>
  * without the dispatcher's role file would otherwise run its default model, and the judge's cost
  * is meant to stay bounded.
  */
-export function judgeArgv(pi: string[], card: Card, prompt: string): string[] {
-  return [...pi, "--print", "--role", CONV_JUDGE_ROLE, "--name", `${JUDGE_SESSION_PREFIX}${card.id}`,
+export function judgeArgv(pi: string[], subject: { id: string }, prompt: string): string[] {
+  return [...pi, "--print", "--role", CONV_JUDGE_ROLE, "--name", `${JUDGE_SESSION_PREFIX}${subject.id}`,
     ...(dispatcher?.model ? ["--model", dispatcher.model] : []), ...(dispatcher?.effort ? ["--thinking", dispatcher.effort] : []),
     "--no-tools", "--no-skills", "--no-context-files", "--no-prompt-templates", "--no-mcp", "--", prompt];
 }
 
-/** The real judge: `pi` (or a test's stand-in), run in its own folder so its sessions sit together. */
-export function piJudge(o: { pi: string[]; cwd: string; timeoutMs?: number }): Judge {
-  return async (q) => {
-    await mkdir(o.cwd, { recursive: true });
-    const argv = judgeArgv(o.pi, q.card, judgePrompt(q));
-    const r = await run(argv[0], argv.slice(1), { cwd: o.cwd, timeout: o.timeoutMs ?? JUDGE_TIMEOUT_MS });
-    const v = r.code === 0 ? parseVerdict(r.stdout) : null;
-    if (v) return v;
-    const why = r.code !== 0 ? `exit ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").pop()?.slice(0, 160) ?? ""}` : `no JSON verdict in ${JSON.stringify(r.stdout.trim().slice(0, 120))}`;
-    throw new Error(why);
-  };
+interface PiOptions { pi: string[]; cwd: string; timeoutMs?: number }
+
+// One call, run in the judge's folder so its sessions sit together; its verdict, or why none.
+async function ask<V>(o: PiOptions, subject: { id: string }, prompt: string, timeout: number, parse: (out: string) => V | null): Promise<V> {
+  await mkdir(o.cwd, { recursive: true });
+  const argv = judgeArgv(o.pi, subject, prompt);
+  const r = await run(argv[0], argv.slice(1), { cwd: o.cwd, timeout: o.timeoutMs ?? timeout });
+  const v = r.code === 0 ? parse(r.stdout) : null;
+  if (v) return v;
+  throw new Error(r.code !== 0 ? `exit ${r.code}: ${(r.stderr || r.stdout).trim().split("\n").pop()?.slice(0, 160) ?? ""}` : `no JSON verdict in ${JSON.stringify(r.stdout.trim().slice(0, 120))}`);
+}
+
+/** The real judge of conditions: `pi` (or a test's stand-in). */
+export function piJudge(o: PiOptions): Judge {
+  return (q) => ask(o, q.card, judgePrompt(q), JUDGE_TIMEOUT_MS, parseVerdict);
+}
+
+/** The real judge of proposals, in sessions named judge-<proposal>. */
+export function piProposalJudge(o: PiOptions): ProposalJudge {
+  return (q) => ask(o, q.proposal, proposalPrompt(q), PROPOSAL_TIMEOUT_MS, parseProposalVerdict);
 }

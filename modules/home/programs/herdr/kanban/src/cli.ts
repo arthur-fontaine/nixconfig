@@ -15,6 +15,9 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
                                          dispatcher's judge accepts it (a To-do card) or dismisses
                                          it at once. Don't wait for it
   herdr-kanban proposals [--json]        what threads proposed, and what was decided
+  herdr-kanban proposal <pid> accept|dismiss [reason]
+                                         reverse the judge's decision (accept makes the card;
+                                         dismiss removes it if it hasn't started)
   herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-kanban show <id>                 one card, as JSON
   herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
@@ -127,6 +130,14 @@ export async function cli(argv: string[]) {
     case "proposals": {
       const ps = (await call(base, "GET", "/api/proposals")) as Proposal[];
       console.log(json ? JSON.stringify(ps, null, 2) : ps.map(proposalLine).join("\n") || "no proposals");
+      return;
+    }
+    case "proposal": {
+      const [pid, verb, ...words] = rest;
+      const to = verb === "accept" ? "accepted" : verb === "dismiss" ? "dismissed" : null;
+      if (!pid || !to) throw new Error("usage: herdr-kanban proposal <pid> accept|dismiss [reason]");
+      const r = await call(base, "POST", `/api/proposals/${encodeURIComponent(pid)}/override`, words.length ? { to, reason: words.join(" ") } : { to });
+      console.log(json ? JSON.stringify(r, null, 2) : [proposalLine(r.proposal), ...(r.note ? [`  ${r.note}`] : [])].join("\n"));
       return;
     }
     case "ls": {

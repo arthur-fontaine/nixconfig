@@ -3,7 +3,7 @@
 import { Store, StoreError, type CardInput, type ProposalInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
-import { JUDGE_AGAIN_MS, piJudge, type Judge } from "./judge.ts";
+import { JUDGE_AGAIN_MS, PROPOSAL_RETRY_MS, piJudge, piProposalJudge, type Judge, type ProposalJudge } from "./judge.ts";
 import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
@@ -30,6 +30,8 @@ export interface KanbanOptions {
   checks?: Check[];
   /** Who judges conditions in words: `pi --print` in the dispatcher's role by default. */
   judge?: Judge;
+  /** Who decides a thread's proposal (E17): the same `pi --print`, asked {accept, reason}. */
+  proposalJudge?: ProposalJudge;
   /** The command the default judge runs instead of `pi` (a test's stand-in). */
   judgePi?: string[];
   now?: () => number;
@@ -57,6 +59,7 @@ export class Kanban {
   private ram: () => Promise<number | null>;
   private checks: Check[];
   private judge: Judge;
+  private proposalJudge: ProposalJudge;
   private judging: Promise<void> | null = null;
   private now: () => number;
   private log: (msg: string) => void;
@@ -80,6 +83,7 @@ export class Kanban {
     this.ram = o.ram ?? freeRamGB;
     this.checks = [...(o.checks ?? CHECKS), backoff];
     this.judge = o.judge ?? piJudge({ pi: o.judgePi ?? ["pi"], cwd: join(o.dir, "judge") });
+    this.proposalJudge = o.proposalJudge ?? piProposalJudge({ pi: o.judgePi ?? ["pi"], cwd: join(o.dir, "judge") });
     this.now = o.now ?? Date.now;
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
     this.tickMs = o.tickMs ?? 15_000;
@@ -183,6 +187,62 @@ export class Kanban {
     this.log(`${parent} proposes ${p.id}: ${p.title.slice(0, 120)}`);
     this.poke();
     return p;
+  }
+
+  /**
+   * The person reverses a decision (proposal.override), either way, or decides one the judge
+   * hasn't yet. Accepting makes the card; dismissing removes it while it hasn't started (in
+   * Backlog or To-do, no thread), and otherwise leaves it to be stopped as any other.
+   */
+  override(pid: string, to: unknown, reason?: unknown): { proposal: Proposal; note: string | null } {
+    const p = this.store.proposal(pid);
+    if (!p) throw new StoreError(`no proposal ${pid}`, 404);
+    if (to !== "accepted" && to !== "dismissed") throw new StoreError("to is accepted or dismissed");
+    if (reason !== undefined && typeof reason !== "string") throw new StoreError("reason is a sentence");
+    if (p.state === to) throw new StoreError(`${pid} is ${to} already`, 409);
+    const reversed = p.overridden || p.decidedBy === "judge";
+    let note: string | null = null;
+    if (to === "dismissed" && p.card) {
+      const c = this.store.get(p.card);
+      if (!c) this.store.patchProposal(pid, { card: null });
+      else if ((c.column === "todo" || c.column === "backlog") && !c.thread) {
+        this.remove(c.id);
+        this.store.patchProposal(pid, { card: null });
+        note = `removed card ${c.id}, which hadn't started`;
+      } else note = `card ${c.id} has started (${c.column.replace("_", " ")}): stop it as any other`;
+    }
+    const said = reason?.trim() || (p.reason ? `reversed by the person (the judge said: ${p.reason})` : "decided by the person");
+    this.decide(pid, to, "arthur", said);
+    this.store.patchProposal(pid, { overridden: reversed });
+    this.log(`${pid} → ${to} by the person${note ? `; ${note}` : ""}`);
+    this.poke();
+    return { proposal: this.store.proposal(pid)!, note };
+  }
+
+  /** Records a decision; an accepted proposal gets its card once (thread.create-from-proposal). */
+  private decide(pid: string, to: "accepted" | "dismissed", by: "judge" | "arthur", reason: string) {
+    const p = this.store.proposal(pid)!;
+    let card = p.card && this.store.get(p.card) ? p.card : null;
+    if (to === "accepted" && !card) card = this.cardFor(p, by, reason);
+    this.store.patchProposal(pid, { state: to, decidedBy: by, reason, at: this.now(), card, error: null });
+  }
+
+  /**
+   * An Up next thread card, its brief naming the thread that proposed it (@<slug>) and why it was
+   * accepted; the conditions the thread proposed are its requirements. A reference, not an
+   * `after`: it doesn't wait for its parent.
+   */
+  private cardFor(p: Proposal, by: "judge" | "arthur", reason: string): string {
+    const parent = this.store.get(p.parent);
+    const who = parent?.thread?.slug ? `@${parent.thread.slug} (card ${p.parent})` : `@${p.parent}`;
+    const prompt = `${p.brief}
+
+Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by === "judge" ? "by the dispatcher's judge" : "by the person"}: ${reason}`;
+    const project = p.project && this.store.projects().some((x) => x.key === p.project) ? p.project : null;
+    const c = this.store.create({ title: p.title, prompt, project, priority: parent?.priority ?? 1, column: "todo", launch: "thread" });
+    if (p.factors) this.store.update(c.id, { factors: p.factors });
+    this.log(`${p.id} → card ${c.id} (${c.title.slice(0, 80)})`);
+    return c.id;
   }
 
   remove(id: string) {
@@ -333,7 +393,7 @@ export class Kanban {
    * is stamped, so a failing judge is asked again in 30 minutes, not at every pass.
    */
   private askJudge(now: number) {
-    if (this.judging) return;
+    if (this.judging || this.askProposal(now)) return;
     for (const c of orderTodo(this.store.cards())) {
       const r = c.requirements.find((r) => r.kind === "judged" && (r.state === "unchecked" || (r.state === "unmet" && r.at !== null && now - r.at >= JUDGE_AGAIN_MS)));
       if (!r) continue;
@@ -353,6 +413,35 @@ export class Kanban {
       this.judging = asked.finally(() => { this.judging = null; });
       return;
     }
+  }
+
+  /**
+   * A proposal to the judge (A12), before any condition: model.json expects its decision within
+   * a minute. A call that gives none leaves it judging, asked again at the next pass, then every
+   * 5 minutes. A decision that comes after the person's is dropped.
+   */
+  private askProposal(now: number): boolean {
+    const p = this.store.proposals().find((x) => x.state === "judging" && (x.tries <= 1 || x.triedAt === null || now - x.triedAt >= PROPOSAL_RETRY_MS));
+    if (!p) return false;
+    const parent = this.store.get(p.parent) ?? null;
+    const open = this.store.cards().filter((c) => c.column !== "done" && c.id !== p.parent);
+    const project = this.store.projects().find((x) => x.key === p.project)?.name ?? null;
+    const asked = (async () => {
+      try {
+        const v = await this.proposalJudge({ proposal: p, parent, project, open });
+        if (this.store.proposal(p.id)?.state !== "judging") { this.log(`${p.id}: the judge's late ${v.accept ? "accept" : "dismiss"} dropped (decided meanwhile)`); return; }
+        this.decide(p.id, v.accept ? "accepted" : "dismissed", "judge", v.reason);
+        this.log(`${p.id} judged: ${v.accept ? "accepted" : "dismissed"}, ${v.reason}`);
+      } catch (e) {
+        const cur = this.store.proposal(p.id);
+        const msg = `the judge couldn't answer (${(e as Error).message.slice(0, 200)})`;
+        if (cur?.state === "judging") this.store.patchProposal(p.id, { tries: cur.tries + 1, triedAt: this.now(), error: msg });
+        this.log(`${p.id}: ${msg}; still judging`);
+      }
+      this.poke();
+    })();
+    this.judging = asked.finally(() => { this.judging = null; });
+    return true;
   }
 
   // Unless the card left To-do, or (onlyJudging) its condition was asked again meanwhile.

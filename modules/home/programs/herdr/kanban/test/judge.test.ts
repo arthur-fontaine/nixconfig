@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
 import { Store } from "../src/store.ts";
-import { judgeArgv, judgePrompt, parseVerdict, piJudge, JUDGE_AGAIN_MS, type Judge, type JudgeQuestion } from "../src/judge.ts";
+import { judgeArgv, judgePrompt, parseProposalVerdict, parseVerdict, piJudge, piProposalJudge, proposalPrompt, JUDGE_AGAIN_MS, type Judge, type JudgeQuestion, type ProposalQuestion } from "../src/judge.ts";
 import type { ThreadHost } from "../src/thread.ts";
-import type { Card } from "../src/types.ts";
+import type { Card, Proposal } from "../src/types.ts";
 
 const WHEN = "when the CI of the monorepo is green";
 const card = (o: Partial<Card> = {}) => ({ id: "k3", title: "Ship the release", prompt: "Tag and publish.", ...o }) as Card;
@@ -188,4 +188,39 @@ test("a start that keeps failing keeps the judge's verdict: one call, not one pe
     assert.equal(c.error, "no window");
     assert.equal(c.requirements.find((x) => x.kind === "judged")!.state, "met");
   } finally { await r.done(); }
+});
+
+// E17: the same judge decides a thread's proposal, {accept, reason}.
+const proposal = (o: Partial<Proposal> = {}) => ({ id: "p2", parent: "k1", title: "Migrate the auth DB", brief: "The users table lacks an index.", project: "web", factors: { ramGB: 4, when: ["after the demo"] }, state: "judging", ...o }) as Proposal;
+
+test("a proposal's verdict is the last {accept, reason} object; a {met} one isn't", () => {
+  assert.deepEqual(parseProposalVerdict('x {"accept": false, "reason": " a duplicate of k4 "}'), { accept: false, reason: "a duplicate of k4" });
+  for (const bad of ["", '{"met": true, "reason": "x"}', '{"accept": "yes", "reason": "x"}', '{"accept": true}']) assert.equal(parseProposalVerdict(bad), null, bad);
+});
+
+test("a proposal's prompt: the proposal, its parent, the open threads, a bounded size", () => {
+  const q: ProposalQuestion = {
+    proposal: proposal(), project: "web", open: [card({ id: "k4", title: "Index the users table", column: "todo" } as Partial<Card>)],
+    parent: card({ id: "k1", title: "Fix the login form", prompt: "The submit button does nothing.", column: "in_progress", line: "reading the form handler" } as Partial<Card>),
+  };
+  const p = proposalPrompt(q);
+  for (const part of ['p2 "Migrate the auth DB"', "The users table lacks an index.", "Project: web. Conditions before it starts: 4 GB of RAM; after the demo.",
+    'k1 "Fix the login form" (in progress), doing now: reading the form handler', "The submit button does nothing.", '- k4 "Index the users table" (up next)'])
+    assert.ok(p.includes(part), part);
+  assert.match(p, /\{"accept": true or false, "reason": "<one sentence>"\}$/);
+  const huge = proposalPrompt({ ...q, proposal: proposal({ brief: "b".repeat(50_000) }), open: Array.from({ length: 300 }, (_, i) => card({ id: `k${i}`, title: "t".repeat(120), column: "todo" } as Partial<Card>)) });
+  assert.ok(huge.length <= 6_000, String(huge.length));
+  assert.match(huge, /"reason": "<one sentence>"\}$/);
+  assert.match(proposalPrompt({ ...q, parent: null, open: [] }), /proposes it: k1 \(gone\)[\s\S]*- none/);
+});
+
+test("the real proposal judge: a judge-<proposal> session; no decision throws", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kanban-judge-"));
+  try {
+    const q: ProposalQuestion = { proposal: proposal(), parent: null, project: null, open: [] };
+    const good = piProposalJudge({ pi: standIn(dir, `console.log('{"accept": true, "reason": "stands on its own"}');`), cwd: join(dir, "judge") });
+    assert.deepEqual(await good(q), { accept: true, reason: "stands on its own" });
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "argv.json"), "utf8")).slice(0, 5), ["--print", "--role", "dispatcher", "--name", "judge-p2"]);
+    await assert.rejects(piProposalJudge({ pi: standIn(dir, `console.log('{"met": true, "reason": "x"}');`), cwd: dir })(q), /no JSON verdict/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
