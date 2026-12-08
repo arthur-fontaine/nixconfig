@@ -3,7 +3,10 @@
 // runs renames it only when the task has clearly changed. The names are what `@name` completes
 // to, so they are short kebab-case and kept stable. See README.md.
 import { appendFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { recentSessions } from "../intercom/sessions.ts";
 import {
 	CHECK_CHARS,
 	type Checkpoint,
@@ -19,8 +22,10 @@ import {
 	type Policy,
 	progress,
 	restoreMode,
+	nameKey,
 	shouldCheck,
 	toAddress,
+	uniqueName,
 } from "./naming.ts";
 import { CHECK_SYSTEM, checkUser, RENAME_SYSTEM, renameUser } from "./prompts.ts";
 
@@ -37,6 +42,8 @@ export interface Deps {
 	// Returns a cancel function. The timer must never keep `pi -p` running.
 	schedule(run: () => void, ms: number): () => void;
 	policy: Policy;
+	// Where Pi keeps its session files. Not Pi's getAgentDir(): the tests run without Pi.
+	sessionsDir: string;
 	log(message: string): void;
 }
 
@@ -49,6 +56,7 @@ function realDeps(): Deps {
 			return () => clearTimeout(timer);
 		},
 		policy: POLICY,
+		sessionsDir: path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "sessions"),
 		log(message) {
 			const file = process.env.PI_SESSION_NAME_DEBUG;
 			if (file) {
@@ -117,6 +125,17 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		}
 	}
 
+	// The names of the other recent Pi sessions (the intercom extension's directory), until E34's
+	// adapter says which are alive.
+	function takenNames(ctx: ExtensionContext): string[] {
+		try {
+			return recentSessions(deps.sessionsDir, deps.now(), ctx.sessionManager.getSessionFile()).map((p) => p.name);
+		} catch (error) {
+			deps.log(`session directory unavailable: ${(error as Error).message}`);
+			return [];
+		}
+	}
+
 	async function generate(ctx: ExtensionContext, entries: EntryLike[]): Promise<{ name: string } | { problem: string }> {
 		const conversation = condense(entries, NAMING_CHARS);
 		if (!conversation) return { problem: "no conversation context yet" };
@@ -136,7 +155,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		const entries = branch(ctx);
 		const generated = await generate(ctx, entries);
 		if ("problem" in generated) return deps.log(`first name skipped: ${generated.problem}`);
-		const name = generated.name;
+		const name = uniqueName(generated.name, takenNames(ctx));
 		if (at !== epoch || mode !== "auto" || pi.getSessionName()) return;
 		apply(name, "auto");
 		mark(entries, 0);
@@ -166,7 +185,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		if (decision.kind === "keep") return mark(entries, checkpoint.keeps + 1);
 		// The person started something new while the model answered: judge again after that run.
 		if (ctx.sessionManager.getLeafId() !== leaf || !ctx.isIdle()) return;
-		const name = decision.name;
+		const name = uniqueName(decision.name, takenNames(ctx));
 		if (at !== epoch || mode !== "auto" || pi.getSessionName() !== current) return;
 		apply(name, "auto");
 		mark(entries, 0);
@@ -194,14 +213,16 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 			if (typed) {
 				const name = toAddress(typed);
 				if (!name) return notify(ctx, "That name has no letters or digits. Usage: /rename <name>", "warning");
-				apply(name, "manual");
-				return notify(ctx, `Session renamed to: ${name}`);
+				const unique = uniqueName(name, takenNames(ctx));
+				apply(unique, "manual");
+				const held = nameKey(unique) !== nameKey(name) ? ` ("${name}" is held by another recent session)` : "";
+				return notify(ctx, `Session renamed to: ${unique}${held}`);
 			}
 			const at = epoch;
 			const entries = branch(ctx);
 			const generated = await generate(ctx, entries);
 			if ("problem" in generated) return notify(ctx, `Could not generate a name: ${generated.problem}. Usage: /rename <name>`, "warning");
-			const name = generated.name;
+			const name = uniqueName(generated.name, takenNames(ctx));
 			if (at !== epoch) return;
 			// A generated name puts the session back under automatic naming.
 			apply(name, "auto");

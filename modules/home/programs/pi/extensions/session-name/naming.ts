@@ -67,6 +67,17 @@ export function toAddress(text: string, max = MAX_CHARS): string {
 	return name || [...(words[0] ?? "")].slice(0, max).join("");
 }
 
+// Claude Code adds a random adjective-noun on a collision; a number is easier to type after `@`.
+export function uniqueName(name: string, taken: Iterable<string>, max = MAX_CHARS): string {
+	const keys = new Set([...taken].map(nameKey));
+	if (!keys.has(nameKey(name))) return name;
+	for (let n = 2; ; n++) {
+		const suffix = `-${n}`;
+		const candidate = `${toAddress(name, max - suffix.length)}${suffix}`;
+		if (!keys.has(nameKey(candidate))) return candidate;
+	}
+}
+
 function blocksText(content: unknown): string {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";

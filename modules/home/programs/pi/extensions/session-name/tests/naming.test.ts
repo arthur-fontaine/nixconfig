@@ -13,6 +13,7 @@ import {
 	sanitize,
 	shouldCheck,
 	toAddress,
+	uniqueName,
 } from "../naming.ts";
 
 const user = (text: string, timestamp?: string): EntryLike => ({ type: "message", timestamp, message: { role: "user", content: [{ type: "text", text }] } });
@@ -33,6 +34,13 @@ test("names become lowercase kebab-case addresses cut at a word", () => {
 	const long = toAddress("refactor the authentication middleware for the billing service now");
 	assert.ok(long.length <= MAX_CHARS && !long.endsWith("-"), long);
 	assert.equal(toAddress("a".repeat(60)).length, MAX_CHARS);
+});
+
+test("a name held by another session gets a number", () => {
+	assert.equal(uniqueName("fix-login-bug", ["other"]), "fix-login-bug");
+	assert.equal(uniqueName("fix-login-bug", ["Fix-Login-Bug"]), "fix-login-bug-2");
+	assert.equal(uniqueName("fix-login-bug", ["fix login bug", "fix-login-bug-2"]), "fix-login-bug-3");
+	assert.ok(uniqueName("a".repeat(MAX_CHARS), ["a".repeat(MAX_CHARS)]).length <= MAX_CHARS);
 });
 
 test("replies are read as JSON first, then as a bare name", () => {

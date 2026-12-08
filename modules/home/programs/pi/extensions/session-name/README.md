@@ -40,7 +40,7 @@ Read from Claude Code 2.1.314 (module `chunk-xtsj4e07.js` of the binary):
   `/rename` (`custom-title`) is never redone either, which is why Claude Code's
   names fall behind when the task changes.
 
-What differs here: names are always kebab-case and at most 40 characters, and names follow the task. Names aren't checked for collisions with other sessions: that waits for the hc session-directory adapter (E34).
+What differs here: names are always kebab-case and at most 40 characters, a collision adds `-2`, `-3`, … (easier to type after `@`), and names follow the task.
 
 ## The re-check
 
@@ -58,6 +58,10 @@ After a run settles in a session under automatic naming:
 4. A new name that only adds, drops or reorders words of the current one is a
    keep. A rename that arrives after the person started another prompt is
    dropped and judged again after that run.
+
+Uniqueness: a name is checked against the other Pi sessions of the last 24 hours
+(the intercom extension's directory, read from `~/.pi/agent/sessions`). They
+aren't known to be alive until the hc session-directory adapter (E34).
 
 ## Limits
 
