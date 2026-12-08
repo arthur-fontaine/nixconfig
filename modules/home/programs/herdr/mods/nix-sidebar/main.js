@@ -4,7 +4,7 @@
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand } from "herdr";
+import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
@@ -38,6 +38,7 @@ const base = (p) => String(p).replace(/\/+$/, "").split("/").pop();
 
 export default class Sidebar extends View {
   init(_props, cx) {
+    this.port = props()?.port ?? null; // a test daemon's, else the launchd one
     this.git = {}; // JSON [machine, cwd] -> { common, branch } (branch "" when detached), or null outside git
     this.working = {}; // session address -> working at the last look
     this.trees = {}; // JSON [machine, common dir] -> its worktrees [{ on, path, branch, folder }]
@@ -46,6 +47,7 @@ export default class Sidebar extends View {
     this.checked = {};
     this.checking = new Set();
     this.cards = null; // the kanban daemon's, null while it doesn't answer
+    this.proposals = []; // its proposals, kept for the rows that will show them
     this.hovered = null;
     this.filter = "";
     this.picked = localStorage.getItem("status") ?? "in_progress";
@@ -101,10 +103,11 @@ export default class Sidebar extends View {
     let version = 0;
     for (;;) {
       try {
-        const r = await fetch(`${apiBase()}/state?since=${version}`);
+        const r = await fetch(`${apiBase(this.port)}/state?since=${version}`);
         const s = await r.json();
         if (!r.ok) throw new Error(s?.error ?? `HTTP ${r.status}`);
         this.cards = s.cards;
+        this.proposals = s.proposals ?? [];
         version = s.version;
       } catch {
         this.cards = null;
@@ -263,7 +266,7 @@ export default class Sidebar extends View {
 
   // A card opens in nix-kanban's dialog, as from the Kanban sidebar.
   openCard(card) {
-    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: card.id, column: card.column } });
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: card.id, column: card.column, port: this.port } });
   }
 
   matches(text) { return !this.filter || String(text ?? "").toLowerCase().includes(this.filter); }
@@ -371,7 +374,8 @@ export default class Sidebar extends View {
       .child(this.onTitle(this.picture(row.lead, t, 14, true)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title)))
-        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))
+        .when(Boolean(row.line), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(row.line))))
       .when(this.hovered === id, (e) => e.child(this.onTitle(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t))))
       .when(Boolean(mark), (e) => e.child(this.onTitle(mark))));
   }
@@ -399,7 +403,8 @@ export default class Sidebar extends View {
       .child(this.onTitle(svg(ICON(icon)).size(14).flex_none().text_color(t.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title)))
-        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))
+        .when(Boolean(row.line), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(row.line))))
       .when(Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
   }
 

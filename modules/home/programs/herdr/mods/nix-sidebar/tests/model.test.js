@@ -141,3 +141,46 @@ test("sidebar: a row's second line is its folder's label, then its branch (A18)"
   assert.equal(threadSubLabel("Downloads", ""), "Downloads");
   assert.equal(threadSubLabel(null, null), "");
 });
+
+// One row per thread (phase 3): the card's thread.terminal is its Pi's address.
+const thread = (terminal, extra = {}) => ({ slug: "s", folder: "/c/repo/wt-a", branch: "feat/a", terminal, space: "sp1", session: "x", ...extra });
+const live = (address, status, extra = {}) => ({ ...s(address, status), title: "phase-3-slug", folder: "/c/repo", branch: "main", workers: [], ...extra });
+
+test("sidebar: an In progress card and its Pi session are one row, under the card's column", () => {
+  const b = threadBuckets([live("t1n2", "working", { workers: [{ address: "w1" }] })],
+    [card("k35", "in_progress", { title: "Phase 3", line: "writing tests", thread: thread("t1n2") })]);
+  assert.equal(b.in_progress.length, 1);
+  const r = b.in_progress[0];
+  assert.deepEqual([r.kind, r.address, r.title, r.status, r.branch, r.folder, r.line], ["session", "t1n2", "Phase 3", "working", "feat/a", "/c/repo", "writing tests"]);
+  assert.deepEqual(r.workers.map((w) => w.address), ["w1"]);
+});
+
+test("sidebar: a Review thread whose Pi lives is a Review row only, workers below it", () => {
+  const b = threadBuckets([live("t9", "idle", { workers: [{ address: "w1" }] })], [card("k9", "review", { title: "Done-ish", thread: thread("t9") })]);
+  assert.equal(b.in_progress.length, 0);
+  assert.deepEqual(b.review.map((r) => [r.kind, r.address, r.title, r.workers.length]), [["session", "t9", "Done-ish", 1]]);
+});
+
+test("sidebar: the status line shows for In progress threads only", () => {
+  const b = threadBuckets([live("t9", "idle")], [card("k9", "review", { line: "waiting", thread: thread("t9") })]);
+  assert.equal(b.review[0].line ?? null, null);
+  const c = threadBuckets([], [card("k1", "in_progress", { line: "hi", thread: thread("gone") })]);
+  assert.equal(c.in_progress[0].card.line, "hi");
+});
+
+test("sidebar: a session with no card stays under In progress; a card whose Pi is gone stays a card row", () => {
+  const b = threadBuckets([live("a", "working")], [card("k1", "in_progress", { thread: thread("gone") })]);
+  assert.deepEqual(b.in_progress.map((r) => r.kind), ["session", "card"]);
+});
+
+test("sidebar: a thread that needs you keeps its place and is in Need you once (O8)", () => {
+  const cards = [card("k1", "in_progress", { title: "T1", needsYou: true, thread: thread("a") }), card("k2", "in_progress", { title: "T2", needsYou: true, thread: thread("gone") })];
+  const b = threadBuckets([live("a", "blocked", { seq: 1 })], cards);
+  assert.deepEqual(b.in_progress.map((r) => r.title ?? r.card.title), ["T1", "T2"]);
+  assert.deepEqual(b.need_you.map((r) => r.title ?? r.card.title), ["T1", "T2"]);
+});
+
+test("sidebar: proposals that need you are in Need you", () => {
+  const b = threadBuckets([], [], [], [{ id: "p1", title: "P", needsYou: true }, { id: "p2", title: "Q", needsYou: false }]);
+  assert.deepEqual(b.need_you.map((r) => [r.kind, r.proposal.id]), [["proposal", "p1"]]);
+});
