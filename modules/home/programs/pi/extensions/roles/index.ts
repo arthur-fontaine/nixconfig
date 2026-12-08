@@ -22,7 +22,9 @@ export default function roles(pi: ExtensionAPI) {
 	let applied: { session: string; done: Promise<void> } | undefined;
 	const ready = (ctx: ExtensionContext): Promise<void> => {
 		const session = ctx.sessionManager.getSessionId();
-		if (applied?.session !== session) applied = { session, done: apply(ctx) };
+		// Reported once, not thrown at every turn: what apply() set before failing still holds.
+		if (applied?.session !== session)
+			applied = { session, done: apply(ctx).catch((e) => notify(ctx, `roles: ${(e as Error).message}`, "error")) };
 		return applied.done;
 	};
 
