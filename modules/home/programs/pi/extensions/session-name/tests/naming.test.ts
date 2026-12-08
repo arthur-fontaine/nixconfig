@@ -9,7 +9,6 @@ import {
 	parseReply,
 	POLICY,
 	progress,
-	recentExchange,
 	restoreMode,
 	sanitize,
 	shouldCheck,
@@ -37,7 +36,7 @@ test("names become lowercase kebab-case addresses cut at a word", () => {
 	assert.equal(toAddress("a".repeat(60)).length, MAX_CHARS);
 });
 
-test("a name held by another live session gets a number", () => {
+test("a name held by another session gets a number", () => {
 	assert.equal(uniqueName("fix-login-bug", ["other"]), "fix-login-bug");
 	assert.equal(uniqueName("fix-login-bug", ["Fix-Login-Bug"]), "fix-login-bug-2");
 	assert.equal(uniqueName("fix-login-bug", ["fix login bug", "fix-login-bug-2"]), "fix-login-bug-3");
@@ -86,23 +85,11 @@ test("the condensed conversation is user and assistant text, its tail when long"
 		user("Fix the login bug"),
 		{ type: "message", message: { role: "toolResult", content: [{ type: "text", text: "file contents" }] } },
 		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", name: "read" }, { type: "text", text: "Found it." }] } },
-		{ type: "custom_message", customType: "intercom_message", content: "**From api** please also check logout" },
 		{ type: "custom_message", customType: "other", content: "noise" },
 	];
-	assert.equal(condense(entries), "User: Fix the login bug\nAssistant: Found it.\nMessage from another session: **From api** please also check logout");
+	assert.equal(condense(entries), "User: Fix the login bug\nAssistant: Found it.");
 	assert.ok(condense([user("x".repeat(5000))], 1000).length <= 1000);
 	assert.deepEqual(progress(entries), { prompts: 1, chars: condense(entries, Infinity).length });
-});
-
-test("recent intercom traffic is seen; older traffic is not", () => {
-	const now = Date.parse("2026-10-30T12:00:00Z");
-	const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
-	const call: EntryLike = { type: "message", timestamp: at(2), message: { role: "assistant", content: [{ type: "toolCall", name: "intercom" }] } };
-	const incoming: EntryLike = { type: "custom_message", customType: "intercom_message", timestamp: at(3), content: "hi" };
-	assert.equal(recentExchange([user("a", at(1))], now), false);
-	assert.equal(recentExchange([call, user("a", at(1))], now), true);
-	assert.equal(recentExchange([incoming, assistant("ok", at(1))], now), true);
-	assert.equal(recentExchange([{ ...incoming, timestamp: at(30) }, user("a", at(20))], now), false);
 });
 
 test("the mode survives a resume, and a name given outside the extension is manual", () => {

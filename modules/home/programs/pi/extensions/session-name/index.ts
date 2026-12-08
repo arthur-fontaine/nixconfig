@@ -1,10 +1,12 @@
 // session-name for Pi: Claude Code's /rename, plus names that follow the task. An unnamed session
 // is named after its first run; while it stays in automatic mode, a quiet re-check after later
-// runs renames it only when the task has clearly changed. The names are pi-intercom addresses
-// (`@name message`), so they are short kebab-case, unique among live sessions, and kept stable.
-// See README.md.
+// runs renames it only when the task has clearly changed. The names are what `@name` completes
+// to, so they are short kebab-case and kept stable. See README.md.
 import { appendFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { recentSessions } from "../intercom/sessions.ts";
 import {
 	CHECK_CHARS,
 	type Checkpoint,
@@ -15,13 +17,12 @@ import {
 	type Mode,
 	type ModeEntry,
 	NAMING_CHARS,
-	nameKey,
 	parseReply,
 	POLICY,
 	type Policy,
 	progress,
-	recentExchange,
 	restoreMode,
+	nameKey,
 	shouldCheck,
 	toAddress,
 	uniqueName,
@@ -34,19 +35,6 @@ export const MODEL = "claude-haiku-5-5";
 // A JSON object with a few words in it; claude -p takes 2-3 s.
 const MAX_TOKENS = 256;
 const TIMEOUT_MS = 20_000;
-const LIST_TIMEOUT_MS = 2_000;
-
-const INTERCOM_REGISTER = "intercom:extension-register";
-const INTERCOM_READY = "intercom:extension-registry-ready";
-const INTERCOM_NAMESPACE = "session-name";
-
-interface LiveSession {
-	id: string;
-	name?: string;
-	pid: number;
-	runtimeFallbackAlias?: boolean;
-}
-
 type Completion = { ok: true; text: string } | { ok: false; reason: string };
 
 export interface Deps {
@@ -54,6 +42,8 @@ export interface Deps {
 	// Returns a cancel function. The timer must never keep `pi -p` running.
 	schedule(run: () => void, ms: number): () => void;
 	policy: Policy;
+	// Where Pi keeps its session files. Not Pi's getAgentDir(): the tests run without Pi.
+	sessionsDir: string;
 	log(message: string): void;
 }
 
@@ -66,6 +56,7 @@ function realDeps(): Deps {
 			return () => clearTimeout(timer);
 		},
 		policy: POLICY,
+		sessionsDir: path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "sessions"),
 		log(message) {
 			const file = process.env.PI_SESSION_NAME_DEBUG;
 			if (file) {
@@ -88,7 +79,6 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 	let cancelTimer: (() => void) | undefined;
 	// Names this extension set whose session_info_changed hasn't arrived yet.
 	const ours: string[] = [];
-	let intercom: { listSessions(): Promise<LiveSession[]> } | undefined;
 
 	function notify(ctx: ExtensionContext, text: string, type: "info" | "warning" = "info") {
 		try {
@@ -135,25 +125,14 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		}
 	}
 
-	// The names other live intercom sessions go by; none when intercom isn't loaded or connected.
-	async function takenNames(): Promise<string[]> {
-		if (!intercom) return [];
-		let timer: NodeJS.Timeout | undefined;
+	// The names of the other recent Pi sessions (the intercom extension's directory), until E34's
+	// adapter says which are alive.
+	function takenNames(ctx: ExtensionContext): string[] {
 		try {
-			const sessions = await Promise.race([
-				intercom.listSessions(),
-				new Promise<never>((_, reject) => {
-					timer = setTimeout(() => reject(new Error("timed out")), LIST_TIMEOUT_MS);
-					timer.unref();
-				}),
-			]);
-			const self = process.env.PI_INTERCOM_SESSION_ID;
-			return sessions.flatMap((s) => (s.name && !s.runtimeFallbackAlias && s.pid !== process.pid && s.id !== self ? [s.name] : []));
+			return recentSessions(deps.sessionsDir, deps.now(), ctx.sessionManager.getSessionFile()).map((p) => p.name);
 		} catch (error) {
-			deps.log(`intercom sessions unavailable: ${(error as Error).message}`);
+			deps.log(`session directory unavailable: ${(error as Error).message}`);
 			return [];
-		} finally {
-			clearTimeout(timer);
 		}
 	}
 
@@ -176,7 +155,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		const entries = branch(ctx);
 		const generated = await generate(ctx, entries);
 		if ("problem" in generated) return deps.log(`first name skipped: ${generated.problem}`);
-		const name = uniqueName(generated.name, await takenNames());
+		const name = uniqueName(generated.name, takenNames(ctx));
 		if (at !== epoch || mode !== "auto" || pi.getSessionName()) return;
 		apply(name, "auto");
 		mark(entries, 0);
@@ -192,7 +171,6 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		const verdict = shouldCheck(checkpoint, now, deps.now(), deps.policy);
 		if (verdict === "rebase") return void (checkpoint = { ...now, at: deps.now(), keeps: checkpoint.keeps });
 		if (verdict === "wait") return;
-		if (recentExchange(entries, deps.now(), deps.policy.exchangeQuietMs)) return deps.log("re-check deferred: recent intercom exchange");
 		const at = epoch;
 		const leaf = ctx.sessionManager.getLeafId();
 		const result = await complete(ctx, CHECK_SYSTEM, checkUser(current, condense(entries, CHECK_CHARS)));
@@ -207,7 +185,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		if (decision.kind === "keep") return mark(entries, checkpoint.keeps + 1);
 		// The person started something new while the model answered: judge again after that run.
 		if (ctx.sessionManager.getLeafId() !== leaf || !ctx.isIdle()) return;
-		const name = uniqueName(decision.name, await takenNames());
+		const name = uniqueName(decision.name, takenNames(ctx));
 		if (at !== epoch || mode !== "auto" || pi.getSessionName() !== current) return;
 		apply(name, "auto");
 		mark(entries, 0);
@@ -227,26 +205,6 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		}
 	}
 
-	function registerWithIntercom() {
-		if (intercom) return;
-		try {
-			pi.events.emit(INTERCOM_REGISTER, {
-				namespace: INTERCOM_NAMESPACE,
-				ownerEligible: false,
-				onEvent() {},
-				onReady(channel: { listSessions(): Promise<LiveSession[]> }) {
-					intercom = channel;
-				},
-			});
-		} catch (error) {
-			deps.log(`intercom registration failed: ${(error as Error).message}`);
-		}
-	}
-
-	// Intercom may load before or after this extension: register now, and again when it says it's ready.
-	registerWithIntercom();
-	pi.events.on(INTERCOM_READY, registerWithIntercom);
-
 	pi.registerCommand("rename", {
 		description: "Rename the current conversation",
 		handler: async (args, ctx) => {
@@ -255,16 +213,16 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 			if (typed) {
 				const name = toAddress(typed);
 				if (!name) return notify(ctx, "That name has no letters or digits. Usage: /rename <name>", "warning");
-				const unique = uniqueName(name, await takenNames());
+				const unique = uniqueName(name, takenNames(ctx));
 				apply(unique, "manual");
-				const held = nameKey(unique) !== nameKey(name) ? ` ("${name}" is held by another live session on this machine)` : "";
+				const held = nameKey(unique) !== nameKey(name) ? ` ("${name}" is held by another recent session)` : "";
 				return notify(ctx, `Session renamed to: ${unique}${held}`);
 			}
 			const at = epoch;
 			const entries = branch(ctx);
 			const generated = await generate(ctx, entries);
 			if ("problem" in generated) return notify(ctx, `Could not generate a name: ${generated.problem}. Usage: /rename <name>`, "warning");
-			const name = uniqueName(generated.name, await takenNames());
+			const name = uniqueName(generated.name, takenNames(ctx));
 			if (at !== epoch) return;
 			// A generated name puts the session back under automatic naming.
 			apply(name, "auto");
@@ -288,7 +246,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 			ours.splice(0, i + 1);
 			return;
 		}
-		// Pi's /name, intercom's /alias or another extension: a name given by hand stays.
+		// Pi's /name or another extension: a name given by hand stays.
 		epoch++;
 		stopTimer();
 		mode = event.name ? "manual" : "auto";

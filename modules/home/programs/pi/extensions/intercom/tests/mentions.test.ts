@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressees, matchingPeers, mentionAt, type Peer } from "../mentions.ts";
+import { matchingPeers, mentionAt, type Peer } from "../mentions.ts";
 
 const peers: Peer[] = [
 	{ name: "api-worker", cwd: "/api" },
@@ -27,22 +27,4 @@ test("matchingPeers filters by prefix, named sessions first", () => {
 		matchingPeers(peers, "@API-").map((p) => p.name),
 		["api-worker"],
 	);
-});
-
-test("addressees drops leading mentions and keeps inline ones", () => {
-	assert.deepEqual(addressees("@api-worker run the tests", peers), { to: ["api-worker"], message: "run the tests" });
-	assert.deepEqual(addressees("@api-worker, @research: sync up", peers), { to: ["api-worker", "Research"], message: "sync up" });
-	assert.deepEqual(addressees("can you ask @research, please?", peers), { to: ["Research"], message: "can you ask @research, please?" });
-});
-
-test("addressees ignores unknown names, emails and empty messages", () => {
-	assert.equal(addressees("@src/index.ts explain this", peers), undefined);
-	assert.equal(addressees("write to me@api please", peers), undefined);
-	assert.equal(addressees("@api", peers), undefined);
-	assert.equal(addressees("no mention", peers), undefined);
-});
-
-test("addressees matches whole names only", () => {
-	assert.deepEqual(addressees("@api hi", peers), { to: ["api"], message: "hi" });
-	assert.equal(addressees("@ap hi", peers), undefined);
 });

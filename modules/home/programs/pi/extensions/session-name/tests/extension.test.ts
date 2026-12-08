@@ -1,5 +1,8 @@
-// The extension's wiring against a stand-in for Pi: commands, events, the model and intercom.
+// The extension's wiring against a stand-in for Pi: commands, events, the model.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Deps, MODEL, PROVIDER, sessionName } from "../index.ts";
@@ -9,9 +12,17 @@ import { CHECK_SYSTEM, RENAME_SYSTEM } from "../prompts.ts";
 type Handler = (event: unknown, ctx: unknown) => unknown;
 type Entry = Record<string, unknown> & { type: string };
 
+// The directory of recent sessions: a temporary one, never the real one.
+const agentDir = mkdtempSync(path.join(os.tmpdir(), "session-name-agent-"));
+function otherSession(name: string) {
+	const dir = path.join(agentDir, "sessions", "--proj--");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(path.join(dir, `${name}.jsonl`), [JSON.stringify({ type: "session", cwd: "/x" }), JSON.stringify({ type: "session_info", name })].join("\n"));
+}
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function harness(options: { model?: boolean; intercom?: { name: string; pid: number }[]; idle?: boolean } = {}) {
+function harness(options: { model?: boolean; idle?: boolean } = {}) {
 	const handlers = new Map<string, Handler[]>();
 	const bus = new Map<string, ((data: unknown) => void)[]>();
 	const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
@@ -67,6 +78,7 @@ function harness(options: { model?: boolean; intercom?: { name: string; pid: num
 			getBranch: () => entries,
 			getEntries: () => entries,
 			getLeafId: () => String(entries.length),
+			getSessionFile: () => path.join(agentDir, "sessions", "--proj--", "mine.jsonl"),
 		},
 		modelRegistry: {
 			find: (provider: string, id: string) => (options.model === false ? undefined : { provider, id }),
@@ -79,13 +91,6 @@ function harness(options: { model?: boolean; intercom?: { name: string; pid: num
 		},
 	};
 
-	if (options.intercom) {
-		const sessions = options.intercom.map((s, i) => ({ id: `peer-${i}`, ...s }));
-		pi.events.on("intercom:extension-register", (data) => {
-			(data as { onReady(channel: unknown): void }).onReady({ listSessions: async () => sessions });
-		});
-	}
-
 	const deps: Deps = {
 		now: () => clock,
 		schedule(run) {
@@ -95,6 +100,7 @@ function harness(options: { model?: boolean; intercom?: { name: string; pid: num
 			};
 		},
 		policy: POLICY,
+		sessionsDir: path.join(agentDir, "sessions"),
 		log() {},
 	};
 	sessionName(pi as unknown as ExtensionAPI, deps);
@@ -244,25 +250,7 @@ test("re-checks are debounced, skip small changes, keep on drift and rename on a
 	assert.equal(h.notes.at(-1)!.text, "Session renamed to: add-billing-export (was fix-login-bug)");
 });
 
-test("a re-check waits while an intercom exchange is going on", async () => {
-	const h = harness();
-	await h.emit("session_start", { reason: "startup" });
-	h.replies.push('{"name": "fix-login-bug"}');
-	await h.turn("The login form rejects valid passwords", "Fixed.");
-	await tick();
-	h.advance(POLICY.minIntervalMs);
-	h.entries.push({ type: "custom_message", customType: "intercom_message", content: "**From api** ping", timestamp: new Date(POLICY.minIntervalMs).toISOString() });
-	await h.turn(long("billing export"), long("started"));
-	await h.fire();
-	assert.equal(h.calls.length, 1);
-	h.advance(POLICY.exchangeQuietMs + 1);
-	await h.turn(long("billing csv"), long("more"));
-	h.replies.push('{"action": "keep"}');
-	await h.fire();
-	assert.equal(h.calls.length, 2);
-});
-
-test("a name set with Pi's /name or intercom's /alias turns automatic naming off", async () => {
+test("a name set with Pi's /name turns automatic naming off", async () => {
 	const h = harness();
 	await h.emit("session_start", { reason: "startup" });
 	h.replies.push('{"name": "fix-login-bug"}');
@@ -281,28 +269,15 @@ test("a name set with Pi's /name or intercom's /alias turns automatic naming off
 	assert.equal(h.pending, false);
 });
 
-test("names are unique among live intercom sessions", async () => {
-	const h = harness({ intercom: [{ name: "fix-login-bug", pid: 1 }, { name: "mine", pid: process.pid }] });
+test("names are unique among the other recent sessions", async () => {
+	otherSession("fix-login-bug");
+	const h = harness();
 	await h.emit("session_start", { reason: "startup" });
 	h.replies.push('{"name": "fix-login-bug"}');
 	await h.turn("The login form rejects valid passwords", "Fixed.");
 	await tick();
 	assert.equal(h.name, "fix-login-bug-2");
-	// This process's own entry doesn't count.
-	await h.command("mine");
-	assert.equal(h.name, "mine");
 	await h.command("Fix login bug");
 	assert.equal(h.name, "fix-login-bug-2");
-	assert.equal(h.notes.at(-1)!.text, 'Session renamed to: fix-login-bug-2 ("fix-login-bug" is held by another live session on this machine)');
-});
-
-test("intercom loading after the extension still gets the registration", async () => {
-	const h = harness();
-	h.pi.events.on("intercom:extension-register", (data) => {
-		(data as { onReady(channel: unknown): void }).onReady({ listSessions: async () => [{ id: "p", name: "taken", pid: 1 }] });
-	});
-	h.pi.events.emit("intercom:extension-registry-ready", { version: 1 });
-	await h.emit("session_start", { reason: "startup" });
-	await h.command("taken");
-	assert.equal(h.name, "taken-2");
+	assert.equal(h.notes.at(-1)!.text, 'Session renamed to: fix-login-bug-2 ("fix-login-bug" is held by another recent session)');
 });

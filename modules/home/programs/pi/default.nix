@@ -64,13 +64,6 @@ let
       # Pasted screenshots as [Image #N] markers with clickable links.
       # Patched (see piImageView below), so a local path rather than npm.
       "${piImageView}"
-      # Messages between running sessions. Installed only: extensions/intercom
-      # loads it without its commands and adds the @session mentions.
-      {
-        source = "npm:pi-intercom@0.18.1";
-        extensions = [ ];
-        skills = [ ];
-      }
     ];
   };
   # pi-image-view 0.5.0 with patches/pi-image-view-draft-on-submit.patch: Pi empties the editor
