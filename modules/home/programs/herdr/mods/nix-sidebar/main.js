@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -69,6 +69,8 @@ export default class Sidebar extends View {
         // status:<id>: the bar's pick, by script (in_progress, need_you, review, up_next, backlog, done).
         else if (command.startsWith("status:")) this.pick(command.slice(7));
         // open:<path>: an Idle row's click, by its folder (scripts, checks).
+        // proposal:<pid>:<accept|dismiss>: the override a hover button makes, by script.
+        else if (threadProposalCommand(command)) this.override(threadProposalCommand(command));
         else if (command.startsWith("open:")) {
           const row = this.model().buckets.idle.find((r) => r.path === command.slice(5).replace(/\/+$/, ""));
           if (row) this.openRow(row);
@@ -159,7 +161,18 @@ export default class Sidebar extends View {
       try {
         const r = await exec("git", ["--git-dir", common, "worktree", "list", "--porcelain"], { cwd: common, on });
         const folder = folderOf({ cwd: common, common });
-        this.trees[repo] = r.code === 0 ? threadParseWorktrees(r.stdout).map((w) => ({ ...w, on, folder })) : [];
+        const list = r.code === 0 ? threadParseWorktrees(r.stdout) : [];
+        // Idle's sort key: one call for every branch's last commit; a detached worktree reads its HEAD.
+        const refs = list.length ? await exec("git", ["--git-dir", common, "for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/heads"], { cwd: common, on }).catch(() => null) : null;
+        const dates = refs?.code === 0 ? threadParseBranchDates(refs.stdout) : {};
+        this.trees[repo] = await Promise.all(list.map(async (w) => {
+          let at = w.branch ? dates[w.branch] ?? null : null;
+          if (!w.branch) {
+            const h = await exec("git", ["log", "-1", "--format=%ct"], { cwd: w.path, on }).catch(() => null);
+            at = h?.code === 0 && /^\d+$/.test(h.stdout.trim()) ? Number(h.stdout.trim()) : null;
+          }
+          return { ...w, on, folder, at };
+        }));
         cx.notify();
       } catch { this.trees[repo] ??= []; }
       finally { this.listing.delete(repo); }
@@ -221,6 +234,14 @@ export default class Sidebar extends View {
     cx.stop_propagation();
     if (this.input.value()) this.clearFilter(cx);
     else this.leaveFilter();
+  }
+
+  // Reverses (or decides) a proposal, from judging too (I2); the poll shows the result.
+  async override({ id, to }) {
+    try {
+      const r = await fetch(`${apiBase(this.port)}/proposals/${id}/override`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
+      if (!r.ok) console.log(`override ${id}: ${(await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`}`);
+    } catch (e) { console.log(`override ${id}: ${e?.message ?? e}`); }
   }
 
   runAll(commands) { for (const [name, args] of commands) run(name, args); }
@@ -385,11 +406,33 @@ export default class Sidebar extends View {
   sessionGroup(row, label, t) {
     const focus = threadFocus(row.address, row.workers.map((x) => x.address), focused()?.terminal ?? null);
     const head = this.sessionRow(row, label, focus.get(row.address), t);
-    if (!row.workers.length) return head;
+    return this.family(head, [...row.workers.map((x) => this.workerRow(x, focus.get(x.address), t)), ...this.proposalRows(row, t)], t);
+  }
+
+  // A thread's row and its children (workers, proposals) on one guide line.
+  family(head, kids, t) {
+    if (!kids.length) return head;
     return v_flex().gap(2).child(head)
       .child(v_flex().relative().gap(2)
         .child(div().absolute().top(0).bottom(6).left(16).w(1).bg(t.border))
-        .children(row.workers.map((x) => this.workerRow(x, focus.get(x.address), t))));
+        .children(kids));
+  }
+
+  proposalRows(row, t) { return (row.proposals ?? []).map((p) => this.proposalRow(p, t, true)); }
+
+  // A proposal (A12): its state's mark, its title, the decision in dim words, the judge's reason in
+  // the tooltip; on hover the override its state allows (Accept, Dismiss; both from judging, I2).
+  proposalRow(p, t, child) {
+    const id = `proposal-${p.id}`, icon = p.state === "accepted" ? "circle-check" : p.state === "dismissed" ? "x" : "circle-dashed";
+    const gestures = { accept: ["check", "Accept"], dismiss: ["x", "Dismiss"] };
+    return this.hoverable(id, h_flex().h(28).when(child, (e) => e.pl(32)).when(!child, (e) => e.pl(10)).pr(10).gap(8).items_center().rounded(6)
+      .text_size(12.5).text_color(t.muted).hover((e) => e.bg(t.hover))
+      .tooltip(p.reason || (p.state === "judging" ? "The judge hasn't decided yet" : p.state))
+      .child(svg(ICON(icon)).size(12).flex_none().text_color(t.dim))
+      .child(div().flex_1().min_w(0).truncate().child(p.title))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(threadProposalDecision(p)))
+      .when(this.hovered === id, (e) => e.children(threadProposalGestures(p.state).map((g) =>
+        this.small(`${g}-${p.id}`, gestures[g][0], gestures[g][1], () => this.override({ id: p.id, to: g === "accept" ? "accepted" : "dismissed" }), t)))));
   }
 
   // A card: its title over its project's label (and why it waits, for Up next), its column's mark.
@@ -397,7 +440,7 @@ export default class Sidebar extends View {
     const c = row.card, id = `card-${c.id}`;
     const icon = COLUMNS.find((x) => x.id === c.column)?.icon ?? "circle";
     const sub = [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
-    return this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
+    const head = this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
       .on_click(() => this.openCard(c))
       .child(this.onTitle(svg(ICON(icon)).size(14).flex_none().text_color(t.muted)))
@@ -406,6 +449,7 @@ export default class Sidebar extends View {
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))
         .when(Boolean(row.line), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(row.line))))
       .when(Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
+    return this.family(head, this.proposalRows(row, t), t);
   }
 
   // An Idle row: a space (its folder's mark) or a worktree with nothing open (a branch's), named
@@ -440,7 +484,7 @@ export default class Sidebar extends View {
   model() {
     const terms = terminals();
     const top = threadTopSessions(this.sessions(), terms).map((s) => ({ ...s, workers: threadWorkers(terms, s.address) }));
-    const buckets = threadBuckets(top, this.cards, this.idle(this.sessions()));
+    const buckets = threadBuckets(top, this.cards, this.idle(this.sessions()), this.proposals);
     const rows = buckets[this.picked];
     const labels = folderLabels(rows.map((r) => r.folder).filter(Boolean));
     const label = (r) => (r.folder ? labels.get(r.folder) : null);
@@ -473,7 +517,7 @@ export default class Sidebar extends View {
     setAgentOrder(sessions.map((s) => s.address));
     this.first = shown[0]?.row ?? null;
     const body = shown.map(({ row, label }) => row.kind === "card" ? this.cardRow(row, label, t)
-      : row.kind === "idle" ? this.idleRow(row, label, t) : this.sessionGroup(row, label, t));
+      : row.kind === "idle" ? this.idleRow(row, label, t) : row.kind === "proposal" ? this.proposalRow(row.proposal, t, false) : this.sessionGroup(row, label, t));
     const cardsOnly = !["in_progress", "need_you", "idle"].includes(this.picked);
     const remote = machines().filter((m) => m.name && m.layout === "loading");
     const filled = Boolean(this.input.value());
