@@ -94,6 +94,6 @@ test("the dispatcher's text: the registry commands it uses exist; no edit nor wr
   for (const cmd of ["ls", "add", "set", "proposals", "proposal"]) assert.ok(used.has(cmd), `dispatcher.md doesn't name ${cmd}`);
   for (const cmd of used) assert.ok(exists.has(cmd), `dispatcher.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
   assert.match(text, /herdr-kanban add "<title>" --thread --todo/);
-  assert.equal(frontmatter(file).tools, "[!edit, !write]");
+  assert.equal(frontmatter(file).tools, "[bash, codemode, ask_user_question]");
   assert.match(text, /\{"accept",\s+"reason"\}/);
 });

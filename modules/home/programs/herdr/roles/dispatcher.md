@@ -7,7 +7,9 @@ model: claude-sonnet-5-5
 effort: low
 advisor: off
 compactAt: 40k
-tools: [!edit, !write]
+# An allow-list (U7): bash for the registry, codemode, and asking Arthur; nothing else (no read:
+# it doesn't read code; no MCP tools nor subagents).
+tools: [bash, codemode, ask_user_question]
 # Bash reads and delegates, never writes (U7): only these commands, one at a time (roles extension).
 bash:
   # Look: hc and Herdr, the registry, git without writing, filters for a pipe.

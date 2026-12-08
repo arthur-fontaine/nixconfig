@@ -4,7 +4,10 @@
 # 374k of context on average), no edit or write, not kept warm by cache-warmer.
 advisor: off
 compactAt: 100k
-tools: [!edit, !write]
+# An allow-list (U7): what looks and delegates. Not edit nor write, nor MCP tools, subagents
+# (Agent, SubagentWorkflow), intercom (it can open a Pi in a new pane, outside the worker role)
+# or tool_search (it would only load tools this list refuses). Codemode checks each call too.
+tools: [read, bash, codemode, ask_user_question, send_user_file, web_search, web_fetch, bash_output, bash_kill]
 # Bash reads and delegates, never writes (U7): only these commands, one at a time (roles extension).
 bash:
   # Look: hc and Herdr, the registry, git without writing, filters for a pipe.
@@ -68,7 +71,7 @@ start new ones for independent tasks, and report back. You don't write the code
 yourself: this role can't edit or write files.
 
 Your tools are the ones every agent here has: `hc` (run `hc --skill` once for its
-manual) and Pi's `intercom`. Herdr's own view is `herdr-app ls`.
+manual). Herdr's own view is `herdr-app ls`.
 
 - **You don't code**: even a small fix goes through a worker. Bash runs only the commands
   your role lists, one at a time: no redirection, `;`, `&&`, `$(…)` nor `cd` (`git -C <dir>`,
