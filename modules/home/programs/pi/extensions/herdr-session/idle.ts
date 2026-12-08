@@ -5,17 +5,13 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { readJson } from "./atomic.ts";
-import { refresh } from "./estimate.ts";
-import type { Sources } from "./ledger.ts";
 import { claudeToken, type Deps, poll } from "./poll.ts";
 
 // Pi's own rule for its folder (docs/environment-variables.md), without importing Pi.
 export const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), ".pi", "agent");
 
-export async function tick(deps: Deps, sources?: Sources) {
-	const result = await poll(deps).catch(() => "failed" as const);
-	await refresh({ dir: deps.dir, now: deps.now(), sources }).catch(() => {});
-	return result;
+export function tick(deps: Deps) {
+	return poll(deps).catch(() => "failed" as const);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

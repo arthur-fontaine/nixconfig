@@ -9,8 +9,6 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { claim, readJson, writeAtomic } from "./atomic.ts";
-import { withEstimate } from "./estimate.ts";
-import { appendSample } from "./history.ts";
 import type { Window } from "./usage.ts";
 
 // The endpoint's limit is per login, shared with Claude Code's own /usage, and a 429 locks it
@@ -50,12 +48,8 @@ const files = (dir: string) => ({
 	lock: path.join(dir, "claude-usage.poll.lock"),
 });
 
-// Every write of the usage, from a poll or a response, also lands in the history.
 export function writeUsage(dir: string, record: UsageRecord) {
-	writeAtomic(files(dir).usage, withEstimate(record, dir));
-	try {
-		appendSample(dir, record);
-	} catch {}
+	writeAtomic(files(dir).usage, record);
 }
 
 // The wait after an attempt: the interval, doubled for each failure in a row.

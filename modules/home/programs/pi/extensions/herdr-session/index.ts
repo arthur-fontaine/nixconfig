@@ -2,12 +2,10 @@
 // session file (hc label <terminal> pi.session=<file>), and the Claude usage is kept in
 // ~/.pi/agent/claude-usage.json, account-wide: from each response, and asked of the
 // account at most every 10 min between them (poll.ts); the launchd agent running idle.ts
-// asks the same way while no Pi runs. Each window
-// also carries an estimate of the tokens left, fitted from its history (estimate.ts).
+// asks the same way while no Pi runs.
 import { execFile } from "node:child_process";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { claudeToken, INTERVAL, poll, writeUsage } from "./poll.ts";
-import { refresh } from "./estimate.ts";
 import { usageOf } from "./usage.ts";
 import { HC_TERMINAL, noteParent } from "./hc-terminal.ts";
 
@@ -28,12 +26,7 @@ const slot = globalThis as Record<symbol, NodeJS.Timeout | undefined>;
 function startPolling() {
 	clearInterval(slot[TIMER]);
 	const deps = { dir: getAgentDir(), now: Date.now, token: () => claudeToken(), fetch };
-	// The estimate refreshes after the poll, every few minutes, by one session at a time.
-	const tick = () =>
-		void poll(deps)
-			.catch(() => {})
-			.then(() => refresh({ dir: deps.dir, now: Date.now() }))
-			.catch(() => {});
+	const tick = () => void poll(deps).catch(() => {});
 	// Ticks a few times per interval, at a random phase, so the sessions' claims spread out;
 	// the files decide whether a tick asks.
 	setTimeout(tick, Math.random() * 5000).unref();
