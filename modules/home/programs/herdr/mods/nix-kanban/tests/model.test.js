@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, SIDE_ORDER, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, isFolded, livePending, neighbor, parseNumber, spacedCode, unrecordedSpaces, waitLabel, waitLabels } from "../model.js";
+import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, livePending, neighbor, parseNumber, spacedCode, unrecordedSpaces, waitLabel, waitLabels } from "../model.js";
 
 const card = (id, column, o = {}) => ({ id, column, priority: 1, createdAt: 0, movedAt: 0, startedAt: null, project: null, orchestrator: null, ...o });
 
@@ -77,18 +77,6 @@ test("the board says the same, every reason once", () => {
   assert.deepEqual(waitLabels({ waiting: ["no project picked", "after k2: it is review", "orchestrator busy with K4", "orchestrator is blocked"] }),
     ["needs a project", "waiting: k2", "orchestrator busy"]);
   assert.deepEqual(waitLabels({ waiting: [] }), []);
-});
-
-test("sidebar sections in workflow order", () => {
-  assert.deepEqual(SIDE_ORDER, ["backlog", "todo", "in_progress", "review", "done"]);
-});
-
-test("sidebar sections: Backlog and Done folded until unfolded", () => {
-  assert.equal(isFolded(undefined, "backlog"), true);
-  assert.equal(isFolded(undefined, "done"), true);
-  assert.equal(isFolded({}, "todo"), false);
-  assert.equal(isFolded({ done: false, todo: true }, "done"), false);
-  assert.equal(isFolded({ done: false, todo: true }, "todo"), true);
 });
 
 test("a review summary's first line", () => {

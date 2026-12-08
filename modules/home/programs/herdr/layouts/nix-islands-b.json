@@ -36,39 +36,14 @@
         },
         {
           "id": "sidebar-body",
-          "type": "stack",
+          "type": "block",
           "size": {
             "weight": 1
           },
           "min": 120,
-          "active": "sidebar-tree",
-          "header": {
-            "content": {
-              "mod": "nix-head",
-              "props": {
-                "switcher": true
-              }
-            },
-            "height": 36,
-            "position": "top",
-            "reveal": "always"
-          },
-          "children": [
-            {
-              "id": "sidebar-tree",
-              "type": "block",
-              "content": {
-                "mod": "nix-sidebar"
-              }
-            },
-            {
-              "id": "sidebar-kanban",
-              "type": "block",
-              "content": {
-                "mod": "nix-kanban"
-              }
-            }
-          ]
+          "content": {
+            "mod": "nix-sidebar"
+          }
         },
         {
           "id": "sidebar-footer",

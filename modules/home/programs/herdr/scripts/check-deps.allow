@@ -22,7 +22,7 @@ R5 | modules/home/programs/herdr/mods/nix-changes/main.js | "nix-diff.focus" | E
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
-R5 | modules/home/programs/herdr/mods/nix-kanban/main.js | "nix.orchestrators" | E24 | the key goes with its writers, nix-sidebar and nix-kanban
+R5 | modules/home/programs/herdr/mods/nix-sidebar/main.js | "nix.orchestrators" | E24 | the key goes with its writer, nix-sidebar (nix-new still reads it)
 R5 | modules/home/programs/herdr/mods/nix-menu/main.js | "nix-sidebar.forget" | E24 | leaves with nix-sidebar
 R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.closePending" | E30 | moves under its only writer's name
 R5 | modules/home/programs/herdr/mods/nix-status/main.js | "nix.jumpBack" | E30 | moves under its only writer's name

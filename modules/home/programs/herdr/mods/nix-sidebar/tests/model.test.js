@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -241,4 +241,24 @@ test("sidebar: the proposal command is proposal:<pid>:<accept|dismiss>, as an ov
   assert.deepEqual(threadProposalCommand("proposal:p3:dismiss"), { id: "p3", to: "dismissed" });
   assert.equal(threadProposalCommand("proposal:p3:nope"), null);
   assert.equal(threadProposalCommand("status:x"), null);
+});
+
+test("sidebar: the gestures a card's column allows, two at most (E21)", () => {
+  const to = (c) => threadCardGestures(c).map((g) => [g.id, g.to]);
+  assert.deepEqual(to("todo"), [["start", "in_progress"], ["backlog", "backlog"]]);
+  assert.deepEqual(to("backlog"), [["start", "in_progress"], ["upnext", "todo"]]);
+  assert.deepEqual(to("in_progress"), [["stop", "backlog"]]);
+  assert.deepEqual(to("review"), [["back", "todo"], ["done", "done"]]);
+  assert.deepEqual(to("done"), [["reopen", "todo"]]);
+  assert.deepEqual(to("nope"), []);
+  for (const c of ["todo", "backlog", "in_progress", "review", "done"]) assert.ok(threadCardGestures(c).length <= 2);
+  assert.deepEqual(threadCardGestures("todo").map((g) => g.tip), ["Start", "To backlog"]);
+});
+
+test("sidebar: the card command is card:<id>:<column>, as a move; new is no card", () => {
+  assert.deepEqual(threadCardCommand("card:k3:backlog"), { id: "k3", column: "backlog" });
+  assert.deepEqual(threadCardCommand("card:k3:in_progress"), { id: "k3", column: "in_progress" });
+  assert.equal(threadCardCommand("card:k3:nowhere"), null);
+  assert.equal(threadCardCommand("card::todo"), null);
+  assert.equal(threadCardCommand("new"), null);
 });

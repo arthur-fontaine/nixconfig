@@ -4,10 +4,10 @@ A kanban whose cards start as Pi threads in Herdr, each in a worktree of its pro
 The `nix-kanban` mod is its UI; this folder is the daemon behind it and the
 `herdr-kanban` CLI.
 
-In Herdr, the left sidebar is one of two sidebars, switched at its top (or ⌘⇧K):
-**Repos** (nix-sidebar's tree) or **Kanban**, the cards in sections (In progress,
-Review, To-do, Backlog, Done; click a card to edit it, right-click to move it, drag
-it to another section). ↗ opens the whole board as a tab.
+In Herdr, the left sidebar (nix-sidebar) lists the cards by status, joined to their thread's
+row. Hover a row for its gestures (Start, Stop, To backlog, To Up next, Send back, Done,
+Reopen); click it to open the card's dialog; + beside the filter captures a new card in Up
+next.
 
 A card can carry files of any kind: in its dialog, paste a screenshot (⌘V in the prompt),
 drop files from Finder, or use Attach files. Images show as thumbnails, other files as

@@ -154,6 +154,25 @@ export function threadProposalCommand(command) {
   return m ? { id: m[1], to: m[2] === "accept" ? "accepted" : "dismissed" } : null;
 }
 
+// The gestures a card's column allows (E21), the two a row has room for: id, tip, icon, the
+// column it moves the card to. Review is reached by the thread, never by a gesture.
+const THREAD_GESTURE = {
+  start: { tip: "Start", icon: "play", to: "in_progress" },
+  backlog: { tip: "To backlog", icon: "archive", to: "backlog" },
+  upnext: { tip: "To Up next", icon: "arrow-up", to: "todo" },
+  stop: { tip: "Stop", icon: "square", to: "backlog" },
+  back: { tip: "Send back", icon: "undo-2", to: "todo" },
+  done: { tip: "Done", icon: "check", to: "done" },
+  reopen: { tip: "Reopen", icon: "rotate-ccw", to: "todo" },
+};
+const THREAD_GESTURES = { todo: ["start", "backlog"], backlog: ["start", "upnext"], in_progress: ["stop"], review: ["back", "done"], done: ["reopen"] };
+export const threadCardGestures = (column) => (THREAD_GESTURES[column] ?? []).map((id) => ({ id, ...THREAD_GESTURE[id] }));
+// "card:<id>:<column>", by script: the move a gesture makes.
+export function threadCardCommand(command) {
+  const m = /^card:([^:]+):(backlog|todo|in_progress|review|done)$/.exec(command);
+  return m ? { id: m[1], column: m[2] } : null;
+}
+
 export function threadBuckets(sessions, cards, idle = [], proposals = []) {
   const out = Object.fromEntries(THREAD_STATUSES.map((s) => [s.id, []]));
   const byAddress = new Map(sessions.map((s) => [s.address, s]));
