@@ -41,6 +41,10 @@ function find(node, id) {
   return null;
 }
 
+// These keys were nix.<name> before they took their only writer's name: an old value still
+// persisted in shared.json is read until the next write.
+const sharedOld = (name) => shared("nix-status." + name) ?? shared("nix." + name);
+
 export default class Status extends View {
   init(_props, cx) {
     cx.spawn(async (cx) => {
@@ -77,9 +81,9 @@ export default class Status extends View {
     if (!d) return;
     const { plan, ask, lost } = d;
     // A question left unanswered (cancelled) never runs later: a new close replaces it.
-    setShared("nix.closePending", null);
+    setShared("nix-status.closePending", null);
     if (!ask) { for (const [name, args] of plan.commands) run(name, args); return; }
-    setShared("nix.closePending", plan.commands);
+    setShared("nix-status.closePending", plan.commands);
     openOverlay({ mod: "confirm", kind: "dialog", width: 380, height: 170, props: { ...closeQuestion(plan.scope, lost), command: { name: "nix-status.close-confirmed" } } });
   }
 
@@ -90,8 +94,8 @@ export default class Status extends View {
     // The target is taken from focus now, before anything is awaited.
     if (target) return this.closeTarget(target);
     if (c === "close-confirmed") {
-      const pending = shared("nix.closePending") ?? [];
-      setShared("nix.closePending", null);
+      const pending = shared("nix-status.closePending") ?? [];
+      setShared("nix-status.closePending", null);
       for (const [name, args] of pending) run(name, args);
       return;
     }
@@ -100,7 +104,7 @@ export default class Status extends View {
       const stop = attentionAfter(attentionTargets(list, shared("nix-sidebar.attention")), shared("nix-status.jumpAt"), list.find((a) => a.focused)?.address);
       if (!stop) return;
       const f = focused();
-      if (f?.pane) setShared("nix.jumpBack", f.pane);
+      if (f?.pane) setShared("nix-status.jumpBack", f.pane);
       setShared("nix-status.jumpAt", stop.key);
       if (stop.address) return run("agent.focus", { terminal: stop.address });
       // No live Pi: its row's bucket in the sidebar, then its card (a proposal's: its parent's).
@@ -108,7 +112,7 @@ export default class Status extends View {
       run("nix-sidebar.card-open:" + stop.card);
     } else if (c === "terminal") {
       const ps = panes(), tab = f?.tab;
-      const splits = terminalSplitsLive(shared("nix.terminalSplits"), ps);
+      const splits = terminalSplitsLive(sharedOld("terminalSplits"), ps);
       const step = terminalSplitStep({ panes: ps, tab, focusedPane: f?.pane, splits });
       if (!step) return;
       if (step.focus) return run("pane.focus", { pane: step.focus });
@@ -124,9 +128,9 @@ export default class Status extends View {
         await cx?.sleep(50);
         added = panes().find((p) => p.tab === tab && p.terminal && !before.has(p.pane));
       }
-      setShared("nix.terminalSplits", added?.terminal ? { ...splits, [tab]: added.terminal } : splits);
+      setShared("nix-status.terminalSplits", added?.terminal ? { ...splits, [tab]: added.terminal } : splits);
     } else if (c === "back") {
-      const pane = shared("nix.jumpBack");
+      const pane = sharedOld("jumpBack");
       if (pane && panes().some((p) => p.pane === pane)) run("pane.focus", { pane });
     } else if (c === "dispatch") {
       // A popup from + elsewhere; from a key the pointer could be anywhere, so centered here.
@@ -138,12 +142,12 @@ export default class Status extends View {
       if (top?.code !== 0) return;
       const root = top.stdout.trim();
       // The diff tab already open for this checkout, else a new one.
-      const tab = space?.tabs.find((t) => panes().some((p) => p.tab === t.id && p.mod === "nix-diff" && t.name === "Uncommitted Changes" && shared("nix.diffRoots")?.[t.id] === root));
+      const tab = space?.tabs.find((t) => panes().some((p) => p.tab === t.id && p.mod === "nix-diff" && t.name === "Uncommitted Changes" && sharedOld("diffRoots")?.[t.id] === root));
       if (tab) return run("tab.select", { id: tab.id });
       const before = new Set(space?.tabs.map((t) => t.id));
       run("tab.new", { name: "Uncommitted Changes", mod: "nix-diff", props: { root, on } });
       const added = spaces().find((s) => s.id === space?.id)?.tabs.find((t) => !before.has(t.id));
-      if (added) setShared("nix.diffRoots", { ...(shared("nix.diffRoots") ?? {}), [added.id]: root });
+      if (added) setShared("nix-status.diffRoots", { ...(sharedOld("diffRoots") ?? {}), [added.id]: root });
     } else if (c === "editor") {
       // A GUI editor when one is installed (here only), else Neovim in a tab, on any machine.
       for (const app of on ? [] : ["zed", "zed-preview", "cursor", "code"]) {
@@ -179,7 +183,7 @@ export default class Status extends View {
     const label = (icon, text) => h_flex().gap(5).items_center().child(svg(ICON(icon)).size(12).flex_none().text_color(t.dim)).child(text);
     // A16/O12: in place of "This computer"; the machine stays beside it when it is another one.
     const f = focused(), ps = panes();
-    const step = terminalSplitStep({ panes: ps, tab: f?.tab, focusedPane: f?.pane, splits: shared("nix.terminalSplits") });
+    const step = terminalSplitStep({ panes: ps, tab: f?.tab, focusedPane: f?.pane, splits: sharedOld("terminalSplits") });
     const tip = terminalSplitTip(step, { folder: step?.open?.cwd || space?.folder, machine: space?.machine, key: this.keyOf("nix-status.terminal") });
     const terminal = h_flex().id("terminal").gap(5).items_center().cursor_pointer().tooltip(tip)
       // Its text as bright as the hints' hover while the split is open.
