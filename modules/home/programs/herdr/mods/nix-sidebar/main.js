@@ -4,11 +4,11 @@
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, h_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props } from "herdr";
+import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, theme, layout, setAgentOrder, pickFolder, home, focused, nextCommand, props, notify } from "herdr";
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -71,6 +71,9 @@ export default class Sidebar extends View {
         // open:<path>: an Idle row's click, by its folder (scripts, checks).
         // proposal:<pid>:<accept|dismiss>: the override a hover button makes, by script.
         else if (threadProposalCommand(command)) this.override(threadProposalCommand(command));
+        // card:<id>:<column>: a card's move, by script (what a row's buttons do); new: the capture dialog.
+        else if (threadCardCommand(command)) this.move(threadCardCommand(command));
+        else if (command === "new") this.capture();
         else if (command.startsWith("open:")) {
           const row = this.model().buckets.idle.find((r) => r.path === command.slice(5).replace(/\/+$/, ""));
           if (row) this.openRow(row);
@@ -244,6 +247,28 @@ export default class Sidebar extends View {
     } catch (e) { console.log(`override ${id}: ${e?.message ?? e}`); }
   }
 
+  // A card's move (a row's gesture): the daemon's errors (409, pick a project first) as the dialog notifies them.
+  async move({ id, column }) {
+    try {
+      const r = await fetch(`${apiBase(this.port)}/cards/${id}/move`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ column }) });
+      if (!r.ok) notify({ title: "Kanban", body: (await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`, level: "error" });
+    } catch (e) { notify({ title: "Kanban", body: e?.message ?? String(e), level: "error" }); }
+  }
+
+  // The capture: a new card, in Up next, in the card dialog.
+  capture() {
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: null, column: "todo", port: this.port } });
+  }
+
+  // A card's gestures as row buttons, the two a row has room for. A session's close x takes
+  // the room left (none when the column has two).
+  gestureButtons(row, t) {
+    const c = row.card;
+    const out = c ? threadCardGestures(c.column).map((g) => this.small(`${g.id}-${c.id}`, g.icon, g.tip, () => this.move({ id: c.id, column: g.to }), t)) : [];
+    if (row.kind === "session" && out.length < 2) out.push(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t));
+    return out;
+  }
+
   runAll(commands) { for (const [name, args] of commands) run(name, args); }
 
   // Every live agent session in the window's order (space, tab, pane), the home one left out.
@@ -397,7 +422,7 @@ export default class Sidebar extends View {
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(row.title)))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))
         .when(Boolean(row.line), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(row.line))))
-      .when(this.hovered === id, (e) => e.child(this.onTitle(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t))))
+      .when(this.hovered === id, (e) => e.child(this.onTitle(h_flex().gap(2).children(this.gestureButtons(row, t)))))
       .when(Boolean(mark), (e) => e.child(this.onTitle(mark))));
   }
 
@@ -448,7 +473,8 @@ export default class Sidebar extends View {
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title)))
         .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))
         .when(Boolean(row.line), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(row.line))))
-      .when(Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
+      .when(this.hovered === id, (e) => e.child(this.onTitle(h_flex().gap(2).children(this.gestureButtons(row, t)))))
+      .when(this.hovered !== id && Boolean(c.movedAt), (e) => e.child(this.onTitle(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.movedAt))))));
     return this.family(head, this.proposalRows(row, t), t);
   }
 
@@ -538,6 +564,10 @@ export default class Sidebar extends View {
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { this.clearFilter(cx); this.input.focus(); })
             .child(svg(ICON("x")).size(10)))))
+        .child(div().id("new-card").size(28).flex_none().rounded(6).flex().items_center().justify_center().text_color(t.dim)
+          .hover((x) => x.bg(t.hover).text_color(t.foreground)).active((x) => x.bg(t.selected)).tooltip("New card in Up next")
+          .on_click(() => this.capture())
+          .child(svg(ICON("plus")).size(14)))
         .child(div().id("open-folder").size(28).flex_none().rounded(6).flex().items_center().justify_center().text_color(t.dim)
           .hover((x) => x.bg(t.hover).text_color(t.foreground)).active((x) => x.bg(t.selected)).tooltip("Open a folder or repo")
           .on_click((_e, cx) => cx.spawn(async () => {
