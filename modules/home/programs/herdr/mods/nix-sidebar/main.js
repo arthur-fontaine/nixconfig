@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { apiBase, COLUMNS, ago, waitLabel } from "../nix-kanban/model.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -159,7 +159,18 @@ export default class Sidebar extends View {
       try {
         const r = await exec("git", ["--git-dir", common, "worktree", "list", "--porcelain"], { cwd: common, on });
         const folder = folderOf({ cwd: common, common });
-        this.trees[repo] = r.code === 0 ? threadParseWorktrees(r.stdout).map((w) => ({ ...w, on, folder })) : [];
+        const list = r.code === 0 ? threadParseWorktrees(r.stdout) : [];
+        // Idle's sort key: one call for every branch's last commit; a detached worktree reads its HEAD.
+        const refs = list.length ? await exec("git", ["--git-dir", common, "for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/heads"], { cwd: common, on }).catch(() => null) : null;
+        const dates = refs?.code === 0 ? threadParseBranchDates(refs.stdout) : {};
+        this.trees[repo] = await Promise.all(list.map(async (w) => {
+          let at = w.branch ? dates[w.branch] ?? null : null;
+          if (!w.branch) {
+            const h = await exec("git", ["log", "-1", "--format=%ct"], { cwd: w.path, on }).catch(() => null);
+            at = h?.code === 0 && /^\d+$/.test(h.stdout.trim()) ? Number(h.stdout.trim()) : null;
+          }
+          return { ...w, on, folder, at };
+        }));
         cx.notify();
       } catch { this.trees[repo] ??= []; }
       finally { this.listing.delete(repo); }
