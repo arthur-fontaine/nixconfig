@@ -58,6 +58,12 @@
 # (roles) emits "pi-claude-code:advisor" on pi.events with a model or "off", PI_ADVISOR sets it for
 # the process, and both win over the advisorModel setting; read at each request. Off, Claude Code
 # sends neither the advisor tool nor its "# Advisor Tool" prompt (tests/advisor-request.mjs).
+# patches/pi-claude-code-advisor-replay.patch: later turns replay the first turn's leading system
+# message, which adds Claude Code's advisor tool when it was on. Replayed once the advisor went off
+# (an hc worker's first turn ran before its role turned it off), it referenced a tool the request
+# no longer had, and every turn after the first failed with a 400 ("tool_addition/tool_removal
+# references unknown tool 'advisor'"). When the tools it adds differ from those of Claude Code's
+# own leading message, Claude Code's goes out instead, either way the advisor changed.
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
@@ -81,4 +87,5 @@ pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-live-row.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-incomplete-response.patch}
   patch -d $out -p1 < ${./patches/pi-claude-code-advisor-session.patch}
+  patch -d $out -p1 < ${./patches/pi-claude-code-advisor-replay.patch}
 ''

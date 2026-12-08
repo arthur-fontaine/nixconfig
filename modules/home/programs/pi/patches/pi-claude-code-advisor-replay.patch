@@ -1,0 +1,105 @@
+diff --git a/src/claude-cli.ts b/src/claude-cli.ts
+index 32dfa80..dfe86ec 100644
+--- a/src/claude-cli.ts
++++ b/src/claude-cli.ts
+@@ -869,6 +869,24 @@ export function restoreToolResults(body: Buffer, frames: NativeFrame[]): Buffer
+   return changed ? Buffer.from(JSON.stringify(payload)) : body;
+ }
+ 
++/** The tool_addition/tool_removal blocks of some system messages, as a comparable key. */
++function toolChanges(messages: unknown[]): string {
++  const changes: string[] = [];
++  for (const message of messages) {
++    const content = (message as NativeRequestMessage | null)?.content;
++    if (!Array.isArray(content)) continue;
++    for (const block of content as Array<Record<string, unknown>>) {
++      if (block?.type !== "tool_addition" && block?.type !== "tool_removal") continue;
++      changes.push(`${block.type}:${String((block.tool as Record<string, unknown> | undefined)?.name)}`);
++    }
++  }
++  return changes.join("\n");
++}
++
++function sameToolChanges(recorded: unknown[], fresh: unknown[]): boolean {
++  return toolChanges(recorded) === toolChanges(fresh);
++}
++
+ export function rewriteInitialRequest(
+   body: Buffer,
+   prefix: unknown[] | undefined,
+@@ -890,9 +908,14 @@ export function rewriteInitialRequest(
+   if (initialSystemMessages?.length && messages) {
+     let systemEnd = 1;
+     while (messages[systemEnd]?.role === "system") systemEnd += 1;
+-    messages.splice(1, systemEnd - 1, ...(structuredClone(initialSystemMessages) as NativeRequestMessage[]));
+-
+-    const initialText = initialSystemMessages
++    // The recorded messages add the tools Claude Code had then (its advisor). Once that set
++    // changed (the advisor turned off or on), the recorded ones would reference a tool the
++    // request lacks, which the API refuses, or leave out one it has: Claude Code's own go out.
++    const fresh = messages.slice(1, systemEnd);
++    const replay = sameToolChanges(initialSystemMessages, fresh) ? initialSystemMessages : fresh;
++    messages.splice(1, systemEnd - 1, ...(structuredClone(replay) as NativeRequestMessage[]));
++
++    const initialText = replay
+       .map((message) => contentText((message as NativeRequestMessage).content))
+       .join("\n");
+     while (messages.at(-1)?.role === "system") {
+diff --git a/tests/claude-cli.test.ts b/tests/claude-cli.test.ts
+index bda0c8a..9459758 100644
+--- a/tests/claude-cli.test.ts
++++ b/tests/claude-cli.test.ts
+@@ -450,3 +450,53 @@ test("thinking after an advisor call goes back where it was, not to the head of
+   const out = JSON.parse(restoreThinking(body, frames).toString("utf8"));
+   assert.deepEqual(out.messages[1].content, [first, use, result, later, text]);
+ });
++
++// A turn's carrier keeps Claude Code's leading system message for later turns to replay. With
++// the advisor on it adds the advisor tool (and its prompt); replayed after the advisor went off
++// (a role applied after the first turn, a model Claude Code won't pair) the API refused it:
++// "tool_addition/tool_removal references unknown tool 'advisor'".
++const advisorOn = {
++  role: "system",
++  content: [
++    { type: "text", text: "environment\n# Advisor Tool\ncall advisor()" },
++    { type: "tool_addition", tool: { type: "tool_reference", name: "advisor" }, cache_control: { type: "ephemeral", ttl: "1h" } },
++  ],
++};
++const advisorOff = { role: "system", content: [{ type: "text", text: "environment" }] };
++const replayed = (recorded: unknown[], fresh: unknown) => {
++  const canonical = [{ type: "text", text: "brief" }];
++  const body = {
++    messages: [
++      { role: "user", content: canonical },
++      fresh,
++      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read", input: {} }] },
++      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "result" }] },
++    ],
++  };
++  return JSON.parse(
++    rewriteInitialRequest(Buffer.from(JSON.stringify(body)), undefined, canonical, recorded).toString("utf8"),
++  ) as { messages: Array<{ role: string; content: unknown }> };
++};
++const toolRefs = (messages: Array<{ content: unknown }>) =>
++  messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => /^tool_(addition|removal)$/u.test(b.type));
++
++test("a recorded advisor isn't replayed once the advisor is off", () => {
++  const rewritten = replayed([advisorOn], advisorOff);
++  assert.deepEqual(toolRefs(rewritten.messages), []);
++  assert.equal(JSON.stringify(rewritten.messages).includes("# Advisor Tool"), false);
++  assert.equal(((rewritten.messages[1]?.content as Array<{ text?: string }>)[0]?.text), "environment");
++});
++
++test("an advisor turned on after the first turn keeps Claude Code's advisor message", () => {
++  const rewritten = replayed([advisorOff], advisorOn);
++  assert.deepEqual(toolRefs(rewritten.messages).map((b) => b.tool.name), ["advisor"]);
++  assert.equal(JSON.stringify(rewritten.messages).includes("# Advisor Tool"), true);
++});
++
++test("the recorded system message is still replayed while the advisor stays the same", () => {
++  const recorded = structuredClone(advisorOn);
++  (recorded.content[0] as { text: string }).text = "environment as first sent\n# Advisor Tool\ncall advisor()";
++  const rewritten = replayed([recorded], advisorOn);
++  assert.equal(((rewritten.messages[1]?.content as Array<{ text?: string }>)[0]?.text), "environment as first sent\n# Advisor Tool\ncall advisor()");
++  assert.deepEqual(toolRefs(rewritten.messages).map((b) => b.tool.name), ["advisor"]);
++});
