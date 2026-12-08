@@ -58,6 +58,8 @@ test("a command is read as the shell's words; anything but one program with lite
 	assert.deepEqual(commandWords('send t1 "Report to $PARENT_ID or ${PARENT_ID}, \\"done\\""'), { stages: [["send", "t1", 'Report to $PARENT_ID or ${PARENT_ID}, "done"']] });
 	assert.deepEqual(commandWords("status --json | grep -c x"), { stages: [["status", "--json"], ["grep", "-c", "x"]] });
 	assert.deepEqual(commandWords("a \\\n b ''"), { stages: [["a", "b", ""]] });
+	// As bash: a line continuation joins the word around it.
+	assert.deepEqual(commandWords("git log --out\\\nput=f"), { stages: [["git", "log", "--output=f"]] });
 	for (const bad of ["echo x > f", "echo x >> f", "cat < f", "cat <<EOF", "a; b", "a && b", "a || b", "a &", "echo `id`", "echo $(id)",
 		'echo "$(id)"', 'echo "`id`"', 'echo "${X:-y}"', "echo $HOME", "ls *.ts", "ls a?", "ls [ab]", "echo {a,b}", "(a)", "a |& b", "a |", "| a",
 		"a\nb", "a # c", "'open", '"open', "a\\", ""]) {
@@ -80,6 +82,8 @@ test("a pattern's words: * one word, ** any number, * inside a word, [optional] 
 	assert.ok(commandMatches("run --cwd * worker *", words('run --cwd "$PWD" worker x')));
 	assert.ok(!commandMatches("git status", words('git "$SUB"')));
 	assert.ok(!commandMatches("git --o*", words('git "--o$X"')));
+	// ...and to exclude, it matches anything: it could expand to the excluded word.
+	assert.ok(commandMatches("git ** --output* **", words('git log "$X"'), true));
 });
 
 test("bash: patterns allow, !patterns exclude, every pipe stage is checked; no list, any command", () => {
@@ -88,6 +92,9 @@ test("bash: patterns allow, !patterns exclude, every pipe stage is checked; no l
 	assert.equal(bashRefusal(role, "git status -sb"), undefined);
 	assert.equal(bashRefusal(role, "git -C /w log --oneline | grep fix"), undefined);
 	assert.match(bashRefusal(role, "git log --output=f") ?? "", /excluded/);
+	assert.match(bashRefusal(role, 'git log "--output=$HOME/f"') ?? "", /excluded/);
+	assert.match(bashRefusal(role, "git log --out\\\nput=f") ?? "", /excluded/);
+	assert.equal(bashRefusal(role, 'git log "$X"'.replace("$X", "--oneline")), undefined);
 	assert.match(bashRefusal(role, "git commit -m x") ?? "", /isn't in the list/);
 	assert.match(bashRefusal(role, "git log | sed -i s/a/b/ f") ?? "", /sed -i s\/a\/b\/ f isn't in the list/);
 	assert.match(bashRefusal(role, "git status > f") ?? "", /redirection/);

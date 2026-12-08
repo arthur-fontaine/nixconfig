@@ -164,9 +164,9 @@ export function commandWords(command: string): { stages: string[][] } | { error:
 		} else if (c === "\\") {
 			if (i + 1 >= command.length) return { error: "a trailing backslash" };
 			const n = command[++i];
-			// A line continuation is a space; any other escaped character is itself.
-			if (n === "\n") end();
-			else word = (word ?? "") + n;
+			// A line continuation disappears, joining what's around it (`--out\⏎put` is --output);
+			// any other escaped character is itself.
+			if (n !== "\n") word = (word ?? "") + n;
 		} else if (c === "'") {
 			const close = command.indexOf("'", i + 1);
 			if (close < 0) return { error: "an unclosed quote (')" };
@@ -245,22 +245,24 @@ export function commandPattern(pattern: string): string[][] {
 }
 
 // A word with a variable in it ($HC_X in double quotes) is known only once the shell expands it:
-// it matches a whole-word * and nothing more precise.
-const wordMatches = (p: string, w: string) =>
+// to allow, it matches a whole-word * and nothing more precise; to exclude, it matches anything
+// ("--output=$HOME/f" could be any word).
+const wordMatches = (p: string, w: string, excluding = false) =>
 	p === "*" ||
-	(!w.includes("$") && (p.includes("*") ? new RegExp(`^${p.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(w) : p === w));
+	(w.includes("$") ? excluding : (p.includes("*") ? new RegExp(`^${p.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(w) : p === w));
 
-function wordsMatch(p: string[], w: string[], i = 0, j = 0): boolean {
+function wordsMatch(p: string[], w: string[], excluding: boolean, i = 0, j = 0): boolean {
 	if (i === p.length) return j === w.length;
 	if (p[i] === "**") {
-		for (let k = j; k <= w.length; k++) if (wordsMatch(p, w, i + 1, k)) return true;
+		for (let k = j; k <= w.length; k++) if (wordsMatch(p, w, excluding, i + 1, k)) return true;
 		return false;
 	}
-	return j < w.length && wordMatches(p[i], w[j]) && wordsMatch(p, w, i + 1, j + 1);
+	return j < w.length && wordMatches(p[i], w[j], excluding) && wordsMatch(p, w, excluding, i + 1, j + 1);
 }
 
-/** Whether a pattern (see commandPattern) matches a command's words. */
-export const commandMatches = (pattern: string, words: string[]) => commandPattern(pattern).some((p) => wordsMatch(p, words));
+/** Whether a pattern (see commandPattern) matches a command's words; excluding: for a !pattern. */
+export const commandMatches = (pattern: string, words: string[], excluding = false) =>
+	commandPattern(pattern).some((p) => wordsMatch(p, words, excluding));
 
 /**
  * Why the role doesn't let bash run this command, or undefined when it does. The bash list works
@@ -276,7 +278,7 @@ export function bashRefusal(role: Pick<Role, "bash">, command: unknown): string 
 	const allowed = role.bash.filter((p) => !p.startsWith("!"));
 	for (const words of read.stages) {
 		const shown = words.join(" ");
-		if (excluded.some((p) => commandMatches(p, words))) return `${shown} is excluded`;
+		if (excluded.some((p) => commandMatches(p, words, true))) return `${shown} is excluded`;
 		if (allowed.length === 0 ? excluded.length === 0 : !allowed.some((p) => commandMatches(p, words))) return `${shown} isn't in the list`;
 	}
 	return undefined;
