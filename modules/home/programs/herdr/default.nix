@@ -131,8 +131,6 @@ let
     "cmd-shift-o" = "nix-status.editor";
     # ⇧ as in "find in the project"; ⌘F stays find-in-file for the editor.
     "cmd-shift-f" = "nix-sidebar.filter";
-    # Switches the sidebar: Repos ⇄ Kanban, two sidebars in one place.
-    "cmd-shift-k" = "nix-status.kanban";
     # The terminal split under the session (the status bar's Terminal).
     "ctrl-shift-s" = "nix-status.terminal";
   };

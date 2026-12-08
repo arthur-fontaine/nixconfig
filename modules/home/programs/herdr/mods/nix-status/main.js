@@ -100,12 +100,6 @@ export default class Status extends View {
       const f = focused();
       if (f?.pane) setShared("nix.jumpBack", f.pane);
       run("agent.focus", { terminal: target.address });
-    } else if (c === "kanban") {
-      // The sidebar shows Repos or Kanban (the stack in layouts/nix.json): the other one,
-      // bringing back a hidden sidebar on Kanban.
-      const kanban = find(layout(), "sidebar-body")?.active === "sidebar-kanban";
-      if (find(layout(), "sidebar")?.hidden) { run("layout.show", { id: "sidebar" }); if (kanban) return; }
-      run("layout.select", { stack: "sidebar-body", child: kanban ? "sidebar-tree" : "sidebar-kanban" });
     } else if (c === "terminal") {
       const ps = panes(), tab = f?.tab;
       const splits = terminalSplitsLive(shared("nix.terminalSplits"), ps);
