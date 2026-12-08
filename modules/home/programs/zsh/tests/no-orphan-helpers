@@ -18,7 +18,12 @@ sed -e "s|^export ZSHRCD=.*|export ZSHRCD=$d|" -e "s|~/.config/zsh/zsh_plugins.z
 # A marker in the command, so only this check's shells are counted (and cleaned up).
 marker="no-orphan-helpers-$$-$RANDOM"
 # A pty, as a tab has: the instant prompt only starts on a terminal.
-ZDOTDIR=$dir script -q /dev/null /bin/zsh -lic ": $marker; sleep 1" >/dev/null 2>&1 || true
+# The program still gets the terminal and its output shows (what a tab needs).
+ZDOTDIR=$dir script -q "$dir/typescript" /bin/zsh -lic "[ -t 0 ] && [ -t 1 ] && echo tty-ok; : $marker; sleep 1" >/dev/null 2>&1 || true
+if ! grep -aq tty-ok "$dir/typescript"; then
+  echo "FAIL: zsh -lic didn't give its program a terminal, or its output didn't show" >&2
+  exit 1
+fi
 sleep 1
 left=$(pgrep -f "$marker" || true)
 if [ -n "$left" ]; then
