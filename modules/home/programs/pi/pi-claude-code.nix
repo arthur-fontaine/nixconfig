@@ -62,8 +62,9 @@
 # message, which adds Claude Code's advisor tool when it was on. Replayed once the advisor went off
 # (an hc worker's first turn ran before its role turned it off), it referenced a tool the request
 # no longer had, and every turn after the first failed with a 400 ("tool_addition/tool_removal
-# references unknown tool 'advisor'"). When the tools it adds differ from those of Claude Code's
-# own leading message, Claude Code's goes out instead, either way the advisor changed.
+# references unknown tool 'advisor'"). When it adds a tool the request doesn't declare, Claude
+# Code's own leading message goes out instead (tests/advisor-replay.mjs: advisor on then off, off
+# then on, on then on, the last replayed as first sent).
 pkgs.runCommand "pi-claude-code-70abb65-patched" { } ''
   cp -r ${
     pkgs.fetchFromGitHub {
