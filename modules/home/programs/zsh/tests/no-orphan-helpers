@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# A shell that only runs a command (zsh -lic, as every Herdr tab starts its program) must not
+# leave processes behind. Powerlevel10k's instant prompt forks helpers that only its first
+# prompt cleans up: in such a shell they outlived it, two per tab.
+# usage: no-orphan-helpers [zshrc [zshrc.d [zsh_plugins.txt]]]   (default: this repo's; needs antidote's
+# plugin cache, which the activation fills)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+rc=${1:-$here/../zshrc}
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+# This repo's zshrc.d too, in place of the deployed one the zshrc names.
+d=${2:-$here/../zshrc.d}
+# And this repo's plugin list, bundled as the activation does.
+plugins=${3:-$here/../zsh_plugins.txt}
+/bin/zsh -c 'source "$1" && antidote bundle < "$2"' zsh /opt/homebrew/opt/antidote/share/antidote/antidote.zsh "$plugins" > "$dir/plugins.zsh"
+sed -e "s|^export ZSHRCD=.*|export ZSHRCD=$d|" -e "s|~/.config/zsh/zsh_plugins.zsh|$dir/plugins.zsh|g" -e "s|~/.config/zsh/zsh_plugins.txt|$plugins|g" "$rc" > "$dir/.zshrc"
+# A marker in the command, so only this check's shells are counted (and cleaned up).
+marker="no-orphan-helpers-$$-$RANDOM"
+# A pty, as a tab has: the instant prompt only starts on a terminal.
+ZDOTDIR=$dir script -q /dev/null /bin/zsh -lic ": $marker; sleep 1" >/dev/null 2>&1 || true
+sleep 1
+left=$(pgrep -f "$marker" || true)
+if [ -n "$left" ]; then
+  echo "FAIL: zsh -lic left $(echo "$left" | wc -l | tr -d ' ') process(es) behind: $(echo $left)" >&2
+  kill $left 2>/dev/null || true
+  exit 1
+fi
+echo "ok: zsh -lic left nothing behind"

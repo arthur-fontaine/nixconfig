@@ -12,6 +12,12 @@ export ZSHRCD=~/.config/zsh/zshrc.d
 # shell that only runs a command (zsh -lic) never pays for completions.
 zstyle ':plugin:ez-compinit' 'use-cache' yes
 
+# Whether this shell will show a prompt: not one that only runs a command (zsh -lic, how Herdr
+# starts a tab's program). Powerlevel10k is loaded only then (zsh_plugins.txt): loading it forks
+# two helper shells that only its first prompt cleans up, so every tab left two orphans behind
+# (tests/no-orphan-helpers).
+has-prompt() { [[ -z $ZSH_EXECUTION_STRING ]] }
+
 # Activate Antidote
 source /opt/homebrew/opt/antidote/share/antidote/antidote.zsh
 
