@@ -3,7 +3,7 @@
 // model.js (byColumn), whose imports it drops.
 import { byColumn } from "../nix-kanban/model.js";
 import { attentionList } from "../_lib/attention.js";
-import { folderRepoRoot } from "../_lib/folder.js";
+import { folderOf, folderRepoRoot } from "../_lib/folder.js";
 
 // The status bar (A15): In progress, Need you, Review, then the board's order.
 export const THREAD_STATUSES = [
@@ -123,16 +123,38 @@ export function threadIdleCommands(row) {
   return [["space.new", { folder: row.path, machine: row.on ?? "", tab: "Pi", argv: ["pi"] }]];
 }
 
-// Rows by status (O8, O9). sessions: live agent sessions in the window's order ({ address,
-// status, seq, ... }); cards: the daemon's. In progress is every session (one that needs you
-// keeps its place there) and the cards In progress; Need you is jump's list; the rest are cards.
-export function threadBuckets(sessions, cards, idle = []) {
+// Rows by status (O8, O9): one row per thread. sessions: live agent sessions in the window's
+// order ({ address, status, seq, workers, ... }); cards: the daemon's; proposals: its too.
+// A card's thread.terminal is its Pi's address: that session is the card's row, under the card's
+// column, with the card's title and branch and the session's state, click and workers. A
+// session no card owns stays under In progress (reversible: it'd be unreachable otherwise), and
+// a card whose Pi is gone is a plain card row. Need you is jump's list, plus the cards and
+// proposals that wait for you.
+export function threadBuckets(sessions, cards, idle = [], proposals = []) {
   const out = Object.fromEntries(THREAD_STATUSES.map((s) => [s.id, []]));
-  const session = (s) => ({ kind: "session", ...s });
-  out.in_progress.push(...sessions.map(session));
-  out.need_you.push(...attentionList(sessions).map(session));
+  const byAddress = new Map(sessions.map((s) => [s.address, s]));
+  const owned = new Set();
+  const cardRow = (card) => {
+    const folder = threadCardFolder(card);
+    const s = card.thread?.terminal ? byAddress.get(card.thread.terminal) : null;
+    if (!s) return { kind: "card", card, folder, line: card.column === "in_progress" ? card.line || null : null };
+    owned.add(s.address);
+    return { kind: "session", ...s, card, title: card.title, folder: folder ?? s.folder ?? (card.thread.folder ? folderOf({ cwd: card.thread.folder }) : null),
+      branch: card.thread.branch || s.branch || null, line: card.column === "in_progress" ? card.line || null : null };
+  };
   const col = byColumn(cards ?? []);
-  for (const [column, id] of Object.entries(THREAD_CARD_STATUS)) out[id].push(...col[column].map((card) => ({ kind: "card", card, folder: threadCardFolder(card) })));
+  const rows = {};
+  for (const [column, id] of Object.entries(THREAD_CARD_STATUS)) rows[id] = col[column].map(cardRow);
+  const joined = new Map([...Object.values(rows).flat()].filter((r) => r.kind === "session").map((r) => [r.address, r]));
+  out.in_progress.push(...sessions.filter((s) => !owned.has(s.address)).map((s) => ({ kind: "session", ...s })));
+  for (const [id, list] of Object.entries(rows)) out[id].push(...list);
+  const listed = new Set();
+  for (const s of attentionList(sessions)) {
+    listed.add(s.address);
+    out.need_you.push(joined.get(s.address) ?? { kind: "session", ...s });
+  }
+  for (const r of Object.values(rows).flat()) if (r.kind === "card" ? r.card.needsYou : r.card.needsYou && !listed.has(r.address)) out.need_you.push(r);
+  for (const p of proposals ?? []) if (p.needsYou) out.need_you.push({ kind: "proposal", proposal: p });
   out.idle.push(...idle);
   return out;
 }
