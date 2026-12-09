@@ -16,7 +16,6 @@ R2 | modules/home/programs/pi/default.nix | HC_TERMINAL_ID:-pid | permanent | wi
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
-R5 | modules/home/programs/herdr/mods/nix-menu/main.js | "nix-sidebar.forget" | E24 | leaves with nix-sidebar
 
 R6 | modules/home/programs/pi/extensions/browser/index.ts | "../remote-control/api.ts" | E36 | the shared files move to pi/extensions/_shared
 R6 | modules/home/programs/pi/extensions/browser/index.ts | "../image-view/kitty.ts" | E36 | kitty.ts moves to pi/extensions/_shared

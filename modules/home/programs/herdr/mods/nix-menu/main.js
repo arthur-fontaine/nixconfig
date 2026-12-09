@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, setShared, home } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, home } from "herdr";
 import { wtOrchestrator } from "../_lib/worktree.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -63,7 +63,6 @@ function items(p, git) {
         // The project's orchestrator stays unless asked: the kanban dispatches to it.
         ...(tg.spaces?.length ? [["Close worktrees", "project.close", { spaces: tg.spaces }]] : []),
         ...(tg.project ? [["Close worktrees and project chat", "project.close", { spaces: [...(tg.spaces ?? []), tg.project] }]] : []),
-        ...(!tg.spaces?.length && !tg.project ? [["Hide from the list", "project.forget", { key: tg.key }]] : []),
       ];
     case "space":
       return [
@@ -88,7 +87,7 @@ function items(p, git) {
 const isClose = (command) => command.endsWith(".close") || command.includes(".close-");
 
 function menuIcon(command) {
-  const name = command === "orchestrator" ? "radio" : command.endsWith(".close") || command.includes(".close-") ? "x" : command === "project.forget" ? "minus" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "split-right" : command === "pane.zoom" ? "zoom" : "terminal";
+  const name = command === "orchestrator" ? "radio" : command.endsWith(".close") || command.includes(".close-") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "split-right" : command === "pane.zoom" ? "zoom" : "terminal";
   return `mods/nix-head/icons/${name}.svg`;
 }
 
@@ -120,13 +119,8 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    // Closing a project's worktrees is one close (one question at most); hiding it from the
-    // list is its own item, offered only when nothing of it is open.
+    // Closing a project's worktrees is one close (one question at most).
     if (it[1] === "project.close") return run(`nix-status.close-spaces:${it[2].spaces.join(",")}`);
-    if (it[1] === "project.forget") {
-      setShared("nix-sidebar.forget", { key: it[2].key, n: Date.now() });
-      return;
-    }
     // The worktree's orchestrator: the one in the space, else a new one named after its folder.
     if (it[1] === "orchestrator") {
       const space = spaces().find((s) => s.id === it[2].space) ?? null;
