@@ -124,6 +124,8 @@ let
   # is always shown, so it runs them.
   keys.global = {
     "cmd-shift-n" = "nix-status.dispatch"; # new worktree
+    # A quick thread: no project, no worktree (⌘⇧N is the new worktree, taken).
+    "ctrl-shift-n" = "nix-sidebar.quick";
     "cmd-j" = "nix-status.jump";
     "cmd-shift-j" = "nix-status.back";
     "cmd-shift-b" = "nix-status.worktrees";

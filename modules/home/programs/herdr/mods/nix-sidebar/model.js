@@ -12,6 +12,7 @@ export const THREAD_STATUSES = [
   { id: "review", name: "Review" },
   { id: "up_next", name: "Up next" },
   { id: "backlog", name: "Backlog" },
+  { id: "no_project", name: "No project" },
   { id: "done", name: "Done" },
   { id: "idle", name: "Idle" },
 ];
@@ -173,6 +174,26 @@ export function threadCardCommand(command) {
   return m ? { id: m[1], column: m[2] } : null;
 }
 
+// A quick-thread (E23) is a card with a quick object (no project, no worktree). Its state, as
+// model.json names them: cleared and moved leave the sidebar; the others are one of these words.
+export const threadIsQuick = (c) => Boolean(c?.quick) && typeof c.quick === "object";
+export function threadQuickState(c) {
+  const q = c.quick;
+  if (q.clearedAt) return "cleared";
+  if (c.needsYou) return "needs you";
+  if (q.answeredAt === null || q.answeredAt === undefined) return "running";
+  return q.kept ? "kept" : "answered";
+}
+// Keep: the one gesture a quick-thread has, once it has answered and isn't kept.
+export const threadQuickGestures = (c) => (threadQuickState(c) === "answered" ? [{ id: "keep", tip: "Keep: never clear this thread", icon: "pin" }] : []);
+// "quick:keep:<id>", by script: what the Keep gesture does.
+export function threadQuickCommand(command) {
+  const m = /^quick:keep:([^:]+)$/.exec(command);
+  return m ? { id: m[1] } : null;
+}
+// "No project": the quick-threads not cleared, newest first.
+const threadQuickCards = (cards) => (cards ?? []).filter((c) => threadIsQuick(c) && !c.quick.clearedAt).sort((a, b) => b.createdAt - a.createdAt);
+
 export function threadBuckets(sessions, cards, idle = [], proposals = []) {
   const out = Object.fromEntries(THREAD_STATUSES.map((s) => [s.id, []]));
   const byAddress = new Map(sessions.map((s) => [s.address, s]));
@@ -184,12 +205,13 @@ export function threadBuckets(sessions, cards, idle = [], proposals = []) {
     const s = card.thread?.terminal ? byAddress.get(card.thread.terminal) : null;
     if (!s) return { kind: "card", card, folder, proposals: kids.get(card.id) ?? [], line: card.column === "in_progress" ? card.line || null : null };
     owned.add(s.address);
-    return { kind: "session", ...s, card, proposals: kids.get(card.id) ?? [], title: card.title, folder: folder ?? s.folder ?? (card.thread.folder ? folderOf({ cwd: card.thread.folder }) : null),
-      branch: card.thread.branch || s.branch || null, line: card.column === "in_progress" ? card.line || null : null };
+    return { kind: "session", ...s, card, proposals: kids.get(card.id) ?? [], title: card.title, folder: threadIsQuick(card) ? null : folder ?? s.folder ?? (card.thread.folder ? folderOf({ cwd: card.thread.folder }) : null),
+      branch: threadIsQuick(card) ? null : card.thread.branch || s.branch || null, line: card.column === "in_progress" ? card.line || null : null };
   };
-  const col = byColumn(cards ?? []);
+  const col = byColumn((cards ?? []).filter((c) => !threadIsQuick(c)));
   const rows = {};
   for (const [column, id] of Object.entries(THREAD_CARD_STATUS)) rows[id] = col[column].map(cardRow);
+  rows.no_project = threadQuickCards(cards).map(cardRow);
   const joined = new Map([...Object.values(rows).flat()].filter((r) => r.kind === "session").map((r) => [r.address, r]));
   out.in_progress.push(...sessions.filter((s) => !owned.has(s.address)).map((s) => ({ kind: "session", ...s })));
   for (const [id, list] of Object.entries(rows)) out[id].push(...list);

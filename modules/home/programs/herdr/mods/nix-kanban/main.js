@@ -1,7 +1,8 @@
 // The kanban: cards that start as Pi threads, each in a worktree of its project, through the
 // herdr-kanban daemon (modules/home/programs/herdr/kanban, its local API on 127.0.0.1:7742).
 // One mod, two dialogs, by props (nix-sidebar opens the dialogs):
-//   { edit, column }  the card dialog (edit: a card id, or null for a new card)
+//   { edit, column, project }  the card dialog (edit: a card id, or null for a new card; project: its key, picked)
+//   { quick: true }    the quick-thread composer: a question, no project, started at once
 //   { settings: true } MCP on/off, pairing code, paired agents, scheduler limits
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
@@ -61,12 +62,13 @@ export default class Kanban extends View {
     this.port = p.port ?? null;
     this.base = apiBase(this.port);
     // The sidebar's gestures, capture and pairing toast are nix-sidebar's: this mod is the dialogs (and the board tab).
-    this.mode = p.settings ? "settings" : "edit";
+    this.mode = p.settings ? "settings" : p.quick ? "quick" : "edit";
     this.state = null;
     this.offline = false;
     this.version = 0;
     this.error = null;
     if (this.mode === "edit") this.initEditor(p);
+    if (this.mode === "quick") this.initQuick();
     if (this.mode === "settings") this.fields = null;
     cx.spawn(async (cx) => this.poll(cx));
   }
@@ -179,7 +181,7 @@ export default class Kanban extends View {
     this.staged = new Set();
     this.copying = 0;
     this.token = Math.random().toString(36).slice(2, 8);
-    this.project = null;
+    this.project = p.project ?? null;
     this.priority = 1;
     this.column = p.column === "backlog" ? "backlog" : "todo";
     // What the card needs: what the fields showed when filled (`sized`), to send only what changed.
@@ -190,6 +192,33 @@ export default class Kanban extends View {
     this.other = InputState.new({ placeholder: "another…" });
     this.other.on("submit", (_e, cx) => this.addOther(cx));
     this.loaded = this.cardId === null;
+  }
+
+  // The quick-thread composer: one field; Ask sends it and the daemon starts the thread at once.
+  initQuick() {
+    this.question = TextareaState.new({ placeholder: "Ask anything: no project, no worktree, just a conversation", rows: 5 });
+    this.question.set_soft_wrap(true);
+  }
+
+  ask(cx) {
+    const prompt = this.question.value().trim();
+    if (!prompt) { this.error = "Write a question first."; cx.notify(); return; }
+    this.act(cx, "POST", "/quick", { prompt }, () => this.closeDialog());
+  }
+
+  renderQuick(t) {
+    const frame = (el) => el.px(10).rounded(6).border_1().border_color(t.input).bg(t.background).text_color(t.foreground);
+    return v_flex().id("quick").size_full().p(18).gap(12).bg(t.popover).text_size(13).text_color(t.foreground)
+      .child(h_flex().gap(10).items_center()
+        .child(div().flex_1().text_size(15).font_semibold().child("Quick thread"))
+        .child(div().text_size(11).text_color(t.dim).child("cleared after 3 days answered, unless kept")))
+      .child(frame(Textarea.new(this.question).py(8).text_size(12.5)))
+      .when(Boolean(this.error), (e) => e.child(div().text_size(12).text_color(t.blocked).child(this.error)))
+      .child(div().flex_1())
+      .child(h_flex().gap(8).items_center()
+        .child(div().flex_1())
+        .child(this.button("cancel", "Cancel", () => this.closeDialog(), t))
+        .child(this.button("ask", "Ask", (cx) => this.ask(cx), t, { primary: true, disabled: !this.state })));
   }
 
   fillEditor(s, cx) {
@@ -517,6 +546,6 @@ export default class Kanban extends View {
 
   render() {
     const t = theme();
-    return this.mode === "settings" ? this.renderSettings(t) : this.renderEditor(t);
+    return this.mode === "settings" ? this.renderSettings(t) : this.mode === "quick" ? this.renderQuick(t) : this.renderEditor(t);
   }
 }

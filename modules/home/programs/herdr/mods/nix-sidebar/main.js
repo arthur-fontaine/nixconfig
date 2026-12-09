@@ -10,7 +10,7 @@ import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
 import { convBusy } from "../../conventions/status.js";
 import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../_lib/cards.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -25,7 +25,7 @@ function placeOf(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((x) => x.id));
   return ps.find((p) => tabs.has(p.tab) && p.terminal && p.cwd)?.cwd || s.folder || null;
 }
-const EMPTY = { in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet.", idle: "Nothing idle." };
+const EMPTY = { no_project: "No quick thread.", in_progress: "Nothing running.", need_you: "Nothing needs you.", review: "Nothing to review.", up_next: "Nothing next.", backlog: "Nothing waits.", done: "Nothing done yet.", idle: "Nothing idle." };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -76,6 +76,14 @@ export default class Sidebar extends View {
         // card:<id>:<column>: a card's move, by script (what a row's buttons do); new: the capture dialog.
         else if (threadCardCommand(command)) this.move(threadCardCommand(command));
         else if (command === "new") this.capture();
+        // quick: the quick-thread composer (⌃⇧N); quick:keep:<id>: Keep, by script.
+        else if (command === "quick") this.openQuick();
+        else if (threadQuickCommand(command)) this.keep(threadQuickCommand(command).id);
+        // new-in:<path>: the + of an Idle row, by its folder (scripts, checks).
+        else if (command.startsWith("new-in:")) {
+          const row = this.model().buckets.idle.find((r) => r.path === command.slice(7).replace(/\/+$/, ""));
+          if (row) this.newIn(row);
+        }
         // settings: the kanban's settings dialog (MCP, pairing code, paired agents, limits).
         else if (command === "settings") this.openSettings();
         // card-open:<id>: a card's dialog, as a right-click on its row opens it.
@@ -296,10 +304,36 @@ export default class Sidebar extends View {
     openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: null, column: "todo", port: this.port } });
   }
 
+  // The composer of a quick thread (E23): a question, no project, started at once.
+  openQuick() {
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 560, height: 300, props: { quick: true, port: this.port } });
+  }
+
+  // Keep: an answered quick-thread is never cleared. The daemon refuses it before the answer.
+  async keep(id) {
+    try {
+      const r = await fetch(`${apiBase(this.port)}/cards/${id}/keep`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!r.ok) notify({ title: "Kanban", body: (await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`, level: "error" });
+    } catch (e) { notify({ title: "Kanban", body: e?.message ?? String(e), level: "error" }); }
+  }
+
+  // The project an Idle row belongs to, as the daemon keys it: [machine, git common dir].
+  projectOf(row) {
+    const common = this.git[JSON.stringify([row.on ?? null, row.path])]?.common;
+    return common ? JSON.stringify([row.on ?? null, common]) : null;
+  }
+
+  // + on a project's row: the card dialog with that project picked, so the thread is its.
+  newIn(row) {
+    const project = this.projectOf(row);
+    openOverlay({ mod: "nix-kanban", kind: "dialog", width: 600, height: 760, props: { edit: null, column: "todo", project, port: this.port } });
+  }
+
   // A card's gestures as row buttons, the two a row has room for. A session's close x takes
   // the room left (none when the column has two).
   gestureButtons(row, t) {
     const c = row.card;
+    if (c && threadIsQuick(c)) return threadQuickGestures(c).map((g) => this.small(`${g.id}-${c.id}`, g.icon, g.tip, () => this.keep(c.id), t));
     const out = c ? threadCardGestures(c.column).map((g) => this.small(`${g.id}-${c.id}`, g.icon, g.tip, () => this.move({ id: c.id, column: g.to }), t)) : [];
     if (row.kind === "session" && out.length < 2) out.push(this.small(`close-${row.address}`, "x", "Close", () => run(`nix-status.close-pane:${row.pane}`), t));
     return out;
@@ -449,7 +483,7 @@ export default class Sidebar extends View {
 
   // A session: its name over its folder's label and its branch, its state at the end.
   sessionRow(row, label, state, t) {
-    const sub = threadSubLabel(label, row.branch);
+    const sub = row.card && threadIsQuick(row.card) ? threadQuickState(row.card) : threadSubLabel(label, row.branch);
     const id = `session-${row.address}`, mark = this.status(t, row.status);
     return this.hoverable(id, this.focusBg(h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer(), state, t)
       .on_click(() => this.openRow(row))
@@ -504,7 +538,7 @@ export default class Sidebar extends View {
   cardRow(row, label, t) {
     const c = row.card, id = `card-${c.id}`;
     const icon = COLUMNS.find((x) => x.id === c.column)?.icon ?? "circle";
-    const sub = [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
+    const sub = threadIsQuick(c) ? threadQuickState(c) : [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
     const head = this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
       .on_click(() => this.openCard(c))
@@ -529,7 +563,9 @@ export default class Sidebar extends View {
       .child(this.onTitle(svg(ICON(row.space ? "folder" : "git-branch")).size(14).flex_none().text_color(t.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(row.space ? t.foreground : t.muted).child(row.title)))
-        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub)))));
+        .when(Boolean(sub), (e) => e.child(div().truncate().text_size(11).text_color(t.dim).child(sub))))
+      // + on a repo's row: a new thread of that project (its card dialog, the project picked).
+      .when(this.hovered === `idle-${row.key}` && Boolean(this.projectOf(row)), (e) => e.child(this.onTitle(this.small(`new-${row.key}`, "plus", "New thread in this project", () => this.newIn(row), t)))));
   }
 
   // A worker hc started: a click peeks at it. Its mark under its session's title (pl 32), as the

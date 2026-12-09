@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
 
 test("sidebar: the bar's statuses, in A15's order", () =>
-  assert.deepEqual(THREAD_STATUSES.map((x) => x.name), ["In progress", "Need you", "Review", "Up next", "Backlog", "Done", "Idle"]));
+  assert.deepEqual(THREAD_STATUSES.map((x) => x.name), ["In progress", "Need you", "Review", "Up next", "Backlog", "No project", "Done", "Idle"]));
 
 test("sidebar: every live session is In progress, one that needs you there too (O8)", () => {
   const b = threadBuckets([s("a", "working"), s("b", "blocked", 2), s("c", null), s("d", "done", 5)], []);
@@ -18,7 +18,7 @@ test("sidebar: cards go to the status of their column; To-do is Up next (O9)", (
   const cards = [card("k1", "in_progress"), card("k2", "review"), card("k3", "todo"), card("k4", "backlog"), card("k5", "done")];
   const b = threadBuckets([], cards);
   assert.deepEqual(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.map((r) => r.card.id)])),
-    { in_progress: ["k1"], need_you: [], review: ["k2"], up_next: ["k3"], backlog: ["k4"], done: ["k5"], idle: [] });
+    { in_progress: ["k1"], need_you: [], review: ["k2"], up_next: ["k3"], backlog: ["k4"], no_project: [], done: ["k5"], idle: [] });
 });
 
 const wt = (path, branch, on = null) => ({ on, path, branch, folder: "/c/repo" });
@@ -261,4 +261,36 @@ test("sidebar: the card command is card:<id>:<column>, as a move; new is no card
   assert.equal(threadCardCommand("card:k3:nowhere"), null);
   assert.equal(threadCardCommand("card::todo"), null);
   assert.equal(threadCardCommand("new"), null);
+});
+
+const quick = (id, q = {}, extra = {}) => card(id, "in_progress", { quick: { kept: false, answeredAt: null, clearedAt: null, ...q }, ...extra });
+
+test("sidebar: quick-threads are under No project, not in a column; cleared ones are gone (E23)", () => {
+  const cards = [quick("q1", {}, { createdAt: 1 }), quick("q2", { answeredAt: 5 }, { createdAt: 2 }), quick("q3", { clearedAt: 9, answeredAt: 5 }, { column: "done" }), card("k1", "in_progress")];
+  const b = threadBuckets([], cards);
+  assert.deepEqual(b.no_project.map((r) => r.card.id), ["q2", "q1"]);
+  assert.deepEqual(b.in_progress.map((r) => r.card.id), ["k1"]);
+  assert.deepEqual(b.done, []);
+});
+
+test("sidebar: a quick-thread's state in the model's words, Keep only once answered (E23)", () => {
+  assert.equal(threadQuickState(quick("a")), "running");
+  assert.equal(threadQuickState(quick("a", {}, { needsYou: true })), "needs you");
+  assert.equal(threadQuickState(quick("a", { answeredAt: 1 })), "answered");
+  assert.equal(threadQuickState(quick("a", { answeredAt: 1, kept: true })), "kept");
+  assert.deepEqual(threadQuickGestures(quick("a")).map((g) => g.id), []);
+  assert.deepEqual(threadQuickGestures(quick("a", { answeredAt: 1 })).map((g) => g.id), ["keep"]);
+  assert.deepEqual(threadQuickGestures(quick("a", { answeredAt: 1, kept: true })), []);
+  assert.deepEqual(threadQuickCommand("quick:keep:k7"), { id: "k7" });
+  assert.equal(threadQuickCommand("quick:keep:"), null);
+  assert.equal(threadIsQuick(card("k1", "todo")), false);
+  assert.equal(threadIsQuick({ quick: null }), false);
+});
+
+test("sidebar: a quick-thread whose Pi runs is its session's row, with no folder label (E23)", () => {
+  const c = quick("q1", { answeredAt: 1 }, { thread: { terminal: "a", folder: "/h/.herdr/threads/q", branch: null } });
+  const b = threadBuckets([s("a", "done")], [c]);
+  assert.equal(b.no_project[0].kind, "session");
+  assert.equal(b.no_project[0].folder, null);
+  assert.deepEqual(b.in_progress, []);
 });
