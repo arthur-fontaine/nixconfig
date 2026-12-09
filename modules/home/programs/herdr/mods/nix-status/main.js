@@ -3,8 +3,8 @@
 //   jump      the next that needs you: agents blocked, then done; cards and proposals that wait; then
 //             cards in Review (from nix-sidebar's registry digest); repeated, it moves on
 //   back      where jump came from
-//   dispatch  new worktree: a branch, then Pi or a terminal in it
-//   worktree  the worktree dialog (new), worktrees (open)
+//   resume    pick a worktree or branch, then resume a Pi session or start in it (nix-new)
+//   worktrees the worktree dialog (open)
 //   review    the diff of the focused checkout, in the middle
 //   editor    the focused checkout in Zed, else $VISUAL's GUI editor, else a Neovim tab
 //   terminal  a terminal split under the selected session, in its folder: opens it, goes to it,
@@ -133,11 +133,11 @@ export default class Status extends View {
     } else if (c === "back") {
       const pane = sharedOld("jumpBack");
       if (pane && panes().some((p) => p.pane === pane)) run("pane.focus", { pane });
-    } else if (c === "dispatch") {
+    } else if (c === "resume") {
       // A popup from + elsewhere; from a key the pointer could be anywhere, so centered here.
       openOverlay({ mod: "nix-new", kind: "dialog", width: 360, height: 404, props: { space: space?.id, folder: cwd, machine: on } });
-    } else if (c === "worktree" || c === "worktrees") {
-      openOverlay({ mod: "nix-worktree", kind: "dialog", ...(c === "worktrees" ? { width: 560, height: 480 } : { width: 480, height: 300 }), props: { space: space?.id, folder: cwd, action: c === "worktrees" ? "open" : "new" } });
+    } else if (c === "worktrees") {
+      openOverlay({ mod: "nix-worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: cwd, action: "open" } });
     } else if (c === "review") {
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
       if (top?.code !== 0) return;
@@ -170,7 +170,7 @@ export default class Status extends View {
 
   // The key hints: [[keys, label, action]].
   hints() {
-    return [["nix-status.dispatch", "New worktree"], ["nix-status.jump", "Needs you"], ["app.palette", "Commands"]]
+    return [["nix-sidebar.quick", "Quick thread"], ["nix-status.jump", "Needs you"], ["app.palette", "Commands"]]
       .flatMap(([a, label]) => (this.keyOf(a) ? [[this.keyOf(a), label, a]] : []));
   }
 

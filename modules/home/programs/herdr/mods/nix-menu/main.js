@@ -1,7 +1,7 @@
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "project" | "global", target }. A project's target is
 // the sidebar's repo: { key, spaces (its worktrees' open spaces), project (its orchestrator's
-// space, or null), newProps (nix-new's, for its +) }. Every close goes through nix-status,
+// space, or null) }. Every close goes through nix-status,
 // which asks only when something would be lost.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
@@ -59,7 +59,6 @@ function items(p, git) {
       ];
     case "project":
       return [
-        ["New worktree", "worktree", { action: "new-project", props: tg.newProps }],
         // The project's orchestrator stays unless asked: the kanban dispatches to it.
         ...(tg.spaces?.length ? [["Close worktrees", "project.close", { spaces: tg.spaces }]] : []),
         ...(tg.project ? [["Close worktrees and project chat", "project.close", { spaces: [...(tg.spaces ?? []), tg.project] }]] : []),
@@ -68,7 +67,7 @@ function items(p, git) {
       return [
         ["Rename", "space.rename", { id: tg.id }],
         ...(git ? [["Orchestrator", "orchestrator", { space: tg.id, top: git.top }]] : []),
-        ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
+        ...(git ? [["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git?.kind === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Close", `nix-status.close-space:${tg.id}`, {}],
       ];
@@ -128,9 +127,7 @@ export default class Menu extends View {
       for (const [name, args] of wtOrchestrator({ space, label: top.replace(/\/+$/, "").split("/").pop(), folder: top, home: home(), machine: space?.machine ?? null })) run(name, args);
       return;
     }
-    if (it[1] === "worktree" && it[2].action === "new-project") return openOverlay({ mod: "nix-new", kind: "dialog", width: 360, height: 404, props: it[2].props });
-    if (it[1] === "worktree" && it[2].action === "new") openOverlay({ mod: "nix-new", kind: "dialog", width: 360, height: 404, props: { space: it[2].space } });
-    else if (it[1] === "worktree") openOverlay({ mod: "nix-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 480, height: 300 }), props: it[2] });
+    if (it[1] === "worktree") openOverlay({ mod: "nix-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 480, height: 300 }), props: it[2] });
     else run(it[1], it[2]);
   }
 

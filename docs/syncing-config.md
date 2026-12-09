@@ -171,12 +171,13 @@ What the `nix` layout adds to Herdr's `main`:
 
 - Worktrees follow the repo's convention (`mods/_lib/repo.js`): beside a bare clone (`repo/.bare`, as `git bclone`), else where the repo's worktrees already are, else `~/.herdr/worktrees`. A branch on origin is tracked, a new one starts from origin's default branch, and removing one can delete its branch (checked when merged) and prunes.
 - One sidebar on the left (`nix-sidebar`): repos, their worktrees, each worktree's tabs (agents by their Pi session name), what needs you pinned on top, a filter, and each repo's worktrees without a space folded under it.
-- New worktree (+ on a repo, ⌘⇧N): a branch, then Pi or a terminal in it. + on a worktree starts Pi or a terminal there.
+- New worktrees are the registry's: a thread's card makes its own (+ on an Idle repo row, ⌃⇧N for a quick thread with none). ⌘⇧N picks a worktree or a branch without one, then resumes a Pi session or starts one in it; + on a worktree does the same there.
 - Files opens a file in Neovim in its own tab. Changes is laid out like Zed's git panel, with the branch's PR or MR (`gh`/`glab`), and opens diffs in the middle (`nix-diff`).
 
 | Key | Does |
 | --- | --- |
-| ⌘⇧N | New worktree: a branch, then Pi or a terminal in it |
+| ⌘⇧N | Pick a worktree or branch, then resume a Pi session or start in it |
+| ⌃⇧N | A quick thread: a question, no project, no worktree |
 | ⌘J / ⌘⇧J | The agent that needs you (blocked, then done) / back |
 | ⌘⇧B | Open a worktree (local, or a branch on origin) |
 | ⌘⇧R | The diff of the focused checkout |

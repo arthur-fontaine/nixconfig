@@ -52,7 +52,7 @@
       "sidebar.js"
     ];
   };
-  # The + popover: an open or idle worktree, or a new one, then Pi or a terminal.
+  # The + popover: an open or idle worktree, or a branch without one, then a Pi session (new or resumed) or a terminal.
   nix-new = {
     conventions = [ "pi-sessions.js" ];
     shared = [

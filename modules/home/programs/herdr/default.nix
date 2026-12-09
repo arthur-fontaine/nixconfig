@@ -123,8 +123,9 @@ let
   # taken from typing) except ⌃⇧S, which a terminal no longer receives. nix-status
   # is always shown, so it runs them.
   keys.global = {
-    "cmd-shift-n" = "nix-status.dispatch"; # new worktree
-    # A quick thread: no project, no worktree (⌘⇧N is the new worktree, taken).
+    # Pick a worktree or branch, then resume one of its Pi sessions or start in it (nix-new).
+    "cmd-shift-n" = "nix-status.resume";
+    # A quick thread: no project, no worktree.
     "ctrl-shift-n" = "nix-sidebar.quick";
     "cmd-j" = "nix-status.jump";
     "cmd-shift-j" = "nix-status.back";

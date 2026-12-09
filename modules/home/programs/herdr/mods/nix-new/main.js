@@ -1,6 +1,6 @@
 // The + popover, in two levels. Level 1 picks where: a worktree of the project already open, one
-// git knows but nothing has open, a branch without a worktree yet (local, or only on origin), or
-// a new one named here. Level 2 picks what, in that worktree: a
+// git knows but nothing has open, or a branch without a worktree yet (local, or only on origin).
+// New branches are the registry's (a thread's card), not made here. Level 2 picks what, in that worktree: a
 // new Pi session, a terminal, or one of its past Pi sessions to resume (an open one is focused).
 // Typing on level 1 also searches the sessions of every worktree of the project.
 // Props: { repo?, name?, folder?, machine?, space?, level?, path?, branch?, worktrees? } (level 2 opens on `space`, or `path`;
@@ -8,7 +8,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, panes, exec, home, knownAgents, keys, window } from "herdr";
-import { repoOf, createWorktree, defaultBranch, remoteOnly, slug } from "../_lib/repo.js";
+import { repoOf, createWorktree, remoteOnly } from "../_lib/repo.js";
 import { isProjectSpace, wtOrchestrator } from "../_lib/worktree.js";
 import { CONV_SESSION_AWK, convParseTitle, convSessionDirName, convSessionHidden } from "../../conventions/pi-sessions.js";
 
@@ -95,7 +95,7 @@ export default class New extends View {
     this.name = p.name ?? null;
     this.trees = p.worktrees ?? undefined;
     this.branches = []; // branches without a checkout, once read
-    this.repo = undefined; this.from = null; this.userHome = null;
+    this.repo = undefined; this.userHome = null;
     this.query = ""; this.sel = null; this.busy = false; this.error = "";
     // Sessions by worktree path: undefined while read, then newest first.
     this.sessions = new Map();
@@ -114,7 +114,7 @@ export default class New extends View {
       f.on("submit", (e, cx) => (e?.shift && this.here ? this.terminal() : this.go(cx)));
       return f;
     };
-    this.where = field("Worktree, or a new branch name");
+    this.where = field("Worktree, branch or session");
     this.what = field("Session, or what to start");
     this.emptyAt = 0;
     this.handle = cx.focus_handle();
@@ -133,8 +133,6 @@ export default class New extends View {
       if (!this.repo) return;
       if (this.trees === undefined) { this.trees = await checkouts(this.repo.main, this.on); cx.notify(); }
       this.branches = await branchesOf(this.repo.main, this.on, this.trees).catch(() => []);
-      cx.notify();
-      this.from = await defaultBranch(git(this.on), this.repo.main).catch(() => null);
       cx.notify();
       // Level 1's search reaches every worktree's sessions: read them after the list shows.
       for (const w of this.trees ?? []) await this.loadSessions(w.path, cx);
@@ -199,7 +197,7 @@ export default class New extends View {
     return space ? { space: space.id, tab: p.tab, status: p.status } : null;
   }
 
-  // Level 1: [{ kind: "create" | "open" | "checkout" | "session", ... }] by group, filtered.
+  // Level 1: [{ kind: "open" | "checkout" | "branch" | "session", ... }] by group, filtered.
   model1() {
     const ps = panes();
     const q = this.query.toLowerCase();
@@ -213,17 +211,15 @@ export default class New extends View {
     // Outside git, the space itself is the one place to start something.
     if (this.repo === null && this.space0) open.push({ kind: "open", space: this.space0, branch: this.space0.name, path: this.folder, at: 0 });
     const match = (r) => !q || r.branch.toLowerCase().includes(q);
-    const exact = trees.some((w) => (w.branch ?? "") === this.query) || this.branches.some((b) => b.branch === this.query);
     // A few recent ones on their own; every match (up to 30) while typing.
     const branches = this.branches.filter(match).slice(0, q ? 30 : 8).map((b) => ({ kind: "branch", ...b }));
-    const create = this.repo && this.query && slug(this.query) && !exact ? [{ kind: "create", name: this.query }] : [];
     const sessions = [];
     if (q) {
       for (const w of trees) for (const s of this.sessions.get(w.path) ?? [])
         if (s.label.toLowerCase().includes(q)) sessions.push({ kind: "session", ...s, branch: w.branch ?? base(w.path) });
       sessions.sort((a, b) => b.at - a.at).splice(20);
     }
-    return { create, open: open.filter(match), idle: idle.filter(match), branches, sessions };
+    return { open: open.filter(match), idle: idle.filter(match), branches, sessions };
   }
 
   // Level 2: the two actions, then the worktree's sessions (40, or every match while typing).
@@ -238,7 +234,7 @@ export default class New extends View {
   items() {
     if (this.here) { const m = this.model2(); return [...m.actions, ...(m.sessions ?? [])]; }
     const m = this.model1();
-    return [...m.create, ...m.open, ...m.idle, ...m.branches, ...m.sessions];
+    return [...m.open, ...m.idle, ...m.branches, ...m.sessions];
   }
 
   // The row ↵ acts on: the one moved to, else the space this was opened for, else the first.
@@ -324,8 +320,8 @@ export default class New extends View {
       this.enter({ space: null, path: target.path, branch: target.branch }, cx);
       return this.follow(target.path, cx);
     }
-    // A new branch (create), or one that has no worktree yet (branch): a worktree for it.
-    const name = target.kind === "branch" ? target.branch : target.name;
+    // A branch that has no worktree yet: a worktree for it.
+    const name = target.branch;
     this.busy = name; this.error = ""; cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -375,20 +371,9 @@ export default class New extends View {
   }
 
   row(r, on, t) {
-    const el = this.shell(r.kind === "create" ? "create" : r.kind === "session" ? `s-${r.file}` : r.kind === "branch" ? `b-${r.branch}` : `row-${r.path ?? r.kind}`, on, t)
+    const el = this.shell(r.kind === "session" ? `s-${r.file}` : r.kind === "branch" ? `b-${r.branch}` : `row-${r.path ?? r.kind}`, on, t)
       .on_click((_e, cx) => this.go(cx, r));
     const hint = (text) => div().flex_none().text_size(11).text_color(t.dim).child(text);
-    if (r.kind === "create") {
-      const root = this.repo?.root ?? "";
-      const tilde = this.userHome && root.startsWith(this.userHome) ? `~${root.slice(this.userHome.length)}` : root;
-      const sub = this.error || `${tilde}/${slug(r.name)}${this.from ? ` · from origin/${this.from}` : ""}`;
-      return el.h(40)
-        .child(svg(ICON("plus")).size(13).flex_none().text_color(t.muted))
-        .child(v_flex().flex_1().min_w(0)
-          .child(h_flex().text_size(12.5).text_color(t.foreground).child("Create worktree ").child(div().font_medium().truncate().child(r.name)))
-          .child(div().text_size(11).text_color(this.error ? t.blocked : t.dim).text_ellipsis_start().child(this.busy === r.name ? "Creating…" : sub)))
-        .child(hint("↵"));
-    }
     if (r.kind === "pi")
       return el.h(30).text_size(12.5).text_color(t.foreground).child(this.tile(t, true)).child(div().flex_1().child(`New ${this.agent?.name ?? "Pi"} session`)).child(hint("↵"));
     if (r.kind === "orchestrator")
@@ -444,11 +429,10 @@ export default class New extends View {
     }
     if (this.repo === undefined || (this.repo && this.trees === undefined)) return [this.note("…", t.dim, t)];
     const m = this.model1();
-    m.create.forEach(add);
     if (m.open.length) { rows.push(this.label(this.query ? "Matching" : "Open", t)); m.open.forEach(add); }
     if (m.idle.length) { rows.push(this.label(this.query && !m.open.length ? "Matching" : "Worktrees", t)); m.idle.forEach(add); }
     if (m.branches.length) { rows.push(this.label("Branches without a worktree", t)); m.branches.forEach(add); }
-    if (this.error && !m.create.length) rows.push(this.note(this.error, t.blocked, t));
+    if (this.error) rows.push(this.note(this.error, t.blocked, t));
     if (m.sessions.length) { rows.push(this.label("Sessions", t)); m.sessions.forEach(add); }
     if (this.repo === null) rows.push(this.note(`${this.folder ?? "This folder"} isn't in a git repository`, t.blocked, t));
     else if (!list.length) rows.push(this.note(`No worktree named ${this.query}`, t.dim, t));
@@ -458,7 +442,7 @@ export default class New extends View {
   render() {
     const t = theme();
     const name = this.name ?? this.repo?.name ?? (this.folder ? base(this.folder) : "");
-    const key = shortcut("nix-status.dispatch");
+    const key = shortcut("nix-status.resume");
     let head = h_flex().h(32).flex_none().px(12).gap(6).items_center().text_size(12.5).font_medium();
     if (this.here) {
       head = head.when(Boolean(this.repo), (e) => e.child(div().id("up").ml(-6).size(24).flex_none().flex().items_center().justify_center().rounded(6)
