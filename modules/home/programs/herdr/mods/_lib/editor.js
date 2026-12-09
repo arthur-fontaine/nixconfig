@@ -17,8 +17,10 @@ export function openInEditor(h, file, { line = null, side = false } = {}) {
     // Nothing unsaved over there: the editor moves here.
     h.run("tab.close", { id: pane.tab, confirmed: true });
   } else if (pane) {
-    h.run(gotoCommand(file, line, side));
+    // A mod's command only reaches a shown copy of it (a hidden tab's mod isn't loaded: the
+    // command is dropped), so the tab is shown first.
     h.run("tab.select", { id: pane.tab });
+    h.run(gotoCommand(file, line, side));
     if (space && space.id !== here.id) {
       h.notify({ title: `${name} opened in ${space.name}`, body: "The editor there has unsaved changes.", level: "info" });
     }

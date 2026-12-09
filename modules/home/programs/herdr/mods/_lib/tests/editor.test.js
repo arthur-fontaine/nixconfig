@@ -5,7 +5,7 @@ import { openInEditor, parseGoto } from "../editor.js";
 // A fake herdr: spaces with their tabs, the editor's pane (if any), the shared values,
 // and every run/notify call.
 function herdr({ editorIn = null, modified = false } = {}) {
-  const calls = [], runs = [];
+  const calls = [], runs = [], order = [];
   const values = { "nix-editor.state": { modified } };
   const spaces = [
     { id: "here", name: "here", active: true, tabs: [{ id: "t1" }, ...(editorIn === "here" ? [{ id: "ed" }] : [])] },
@@ -17,7 +17,11 @@ function herdr({ editorIn = null, modified = false } = {}) {
     spaces: () => spaces,
     panes: () => (editorIn ? [{ pane: "p1", tab: "t1" }, { pane: "p2", mod: "nix-editor", tab: "ed" }] : [{ pane: "p1", tab: "t1" }]),
     runs,
-    run: (name, args) => (args === undefined ? runs.push(name) : calls.push([name, args])),
+    order,
+    run: (name, args) => {
+      order.push(name);
+      return args === undefined ? runs.push(name) : calls.push([name, args]);
+    },
     notify: (n) => calls.push(["notify", n]),
     shared: (k) => values[k],
     setShared: (k, v) => { values[k] = v; },
@@ -35,6 +39,13 @@ test("the editor in this space: the file goes to it, no second editor", () => {
   openInEditor(h, "/r/b.ts", { side: true });
   assert.deepEqual(h.calls, [["tab.select", { id: "ed" }]]);
   assert.deepEqual(h.runs, ["nix-editor.goto-side:/r/b.ts:0"]);
+});
+
+// A mod's command only reaches a shown copy: the editor tab must be the shown one first.
+test("the editor's tab is shown before the goto command is sent", () => {
+  const h = herdr({ editorIn: "here" });
+  openInEditor(h, "/r/b.ts", { line: 4 });
+  assert.deepEqual(h.order, ["tab.select", "nix-editor.goto:/r/b.ts:4"]);
 });
 
 test("editors in two spaces (from before): this space's gets the file", () => {
