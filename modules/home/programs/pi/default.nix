@@ -314,14 +314,15 @@ in
     repo = "modules/home/programs/pi/default.nix (mcpServers)";
   };
 
-  # Herdr's usage limits keep moving while no Pi runs: one poll tick every 10 min, sharing
-  # the sessions' claim and 429 lockout through ~/.pi/agent/claude-usage.poll.json, so it asks
-  # only when the usage is stale and no wait is pending (extensions/herdr-session/README.md).
+  # Herdr's usage limits keep moving while no Pi runs: a tick every minute reads the latest
+  # turn's usage back from the session files, then polls, sharing the sessions' claim and 429
+  # lockout through ~/.pi/agent/claude-usage.poll.json, so it asks the account only when the
+  # usage is 10 min stale and no wait is pending (extensions/herdr-session/README.md).
   launchd.agents.pi-claude-usage = {
     enable = true;
     config = {
       ProgramArguments = [ "${pkgs.nodejs_24}/bin/node" "${./extensions/herdr-session}/idle.ts" ];
-      StartInterval = 600;
+      StartInterval = 60;
       RunAtLoad = true;
       StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/pi-claude-usage.log";
     };

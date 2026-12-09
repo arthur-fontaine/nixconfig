@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -84,4 +84,43 @@ test("the idle tick keeps the shared backoff after a 429", async () => {
 	assert.equal(await tick(d), "skipped");
 	assert.equal(calls.length, 1);
 	assert.equal(JSON.parse(readFileSync(path.join(dir, "claude-usage.poll.json"), "utf8")).reason, "http-429");
+});
+
+// A session file as Pi writes it, the diagnostic stamped `at`.
+function session(at: number, five: number) {
+	const file = path.join(dir, "sessions", "proj", "s.jsonl");
+	mkdirSync(path.dirname(file), { recursive: true });
+	const diagnostics = [{ type: "claude-code.rate-limit", timestamp: at, details: { unifiedWindows: { five_hour: { utilization: five }, seven_day: { utilization: 0.5 } } } }];
+	writeFileSync(file, `${JSON.stringify({ type: "message", message: { role: "assistant", diagnostics } })}\n`);
+}
+
+test("a turn's diagnostic newer than the usage is taken in, without asking the account", async () => {
+	const now = { t: Date.now() };
+	writeFileSync(path.join(dir, "claude-usage.json"), JSON.stringify({ at: now.t - 120_000, fiveHour: { utilization: 0.1 }, sevenDay: null }));
+	session(now.t - 30_000, 0.3);
+	const { d, calls } = deps(now, () => Response.json(BODY));
+	assert.equal(await tick(d), "adopted");
+	assert.equal(usage().at, now.t - 30_000);
+	assert.equal(usage().fiveHour.utilization, 0.3);
+	assert.equal(calls.length, 0);
+});
+
+test("a diagnostic older than the usage changes nothing", async () => {
+	const now = { t: Date.now() };
+	writeFileSync(path.join(dir, "claude-usage.json"), JSON.stringify({ at: now.t - 10_000, fiveHour: { utilization: 0.1 }, sevenDay: null }));
+	session(now.t - 90_000, 0.9);
+	const { d, calls } = deps(now, () => Response.json(BODY));
+	assert.equal(await tick(d), "skipped");
+	assert.equal(usage().fiveHour.utilization, 0.1);
+	assert.equal(calls.length, 0);
+});
+
+test("ticking every minute with no session, the account is still asked about every 10 min", async () => {
+	const now = { t: 1_000_000 };
+	const { d, calls } = deps(now, () => Response.json(BODY));
+	for (let m = 0; m < 60; m++) {
+		now.t = 1_000_000 + m * 60_000;
+		await tick(d);
+	}
+	assert.ok(calls.length >= 5 && calls.length <= 7, String(calls.length));
 });
