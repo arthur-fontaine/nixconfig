@@ -319,7 +319,12 @@ in
 
   # The mods were nix-*: their local storage is copied to the new names and the old mod
   # folders cleared (scripts/migrate-mod-names, which scripts/sandbox runs too).
+  # The storage first, before the links change: a running Herdr reloads a renamed mod as soon as
+  # it is linked, and would start its data/<new>/ before the copy.
+  home.activation.herdrRenamedModsData = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
+    $DRY_RUN_CMD bash ${./scripts/migrate-mod-names} "${home}" data
+  '';
   home.activation.herdrRenamedMods = lib.hm.dag.entryAfter [ "writeBoundary" "linkGeneration" "herdrIcons" ] ''
-    $DRY_RUN_CMD bash ${./scripts/migrate-mod-names} "${home}"
+    $DRY_RUN_CMD bash ${./scripts/migrate-mod-names} "${home}" mods
   '';
 }

@@ -2,8 +2,10 @@
 # The mods were nix-*: carry what they kept over to the new names. Run by default.nix's
 # activation and by scripts/sandbox, so a rebuild and the sandbox's update do the same thing.
 #
-#   migrate-mod-names <herdr-app home>
+#   migrate-mod-names <herdr-app home> [data|mods]   (both without the second argument)
 #
+# default.nix runs "data" before linkGeneration (the running Herdr can't have loaded a renamed
+# mod yet, so it can't write data/<new>/ first) and "mods" after.
 # 1. data/<old>/ (a mod's local storage: store.json, previews) is copied to data/<new>/, only
 #    when data/<new>/ is missing or empty; never moved, never overwritten, so the old one stays.
 # 2. mods/<old>/ is removed, only when nothing is left in it but what Herdr generates
@@ -11,13 +13,14 @@
 #    any other file keeps its folder, and it is said. nix-agents and nix-spaces (retired
 #    mods) go the same way, without a storage copy.
 set -euo pipefail
-home=${1:?migrate-mod-names <herdr-app home>}
+home=${1:?migrate-mod-names <herdr-app home> [data|mods]}
+what=${2:-all}
 
-while read -r old new; do
+[ "$what" = mods ] || while read -r old new; do
   # A running Herdr has already made an empty data/<new>/ when it loaded the renamed mod: empty counts as missing.
   if [ -d "$home/data/$old" ] && { [ ! -e "$home/data/$new" ] || [ -z "$(ls -A "$home/data/$new" 2>/dev/null)" ]; }; then
     mkdir -p "$home/data/$new"
-    cp -R "$home/data/$old/." "$home/data/$new/"
+    cp -Rn "$home/data/$old/." "$home/data/$new/"
   fi
 done <<'PAIRS'
   nix-sidebar my-threads
@@ -37,7 +40,7 @@ done <<'PAIRS'
   nix-games my-break-games
 PAIRS
 
-for old in nix-sidebar nix-kanban nix-status nix-head nix-menu nix-worktree nix-tabs nix-files nix-changes nix-pane nix-new nix-diff nix-editor nix-info nix-games nix-agents nix-spaces; do
+[ "$what" = data ] || for old in nix-sidebar nix-kanban nix-status nix-head nix-menu nix-worktree nix-tabs nix-files nix-changes nix-pane nix-new nix-diff nix-editor nix-info nix-games nix-agents nix-spaces; do
   dir=$home/mods/$old
   [ -d "$dir" ] || continue
   keep=
