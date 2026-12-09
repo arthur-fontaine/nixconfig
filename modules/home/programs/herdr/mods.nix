@@ -70,6 +70,6 @@
   # strip) joined in; pi-feed.js (the session helpers it reuses) shared with nix-info.
   nix-games = { conventions = [ "pi-sessions.js" "status.js" ]; shared = [ "pi-feed.js" ]; modules = [ "model.js" ]; };
   # The kanban (the card and settings dialogs the sidebar opens), on the
-  # herdr-kanban daemon below; model.js (its figures) joined in.
+  # herdr-threads daemon below; model.js (its figures) joined in.
   nix-kanban = { shared = [ "tip.js" "cards.js" ]; modules = [ "model.js" ]; };
 }

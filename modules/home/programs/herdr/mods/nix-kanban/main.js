@@ -1,5 +1,5 @@
 // The kanban: cards that start as Pi threads, each in a worktree of its project, through the
-// herdr-kanban daemon (modules/home/programs/herdr/threads, its local API on 127.0.0.1:7742).
+// herdr-threads daemon (modules/home/programs/herdr/threads, its local API on 127.0.0.1:7742).
 // One mod, two dialogs, by props (nix-sidebar opens the dialogs):
 //   { edit, column, project }  the card dialog (edit: a card id, or null for a new card; project: its key, picked)
 //   { quick: true }    the quick-thread composer: a question, no project, started at once
@@ -152,7 +152,7 @@ export default class Kanban extends View {
   offlineNote(t) {
     return v_flex().gap(4).px(10).py(8)
       .child(div().text_size(12).text_color(t.muted).child("The kanban daemon isn't answering."))
-      .child(div().text_size(11).text_color(t.dim).child("It runs as the herdr-kanban launchd agent; its log is ~/Library/Logs/herdr-kanban.log."));
+      .child(div().text_size(11).text_color(t.dim).child("It runs as the herdr-threads launchd agent; its log is ~/Library/Logs/herdr-threads.log."));
   }
 
   // The one large type in the kanban: a code read aloud to a remote agent.

@@ -57,17 +57,18 @@ let
     { name = "herdr-app/mods/${mod}/mod.json"; value.source = ./mods/${mod}/mod.json; }
   ]) mods));
 
-  # The kanban's daemon and its `herdr-kanban` CLI (threads/README.md). TypeScript run as it
+  # The thread registry's daemon and its `herdr-threads` CLI (threads/README.md), with `herdr-kanban`
+  # kept as a second name for the same binary: threads started before the rename have it in their brief. TypeScript run as it
   # is by Node 24 (type stripping), so there is no build step: nix only fetches the pnpm
   # dependencies (the MCP SDK) and runs the unit tests.
   # threads/src imports ../../conventions/*.js: conventions/ sits beside threads/ in the source
-  # and beside lib/herdr-kanban in $out, so the same relative path resolves in both.
-  kanbanSrc = lib.fileset.toSource {
+  # and beside lib/herdr-threads in $out, so the same relative path resolves in both.
+  threadsSrc = lib.fileset.toSource {
     root = ./threads;
     fileset = lib.fileset.unions [ ./threads/package.json ./threads/pnpm-lock.yaml ./threads/pnpm-workspace.yaml ./threads/src ./threads/test ];
   };
-  kanban = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
-    pname = "herdr-kanban";
+  threads = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+    pname = "herdr-threads";
     version = "0.1.0";
     src = lib.fileset.toSource {
       root = ./.;
@@ -78,7 +79,7 @@ let
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version;
       # Only the lockfile matters here: threads/ alone keeps this hash apart from conventions/.
-      src = kanbanSrc;
+      src = threadsSrc;
       pnpm = pkgs.pnpm_10;
       fetcherVersion = 4;
       hash = "sha256-XoeN3WKVfSi95agvcVF7ZLzAn0TgVxAyqlAZnojS/hQ=";
@@ -93,14 +94,15 @@ let
     '';
     installPhase = ''
       runHook preInstall
-      mkdir -p $out/lib/herdr-kanban $out/bin
-      cp -R package.json src node_modules $out/lib/herdr-kanban/
+      mkdir -p $out/lib/herdr-threads $out/bin
+      cp -R package.json src node_modules $out/lib/herdr-threads/
       mkdir -p $out/lib/conventions
       cp ../conventions/*.js ../conventions/*.json $out/lib/conventions/
-      makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/herdr-kanban --add-flags $out/lib/herdr-kanban/src/cli.ts
+      makeWrapper ${pkgs.nodejs_24}/bin/node $out/bin/herdr-threads --add-flags $out/lib/herdr-threads/src/cli.ts
+      ln -s herdr-threads $out/bin/herdr-kanban
       runHook postInstall
     '';
-    meta.mainProgram = "herdr-kanban";
+    meta.mainProgram = "herdr-threads";
   });
 
   merge = import ../../lib/merge-json.nix { inherit pkgs; };
@@ -152,7 +154,7 @@ let
   # The local daemons' ports, set here once and passed to each as its env (the code's
   # defaults are the same numbers; the mods' side still names 7741 and 7742, see
   # mods/_lib/nvim/nvim.js and mods/_lib/cards.js). 7743 is the bridge's HTTP side (port + 2).
-  ports = { bridge = 7741; kanban = 7742; kanbanMcp = 7744; };
+  ports = { bridge = 7741; threads = 7742; threadsMcp = 7744; };
   # A launchd agent's PATH: its own entries first, then the system's.
   daemonPath = own: lib.concatStringsSep ":" (own ++ [
     "/etc/profiles/per-user/${config.home.username}/bin"
@@ -195,7 +197,7 @@ in
     };
   };
 
-  home.packages = [ herdrCore kanban ];
+  home.packages = [ herdrCore threads ];
 
   # A running Herdr keeps shared.json in memory and saves it on its next
   # change: quit Herdr before `rebuild` for the shared keys to stick.
@@ -253,22 +255,22 @@ in
     };
   };
 
-  # The kanban's daemon: the local API the nix-kanban mod reads, the scheduler
+  # The thread registry's daemon: the local API the nix-kanban mod reads, the scheduler
   # that starts To-do cards as threads, and MCP on the LAN when enabled from
   # Herdr. Its PATH reaches hc, herdr-app, pi, git, dns-sd and vm_stat.
-  launchd.agents.herdr-kanban = {
+  launchd.agents.herdr-threads = {
     enable = true;
     config = {
-      ProgramArguments = [ "${kanban}/bin/herdr-kanban" "daemon" ];
+      ProgramArguments = [ "${threads}/bin/herdr-threads" "daemon" ];
       EnvironmentVariables = {
         PATH = daemonPath [ "${config.home.homeDirectory}/.local/bin" ];
-        HERDR_KANBAN_PORT = toString ports.kanban;
-        HERDR_KANBAN_MCP_PORT = toString ports.kanbanMcp;
+        HERDR_THREADS_PORT = toString ports.threads;
+        HERDR_THREADS_MCP_PORT = toString ports.threadsMcp;
       };
       RunAtLoad = true;
       KeepAlive = true;
-      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/herdr-kanban.log";
-      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-kanban.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/herdr-threads.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-threads.log";
     };
   };
 
