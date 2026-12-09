@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closeAsk, closePlan, closeTarget } from "../close.js";
+import { convSessionDirName, convSessionHidden } from "../../../conventions/pi-sessions.js";
 
 const shell = { kind: "terminal", shell: true, agent: false, name: "zsh" };
 const prog = (name) => ({ kind: "terminal", shell: false, agent: false, name });
@@ -40,9 +41,9 @@ for (const [what, scope, items, extra, asks] of cases)
 // A world: space s1 (tabs t1 with panes p1+p2, t2 with p3), space s2 (one tab t3, one pane p4),
 // s3 on another machine. t2 holds the board. A Pi worker (t9) started from p1's terminal.
 const zsh = { shell: true, agent: false, name: "zsh" };
-// What resolves Pi's resumability: the + popover's rule (sessionHidden, wtSessionDirName),
+// What resolves Pi's resumability: the + popover's rule (convSessionHidden, convSessionDirName),
 // and the git top of each Pi pane's folder (tops), all given by nix-status.
-const rules = { hidden: (n) => /-orchestrator$/.test(n ?? ""), dirName: (p) => `--${p.replace(/^\/+|\/+$/g, "").replaceAll("/", "-")}--`, tops: { a2: "/r/wt" } };
+const rules = { hidden: convSessionHidden, dirName: convSessionDirName, tops: { a2: "/r/wt" } };
 const world = {
   ...rules,
   spaces: [

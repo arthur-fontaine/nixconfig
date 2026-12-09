@@ -2,8 +2,10 @@
 // and feeds keys and time. Nothing here ends a game: a loss is a quiet restart, and there is no
 // timer, no lives and no prompt, so a game can be left mid-move and nothing waits to be resumed.
 // Names carry a `games` prefix: Nix joins this file into main.js's scope.
-// It uses nix-info's session helpers (infoTool, infoParseTitle, infoDuration), joined in before it.
-import { infoDuration, infoParseTitle, infoTool } from "../nix-info/model.js";
+// It uses nix-info's session helpers (infoTool, infoDuration), joined in before it, and
+// the convention for a Pi terminal's title.
+import { infoDuration, infoTool } from "../nix-info/model.js";
+import { convParseTitle } from "../../conventions/pi-sessions.js";
 
 // mulberry32: a seeded generator kept in the state, so a step stays a pure function.
 export function gamesRand(seed) {
@@ -443,7 +445,7 @@ const STATES = {
 export function gamesAgentStrip(pane, tail, now = Date.now(), since = null) {
   if (!pane) return null;
   const state = STATES[pane.status] ? pane.status : "idle";
-  const name = infoParseTitle(pane.title)?.name ?? tail?.name ?? infoParseTitle(pane.title)?.folder ?? pane.title ?? "Pi";
+  const name = convParseTitle(pane.title)?.name ?? tail?.name ?? convParseTitle(pane.title)?.folder ?? pane.title ?? "Pi";
   const begun = tail?.turn ?? since;
   const elapsed = state === "working"
     ? (begun ? infoDuration(Math.max(0, now - begun)) : "")

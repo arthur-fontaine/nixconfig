@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  infoCache, infoCategory, infoCommand, infoFiles, infoLastCall, infoContext, infoDuration, infoFeed, infoLineDiff, infoLines, infoNewSession, infoParseTitle,
-  infoRunning, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length,
+  infoCache, infoCategory, infoCommand, infoFiles, infoLastCall, infoContext, infoDuration, infoFeed, infoLineDiff, infoLines, infoNewSession,
+  infoRunning, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length,
   infoCapValue, infoClock, infoEditDiff, infoJsonLines, infoParseDiff, infoResultLines, RESULT_CAP,
   infoPace, FIVE_HOURS, SEVEN_DAYS, infoScriptKey, infoNeedsTitles,
   infoKeep, infoCommandKey, infoWantsTitle, infoKeyTitles, infoRows, infoViewCommand,
@@ -69,10 +69,6 @@ test("context, cache, tools and lines", () => {
 });
 
 test("helpers", () => {
-  assert.equal(infoSessionDir("/Users/a/x.y"), "--Users-a-x.y--");
-  assert.deepEqual(infoParseTitle("π - herdr-layout-ideas - main"), { name: "herdr-layout-ideas", folder: "main" });
-  assert.deepEqual(infoParseTitle("π - main"), { name: null, folder: "main" });
-  assert.equal(infoParseTitle("zsh"), null);
   assert.deepEqual(infoLineDiff("a\nb\nb", "b\na\nc"), { added: 1, removed: 1 });
   assert.equal(infoCategory("modules/x/default.nix"), "Config");
   assert.equal(infoCategory("src/__tests__/a.ts"), "Tests");

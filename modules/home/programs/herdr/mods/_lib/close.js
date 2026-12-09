@@ -1,5 +1,8 @@
 // When closing something asks first: only when something would be lost (k31). Pure, so
-// `node --test` covers it; nix joins it into the mods that close (no imports, `close` prefix).
+// `node --test` covers it; nix joins it into the mods that close (`close` prefix; its one import
+// is a convention the bundle joins first).
+import { convParseTitle } from "../../conventions/pi-sessions.js";
+
 //
 // items: what the closed pane, tab or space holds, one per pane:
 //   { kind: "mod" } or { kind: "terminal", shell, agent, app, status, name, resumable }
@@ -48,8 +51,8 @@ function closeResumable(world, p, term) {
   if (!file || typeof world.hidden !== "function" || typeof world.dirName !== "function") return null;
   const tab = world.spaces.flatMap((s) => s.tabs ?? []).find((t) => t.id === p.tab);
   if (tab?.named && world.hidden(tab.name)) return false;
-  const parts = String(p.title ?? "").split(" - ");
-  if (parts[0] === "π" && parts.length > 2 && world.hidden(parts.slice(1, -1).join(" - "))) return false;
+  const name = convParseTitle(p.title)?.name;
+  if (name != null && world.hidden(name)) return false;
   const top = world.tops?.[p.terminal];
   if (!top) return null;
   return String(file).split("/").slice(-2, -1)[0] === world.dirName(top);

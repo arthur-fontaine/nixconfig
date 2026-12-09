@@ -6,6 +6,7 @@
   # The left sidebar: folder.js (labels) and attention.js (what needs you); nix-kanban's
   # model.js (its columns, the daemon's address) and model.js (the list by status) joined in.
   nix-sidebar = {
+    conventions = [ "pi-sessions.js" ];
     shared = [
       "tabs.js"
       "folder.js"
@@ -20,17 +21,20 @@
   nix-diff = { shared = [ "editor.js" "pane.js" ]; modules = [ "model.js" "syntax.js" "edit.js" "../nix-editor/grid.js" "../nix-editor/nvim.js" ]; };
   nix-worktree = { shared = [ "repo.js" ]; };
   nix-menu = {
+    conventions = [ "pi-sessions.js" ];
     shared = [
       "worktree.js"
     ];
   };
   nix-tabs = {
+    conventions = [ "pi-sessions.js" ];
     shared = [
       "tabs.js"
       "sidebar.js"
     ];
   };
   nix-status = {
+    conventions = [ "pi-sessions.js" ];
     shared = [
       "worktree.js"
       "close.js"
@@ -49,6 +53,7 @@
   };
   # The + popover: an open or idle worktree, or a new one, then Pi or a terminal.
   nix-new = {
+    conventions = [ "pi-sessions.js" ];
     shared = [
       "repo.js"
       "worktree.js"
@@ -58,10 +63,10 @@
   # nvim.js (msgpack-RPC to it) joined in.
   nix-editor = { shared = [ "pane.js" "editor.js" ]; modules = [ "grid.js" "nvim.js" ]; };
   # The Info panel: the selected Pi session and the Claude usage; model.js (the figures) joined in.
-  nix-info = { shared = [ "editor.js" "tip.js" "chrome.js" ]; modules = [ "model.js" "../nix-diff/syntax.js" ]; };
+  nix-info = { conventions = [ "pi-sessions.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" ]; modules = [ "model.js" "../nix-diff/syntax.js" ]; };
   # The Games panel: micro-breaks while an agent works; model.js (the rules and the agent
   # strip) joined in, after nix-info's model.js (the session helpers it reuses).
-  nix-games = { modules = [ "../nix-info/model.js" "model.js" ]; };
+  nix-games = { conventions = [ "pi-sessions.js" ]; modules = [ "../nix-info/model.js" "model.js" ]; };
   # The kanban (the card and settings dialogs the sidebar opens), on the
   # herdr-kanban daemon below; model.js (its figures) joined in.
   nix-kanban = { shared = [ "tip.js" ]; modules = [ "model.js" ]; };

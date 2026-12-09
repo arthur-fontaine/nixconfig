@@ -9,7 +9,8 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, panes, exec, home, knownAgents, keys, window } from "herdr";
 import { repoOf, createWorktree, defaultBranch, remoteOnly, slug } from "../_lib/repo.js";
-import { isProjectSpace, sessionHidden, wtOrchestrator } from "../_lib/worktree.js";
+import { isProjectSpace, wtOrchestrator } from "../_lib/worktree.js";
+import { CONV_SESSION_AWK, convParseTitle, convSessionDirName, convSessionHidden } from "../../conventions/pi-sessions.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for when the agent list hasn't answered yet.
@@ -17,7 +18,7 @@ const PI = { icon: "icons/pi.svg", tint: true };
 const HEIGHT = 404;
 // Not the person's own chats: orchestrators and pi-subagents' workers (_lib/worktree.js). The
 // close rule uses the same one: what isn't listed here can't be called resumable.
-const hidden = sessionHidden;
+const hidden = convSessionHidden;
 
 const git = (on) => async (cwd, args) => {
   const r = await exec("git", args, { cwd, on }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
@@ -37,28 +38,8 @@ function ago(ms) {
   return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : m < 10080 ? `${Math.floor(m / 1440)}d` : `${Math.floor(m / 10080)}w`;
 }
 
-// Pi titles its terminal "π - <session name> - <folder>", or "π - <folder>" before it has one.
-function piSession(title) {
-  const parts = (title ?? "").split(" - ");
-  return parts[0] === "π" && parts.length > 2 ? parts.slice(1, -1).join(" - ") : "";
-}
-
 // Pi keeps a worktree's sessions in one folder named after its path.
-const sessionDir = (userHome, path) => `${userHome}/.pi/agent/sessions/--${path.replace(/^\/+/, "").replaceAll("/", "-")}--`;
-
-// One pass over a folder's session files (they reach 50 MB, so the mod never reads them): per file,
-// its message count, its last session_info name and its first real user message.
-const SESSION_AWK = String.raw`function out() { if (f != "") printf "%s\t%d\t%s\t%s\n", f, n, name, first }
-FNR == 1 { out(); f = FILENAME; n = 0; name = ""; first = "" }
-/"type":"message"/ { n++ }
-/"type":"session_info"/ { if (match($0, /"name":"[^"]*"/)) name = substr($0, RSTART + 8, RLENGTH - 9) }
-first == "" && /"role":"user","content":/ {
-  if (match($0, /"role":"user","content":(\[\{"type":"text","text":)?"[^"]*/)) {
-    s = substr($0, RSTART, RLENGTH); sub(/^.*"/, "", s)
-    if (s !~ /^<command-/ && s !~ /^<local-command/) first = substr(s, 1, 120)
-  }
-}
-END { out() }`;
+const sessionDir = (userHome, path) => `${userHome}/.pi/agent/sessions/${convSessionDirName(path)}`;
 
 // A first message as one plain line: JSON escapes and runs of space collapsed.
 const oneLine = (text) => text.replace(/\\[nrt]/g, " ").replace(/\\(["\\/])/g, "$1").replace(/\s+/g, " ").trim();
@@ -188,7 +169,7 @@ export default class New extends View {
     try { cache = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch {}
     const stale = files.filter((f) => cache[f.name]?.[0] !== f.mtime);
     if (stale.length) {
-      const out = await exec("awk", [SESSION_AWK, ...stale.map((f) => `${dir}/${f.name}`)], { on }).catch(() => null);
+      const out = await exec("awk", [CONV_SESSION_AWK, ...stale.map((f) => `${dir}/${f.name}`)], { on }).catch(() => null);
       const mtime = new Map(stale.map((f) => [f.name, f.mtime]));
       for (const line of (out?.stdout ?? "").split("\n")) {
         const [file, n, name, first] = line.split("\t");
@@ -212,7 +193,7 @@ export default class New extends View {
   // The tab a session already runs in: a Pi pane in that worktree titled with its name.
   openTab(s) {
     if (!s.named) return null;
-    const p = panes().find((x) => x.app === "pi" && piSession(x.title) === s.name && x.cwd && inside(x.cwd, s.path));
+    const p = panes().find((x) => x.app === "pi" && convParseTitle(x.title)?.name === s.name && x.cwd && inside(x.cwd, s.path));
     if (!p) return null;
     const space = spaces().find((x) => (x.tabs ?? []).some((t) => t.id === p.tab));
     return space ? { space: space.id, tab: p.tab, status: p.status } : null;

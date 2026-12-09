@@ -1,5 +1,6 @@
 // Tab names and tab dragging (k31). Pure, so `node --test` covers it; nix joins it into
-// nix-tabs and nix-sidebar (no imports, `tab` prefix).
+// nix-tabs and nix-sidebar (`tab` prefix; its one import is a convention the bundle joins first).
+import { convParseTitle } from "../../conventions/pi-sessions.js";
 
 const tabBase = (p) => String(p).replace(/\/+$/, "").split("/").pop() || "/";
 
@@ -10,8 +11,7 @@ export function tabLabel({ named, name, lead, folder }) {
   // "Pi" is what tabs started from + were named before k31: it reads as unnamed, whatever runs now.
   if (named && name !== "Pi") return name;
   if (pi) {
-    const parts = String(lead.title ?? "").split(" - ");
-    return parts[0] === "π" && parts.length > 2 ? parts.slice(1, -1).join(" - ") : "Pi";
+    return convParseTitle(lead.title)?.name ?? "Pi";
   }
   if (lead?.mod) return lead.title || "Panel";
   const p = lead?.program;

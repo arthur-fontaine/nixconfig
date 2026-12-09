@@ -9,8 +9,9 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } fr
 import { spaces, panes, focused, terminals, exec, home, appHome, checking, window, layout, theme, run, props, shared, notify, nextCommand, settings } from "herdr";
 import { readFile } from "fs/promises";
 import { openInEditor } from "../_lib/editor.js";
-import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoParseTitle, infoResultLines, infoSessionDir, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError, infoRecent } from "./model.js";
+import { infoAge, infoCache, infoClock, infoContext, infoDuration, infoEditDiff, infoFeed, infoFiles, infoJsonLines, infoKeep, infoKeyTitles, infoLastCall, infoRows, infoLines, infoNeedsTitles, infoNewSession, infoResultLines, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length, infoViewCommand, infoCallState, infoCounts, INFO_VIEW, infoStatusLine, infoMeterTone, infoEdited, infoStepsLabel, infoKindCounts, infoGitFiles, infoNavIds, infoListRows, infoMergedRow, infoNum, infoListMeta, infoShowAll, infoRowDuration, infoFolder, infoTones, infoContextChart, infoSessionLine, infoMeterRight, infoEditedText, infoFilesMeta, infoCallMeta, infoContextLines, infoCommandText, infoContextRight, infoHeadLine, infoCallsIn, infoUnnamedText, infoRowTime, infoOutsideText, infoRowIcon, infoMeterMuted, infoChipCount, infoLoopStuck, infoLoopError, infoRecent } from "./model.js";
 import { tokenize } from "../nix-diff/syntax.js";
+import { convParseTitle, convSessionDirName } from "../../conventions/pi-sessions.js";
 import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
 
@@ -241,8 +242,8 @@ export default class Info extends View {
     if (label) return label;
     const key = `${p.terminal}\0${p.title}`;
     if (this.resolved.has(key)) return this.resolved.get(key);
-    const dir = `${home()}/.pi/agent/sessions/${infoSessionDir(p.cwd ?? "")}`;
-    const name = infoParseTitle(p.title)?.name ?? "";
+    const dir = `${home()}/.pi/agent/sessions/${convSessionDirName(p.cwd ?? "")}`;
+    const name = convParseTitle(p.title)?.name ?? "";
     const script = 'ls -t "$1"/*.jsonl 2>/dev/null | head -40 | while read -r f; do'
       + ' [ -z "$2" ] && { echo "$f"; break; };'
       + ` n=$(grep -o '"type":"session_info"[^}]*"name":"[^"]*"' "$f" | tail -1 | sed 's/.*"name":"//; s/"$//');`
@@ -471,7 +472,7 @@ export default class Info extends View {
     // 12 pt above the name, as on its left: the panel's top is the session row, no empty band.
     return v_flex().id("status").px(CHROME.headerX).pt(12).gap(2)
       .child(h_flex().gap(8).items_center().child(this.piMark(t))
-        .child(div().id("session-name").flex_1().min_w(0).truncate().font_medium().when(Boolean(tip), (e) => e.tooltip(tip)).text_color(t.foreground).child(s?.name ?? infoParseTitle(this.pane?.title)?.name ?? "Pi"))
+        .child(div().id("session-name").flex_1().min_w(0).truncate().font_medium().when(Boolean(tip), (e) => e.tooltip(tip)).text_color(t.foreground).child(s?.name ?? convParseTitle(this.pane?.title)?.name ?? "Pi"))
         .when(line.tone === "working", (e) => e.child(this.spinner(t, 13))))
       .child(h_flex().pl(22).min_w(0).text_size(12)
         .child(div().flex_none().text_color(color).child(head.status))

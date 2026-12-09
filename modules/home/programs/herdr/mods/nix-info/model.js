@@ -2,19 +2,6 @@
 // turned into the figures the panel shows. Pure, so `node --test` covers it; nix joins it
 // into main.js (top-level `export` stripped), hence the `info` prefix on every name.
 
-// Pi's folder for a cwd's sessions: "/Users/a/x" → "--Users-a-x--".
-export function infoSessionDir(cwd) {
-  return `-${String(cwd).replace(/\/+$/, "").replaceAll("/", "-")}--`;
-}
-
-// Pi titles its terminal "π - <session name> - <folder>", or "π - <folder>" before it has one.
-export function infoParseTitle(title) {
-  const m = /^π - (.*)$/.exec(title ?? "");
-  if (!m) return null;
-  const parts = m[1].split(" - ");
-  return parts.length >= 2 ? { name: parts.slice(0, -1).join(" - "), folder: parts.at(-1) } : { name: null, folder: parts[0] };
-}
-
 // UTF-8 bytes of a string, to advance a byte offset by what was read.
 export function infoUtf8Length(s) {
   let n = 0;

@@ -17,7 +17,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, focused, theme, run, window, keys, nextCommand, openOverlay, exec, shared, setShared, layout, terminals, props } from "herdr";
-import { sessionHidden, wtSessionDirName } from "../_lib/worktree.js";
+import { convSessionDirName, convSessionHidden } from "../../conventions/pi-sessions.js";
 import { closeAsk, closePlan, closeQuestion, closeTarget } from "../_lib/close.js";
 import { terminalSplitStep, terminalSplitTip, terminalSplitsLive } from "../_lib/terminal.js";
 import { attentionTargets, attentionAfter } from "../_lib/attention.js";
@@ -69,7 +69,7 @@ export default class Status extends View {
       const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.cwd }).catch(() => null);
       if (r?.code === 0) tops[p.terminal] = r.stdout.trim();
     }
-    const plan = closePlan({ spaces: spaces(), panes: panes(), terminals: terminals(), hidden: sessionHidden, dirName: wtSessionDirName, tops }, target);
+    const plan = closePlan({ spaces: spaces(), panes: panes(), terminals: terminals(), hidden: convSessionHidden, dirName: convSessionDirName, tops }, target);
     return plan && { plan, ...closeAsk(plan) };
   }
 
