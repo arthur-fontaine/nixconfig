@@ -8,7 +8,7 @@ import { matchingPeers, mentionAt } from "./mentions.ts";
 import { mainSessionOnly } from "./main-session.ts";
 import { recentSessions } from "./sessions.ts";
 
-export default function intercom(host: ExtensionAPI) {
+export default function mentions(host: ExtensionAPI) {
 	const pi = mainSessionOnly(host);
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;

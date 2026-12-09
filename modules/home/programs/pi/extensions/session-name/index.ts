@@ -6,7 +6,7 @@ import { appendFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { recentSessions } from "../intercom/sessions.ts";
+import { recentSessions } from "../mentions/sessions.ts";
 import {
 	CHECK_CHARS,
 	type Checkpoint,
@@ -125,7 +125,7 @@ export function sessionName(pi: ExtensionAPI, deps: Deps) {
 		}
 	}
 
-	// The names of the other recent Pi sessions (the intercom extension's directory), until E34's
+	// The names of the other recent Pi sessions (the mentions extension's directory), until E34's
 	// adapter says which are alive.
 	function takenNames(ctx: ExtensionContext): string[] {
 		try {

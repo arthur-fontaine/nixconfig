@@ -1,7 +1,7 @@
 # Session Name for Pi
 
 Names Pi sessions like Claude Code's `/rename`, and keeps the name in step with
-the task. The names are what `@` completes to (the intercom extension), so they
+the task. The names are what `@` completes to (the mentions extension), so they
 are short kebab-case and stable.
 
 - `/rename <name>` sets the name by hand. It becomes an address: `/rename My
@@ -60,7 +60,7 @@ After a run settles in a session under automatic naming:
    dropped and judged again after that run.
 
 Uniqueness: a name is checked against the other Pi sessions of the last 24 hours
-(the intercom extension's directory, read from `~/.pi/agent/sessions`). They
+(the mentions extension's directory, read from `~/.pi/agent/sessions`). They
 aren't known to be alive until the hc session-directory adapter (E34).
 
 ## Limits

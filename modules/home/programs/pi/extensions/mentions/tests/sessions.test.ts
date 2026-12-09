@@ -15,7 +15,7 @@ test("sessionName is the last session_info name", () => {
 });
 
 test("recentSessions lists recent named sessions, not the current one or old ones", () => {
-	const root = mkdtempSync(path.join(os.tmpdir(), "intercom-sessions-"));
+	const root = mkdtempSync(path.join(os.tmpdir(), "mentions-sessions-"));
 	try {
 		const dir = path.join(root, "--proj--");
 		mkdirSync(dir);

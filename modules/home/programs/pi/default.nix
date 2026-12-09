@@ -217,7 +217,7 @@ let
     you-should-know = ./extensions/you-should-know;
     # Claude Code's permission mode "auto", which Claude Code runs in (settings.json).
     auto-mode = ./extensions/auto-mode;
-    intercom = ./extensions/intercom;
+    mentions = ./extensions/mentions;
     # Claude Code's /rename, renaming again when the task changes: the @ names above.
     session-name = ./extensions/session-name;
     # Ctrl+B or `background: true` sends a bash call to the background.
