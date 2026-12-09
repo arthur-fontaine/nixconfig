@@ -5,7 +5,7 @@
 #   migrate-mod-names <herdr-app home>
 #
 # 1. data/<old>/ (a mod's local storage: store.json, previews) is copied to data/<new>/, only
-#    when data/<new>/ doesn't exist; never moved, never overwritten, so the old one stays.
+#    when data/<new>/ is missing or empty; never moved, never overwritten, so the old one stays.
 # 2. mods/<old>/ is removed, only when nothing is left in it but what Herdr generates
 #    (jsconfig.json, *.d.ts) and what nix linked (store links) or copied (nix-head's icons);
 #    any other file keeps its folder, and it is said. nix-agents and nix-spaces (retired
@@ -14,8 +14,10 @@ set -euo pipefail
 home=${1:?migrate-mod-names <herdr-app home>}
 
 while read -r old new; do
-  if [ -d "$home/data/$old" ] && [ ! -e "$home/data/$new" ]; then
-    cp -R "$home/data/$old" "$home/data/$new"
+  # A running Herdr has already made an empty data/<new>/ when it loaded the renamed mod: empty counts as missing.
+  if [ -d "$home/data/$old" ] && { [ ! -e "$home/data/$new" ] || [ -z "$(ls -A "$home/data/$new" 2>/dev/null)" ]; }; then
+    mkdir -p "$home/data/$new"
+    cp -R "$home/data/$old/." "$home/data/$new/"
   fi
 done <<'PAIRS'
   nix-sidebar my-threads
