@@ -15,7 +15,9 @@ export async function main(env = process.env) {
   const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 
   const k = new Kanban({
-    dir, cli: env.HERDR_KANBAN_CLI, log, tickMs: env.HERDR_KANBAN_TICK_MS ? Number(env.HERDR_KANBAN_TICK_MS) : undefined,
+    dir, cli: env.HERDR_KANBAN_CLI, log,
+    // Whose ~/.herdr the threads without a project live in: a test's own, not the person's.
+    home: env.HERDR_KANBAN_HOME, tickMs: env.HERDR_KANBAN_TICK_MS ? Number(env.HERDR_KANBAN_TICK_MS) : undefined,
     // A test's stand-in for `pi` in the threads it starts (a JSON argv).
     pi: env.HERDR_KANBAN_PI ? JSON.parse(env.HERDR_KANBAN_PI) : undefined,
     // The same for the judge's `pi --print` (E15).
