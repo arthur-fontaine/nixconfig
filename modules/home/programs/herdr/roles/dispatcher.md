@@ -1,12 +1,12 @@
 ---
 # roles.orchestrator of the threads model, read as the dispatcher (A2, A23): Sonnet at low effort,
-# no advisor, compaction at 40k. It creates threads and edits nothing: no edit nor write, and bash
+# no advisor, compaction at 400k. It creates threads and edits nothing: no edit nor write, and bash
 # only reads, besides the registry's CLI. The same role in a fresh session without tools is the
 # registry's stateless judge (O6), so this text stays short: every judge call carries it.
 model: claude-sonnet-5-5
 effort: low
 advisor: off
-compactAt: 40k
+compactAt: 400k
 # An allow-list (U7): bash for the registry, codemode, and asking Arthur; nothing else (no read:
 # it doesn't read code; no MCP tools nor subagents).
 tools: [bash, codemode, ask_user_question]
