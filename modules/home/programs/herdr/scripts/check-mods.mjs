@@ -66,7 +66,10 @@ export function staticProblems(root, mod, parts) {
     const own = fs.readFileSync(file, "utf8");
     for (const spec of relativeImports(own)) {
       const target = path.resolve(path.dirname(file), spec);
-      if (kind === "shared" || kind === "convention") problems.push(`${rel(file)} imports ${spec}: a ${kind} file keeps its imports, so it can't have relative ones`);
+      // A shared file may import a convention the mod joins (bundle.sh drops that import).
+      if (kind === "shared" && /^\.\.\/\.\.\/conventions\//.test(spec)) {
+        if (!joined.has(target)) problems.push(`${rel(file)} imports ${spec}, which mods.nix doesn't join into ${mod}`);
+      } else if (kind === "shared" || kind === "convention") problems.push(`${rel(file)} imports ${spec}: a ${kind} file keeps its imports, so it can't have relative ones`);
       else if (!joined.has(target)) problems.push(`${rel(file)} imports ${spec}, which mods.nix doesn't join into ${mod}`);
     }
   }

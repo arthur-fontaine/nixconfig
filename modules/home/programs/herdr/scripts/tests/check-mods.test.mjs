@@ -73,6 +73,18 @@ test("a shared file can't import, and an unbundled mod can't either", (t) => {
   assert.ok(staticProblems(root, "n", [["main", main, fs.readFileSync(main, "utf8")]]).some((x) => /which mods\.nix doesn't join into n/.test(x)));
 });
 
+test("a shared file may import a convention its mod joins; bundle.sh drops that import", (t) => {
+  const root = fixture({
+    "conventions/c.js": "export const CONV_X = 1;\n",
+    "mods/_lib/a.js": 'import { CONV_X } from "../../conventions/c.js";\nexport const a = CONV_X;\n',
+    "mods/m/main.js": "const x = a;\n",
+  });
+  t.after(() => fs.rmSync(root, { recursive: true }));
+  const bundle = (spec) => partsOf(root, "m", spec).map(([k, f]) => [k, f, execFileSync("bash", [bundleSh, `${k}=${f}`], { encoding: "utf8" })]);
+  assert.deepEqual(staticProblems(root, "m", bundle({ conventions: ["c.js"], shared: ["a.js"] })), []);
+  assert.ok(staticProblems(root, "m", bundle({ shared: ["a.js"] })).some((x) => /which mods\.nix doesn't join into m/.test(x)));
+});
+
 test("bundle.sh joins conventions, then _lib, then modules, then main.js", (t) => {
   const root = fixture({
     "conventions/c.js": "export const CONV_X = 1;\n",
