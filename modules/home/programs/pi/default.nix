@@ -162,6 +162,14 @@ let
       --replace-fail '"../image-view/kitty.ts"' '"./kitty.ts"' \
       --replace-fail '"../remote-control/api.ts"' '"./remote-control-api.ts"'
   '';
+  # session-name reads the recent sessions with mentions' sessions.ts, imported from its folder
+  # in the repo; the store copy brings its own (it failed to load without it).
+  sessionName = pkgs.runCommand "pi-extension-session-name" { } ''
+    cp -R ${./extensions/session-name} $out
+    chmod -R u+w $out
+    cp ${./extensions/mentions/sessions.ts} $out/sessions.ts
+    substituteInPlace $out/index.ts --replace-fail '"../mentions/sessions.ts"' '"./sessions.ts"'
+  '';
   imageView = pkgs.runCommand "pi-extension-image-view" { } ''
     cp -R ${./extensions/image-view} $out
     chmod -R u+w $out
@@ -219,7 +227,7 @@ let
     auto-mode = ./extensions/auto-mode;
     mentions = ./extensions/mentions;
     # Claude Code's /rename, renaming again when the task changes: the @ names above.
-    session-name = ./extensions/session-name;
+    session-name = sessionName;
     # Ctrl+B or `background: true` sends a bash call to the background.
     background-tools = ./extensions/background-tools;
     # Claude Haiku suggests how to continue the prompt, as dim text Tab inserts.
