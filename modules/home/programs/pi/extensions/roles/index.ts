@@ -16,6 +16,17 @@ export default function roles(pi: ExtensionAPI) {
 
 	let role: Active | undefined;
 	let compacting = false;
+	// The role is applied once per session, by whichever comes first: session_start, or a prompt
+	// that beats it. An extension loaded ahead of this one (hc-inbox) can send the first message
+	// while the session_start handlers before ours still run; that turn must already be in the role.
+	let applied: { session: string; done: Promise<void> } | undefined;
+	const ready = (ctx: ExtensionContext): Promise<void> => {
+		const session = ctx.sessionManager.getSessionId();
+		// Reported once, not thrown at every turn: what apply() set before failing still holds.
+		if (applied?.session !== session)
+			applied = { session, done: apply(ctx).catch((e) => notify(ctx, `roles: ${(e as Error).message}`, "error")) };
+		return applied.done;
+	};
 
 	const paths = (): string[] => {
 		const value = (pi.getSettings() as { roles?: { paths?: unknown } }).roles?.paths;
@@ -82,13 +93,18 @@ export default function roles(pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_event, ctx) => {
 		compacting = false;
-		await apply(ctx);
+		await ready(ctx);
+	});
+
+	pi.on("input", async (_event, ctx) => {
+		await ready(ctx);
 	});
 
 	// At every run, so /new, /compact and a resume keep it: the instruction as its own prompt
 	// section (Pi patches only a changed section), and the tools again, in case anything
 	// activated others since.
-	pi.on("before_agent_start", (event) => {
+	pi.on("before_agent_start", async (event, ctx) => {
+		await ready(ctx);
 		if (!role) return;
 		const options = event.systemPromptOptions;
 		if (role.tools) options.selectedTools = options.selectedTools?.filter((t) => allows(role!, t));

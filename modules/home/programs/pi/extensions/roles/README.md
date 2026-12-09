@@ -8,7 +8,7 @@ body is the instruction.
 
 | What | How |
 |---|---|
-| Model, effort | `pi.setModel`, `pi.setThinkingLevel` at `session_start` (`/new` included); a `--model` on the command line wins over the role's |
+| Model, effort | `pi.setModel`, `pi.setThinkingLevel` at `session_start` (`/new` included), or at the first prompt if it comes first (an extension ahead of this one, hc-inbox, can send it while the `session_start` handlers before ours still run); a `--model` on the command line wins over the role's |
 | Tools | `pi.setActiveTools` to the allowed ones, and every `tool_call` checked, nested ones too: a tool with `deferred` or `codemode` exposure stays callable from codemode scripts whatever the active set |
 | Bash | with a `bash:` list, every command, nested ones too, is read as the shell would and refused unless each pipe stage matches a pattern (see below) |
 | Advisor | `pi.events.emit("pi-claude-code:advisor", value)`, which pi-claude-code reads per request |
@@ -45,4 +45,6 @@ The extension knows nothing of who starts the session; the folders are given by 
 configures Pi. `tests/survival.mjs` runs Pi in RPC mode with a fake model and checks that the
 role holds through start, `/new` and `/compact`, that the tools it excludes are refused, and that a
 bash list refuses what writes and lets the rest run, after `/compact` then `/new` too. Its fake
-model and RPC driver are in `tests/rpc.mjs`, for tests of other roles.
+model and RPC driver are in `tests/rpc.mjs`, for tests of other roles. `tests/early-prompt.mjs` sends
+the first message from an extension during a slow `session_start`, as hc types a worker's brief,
+and checks that its turn is already in the role.

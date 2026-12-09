@@ -37,6 +37,12 @@ export interface KanbanOptions {
   proposalJudge?: ProposalJudge;
   /** The command the default judge runs instead of `pi` (a test's stand-in). */
   judgePi?: string[];
+  /**
+   * Whether Herdr's spaces and project spaces add projects (true by default). Off, the daemon
+   * knows only the projects it is given (add-project) and those already in its state: a test's
+   * daemon must never start a thread in one of the person's repos.
+   */
+  discover?: boolean;
   now?: () => number;
   tickMs?: number;
   log?: (msg: string) => void;
@@ -74,6 +80,7 @@ export class Kanban {
   private again = false;
   private timer: NodeJS.Timeout | null = null;
   private tickMs: number;
+  private discovers: boolean;
 
   constructor(o: KanbanOptions) {
     this.store = new Store(o.dir);
@@ -92,6 +99,7 @@ export class Kanban {
     this.now = o.now ?? Date.now;
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
     this.tickMs = o.tickMs ?? 15_000;
+    this.discovers = o.discover ?? true;
   }
 
   start() {
@@ -317,7 +325,8 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
     const [spaces, ram, recorded] = await Promise.all([this.herdr.ls(), this.ram(), projectSpaces()]);
     this.freeRam = ram;
     if (spaces) {
-      this.store.setProjects(await discover(spaces.filter((s) => !s.machine).map((s) => s.folder), () => this.store.projects()));
+      const folders = this.discovers ? spaces.filter((s) => !s.machine).map((s) => s.folder) : [];
+      this.store.setProjects(await discover(folders, this.discovers ? recorded : {}, () => this.store.projects()));
       for (const p of this.store.projects()) this.orchestrators.set(p.key, findOrchestrator(spaces, p, recorded[p.key] ?? this.startedSpace(p.key)));
     }
   }

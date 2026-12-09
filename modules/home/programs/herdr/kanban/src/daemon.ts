@@ -20,6 +20,9 @@ export async function main(env = process.env) {
     pi: env.HERDR_KANBAN_PI ? JSON.parse(env.HERDR_KANBAN_PI) : undefined,
     // The same for the judge's `pi --print` (E15).
     judgePi: env.HERDR_KANBAN_JUDGE_PI ? JSON.parse(env.HERDR_KANBAN_JUDGE_PI) : undefined,
+    // A daemon with a state of its own is a test's, even one started by hand: it finds no
+    // projects in Herdr unless told to.
+    discover: env.HERDR_KANBAN_DISCOVER ? env.HERDR_KANBAN_DISCOVER !== "0" : !env.HERDR_KANBAN_STATE_DIR,
   });
   const lan = new Lan(mcpHttp(k, (client) => log(`pairing asked by ${client}`)), mcpPort, env.HERDR_KANBAN_NAME ?? "Herdr Kanban", log);
   const api = localApi(k, {

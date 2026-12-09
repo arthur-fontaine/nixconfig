@@ -27,6 +27,8 @@ test("every role that looks runs what its instruction teaches for looking", () =
 			"herdr-kanban ls --json", "herdr-kanban proposals", "herdr-kanban projects", "herdr-kanban proposal p3 accept",
 			"herdr-kanban add 'Fix the menu' --thread --todo --project nixconfig --prompt 'Arthur wants `x`; see the \"menu\"'",
 			'herdr-kanban add "Fix the menu" --thread --todo --project nixconfig --prompt "Arthur wants x; see the menu"',
+			// A multi-line brief: real line breaks inside the quotes (\n would stay two characters).
+			"herdr-kanban add 'Fix the menu' --thread --todo --project nixconfig --prompt 'Arthur wants x.\n\nSee the menu.'",
 			"herdr-kanban set k4 --ram 8 --exclusive ios-simulator --after k2 --when 'the build is green'",
 			"git status --short --branch", "git log --oneline -5", "git -C ../other diff --stat", "git show HEAD:README.md",
 			"git worktree list", "git branch -a", "git branch -r --contains abc123", "git -C /w rev-parse --abbrev-ref HEAD",
