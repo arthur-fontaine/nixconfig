@@ -1,7 +1,7 @@
 // nix-sidebar's figures, apart from the view so `node --test` runs them: nix joins this file
 // into main.js (without `export`), after _lib's folder.js and attention.js and nix-kanban's
 // model.js (byColumn), whose imports it drops.
-import { byColumn } from "../nix-kanban/model.js";
+import { byColumn } from "../_lib/cards.js";
 import { attentionList } from "../_lib/attention.js";
 import { folderOf, folderRepoRoot } from "../_lib/folder.js";
 

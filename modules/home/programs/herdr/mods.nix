@@ -3,16 +3,17 @@
 # modules joined before main.js. Kept apart so scripts/sandbox and check-mods use the same set.
 {
   # The patched copies of shipped mods, and nix-diff (the diff tab nix-changes opens).
-  # The left sidebar: folder.js (labels) and attention.js (what needs you); nix-kanban's
-  # model.js (its columns, the daemon's address) and model.js (the list by status) joined in.
+  # The left sidebar: folder.js (labels) and attention.js (what needs you); cards.js (the
+  # columns, the daemon's address, shared with nix-kanban) and model.js (the list by status).
   nix-sidebar = {
     conventions = [ "pi-sessions.js" ];
     shared = [
       "tabs.js"
       "folder.js"
       "attention.js"
+      "cards.js"
     ];
-    modules = [ "../nix-kanban/model.js" "model.js" ];
+    modules = [ "model.js" ];
   };
   nix-files = { shared = [ "editor.js" ]; };
   nix-changes = { };
@@ -69,5 +70,5 @@
   nix-games = { conventions = [ "pi-sessions.js" ]; modules = [ "../nix-info/model.js" "model.js" ]; };
   # The kanban (the card and settings dialogs the sidebar opens), on the
   # herdr-kanban daemon below; model.js (its figures) joined in.
-  nix-kanban = { shared = [ "tip.js" ]; modules = [ "model.js" ]; };
+  nix-kanban = { shared = [ "tip.js" "cards.js" ]; modules = [ "model.js" ]; };
 }

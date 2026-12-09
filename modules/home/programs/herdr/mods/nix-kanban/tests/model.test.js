@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, API, COLUMNS, apiBase, byColumn, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, livePending, neighbor, parseNumber, spacedCode, waitLabel, waitLabels } from "../model.js";
+import { KNOWN_EXCLUSIVE, cardAgent, factorsDraft, factorsEdits, resourceName, fileSize, isImage, pastedName, pickedPaths, columnColor, factorChips, firstLine, glance, neighbor, parseNumber, waitLabels } from "../model.js";
+import { API, COLUMNS, apiBase, byColumn, livePending, spacedCode, waitLabel } from "../../_lib/cards.js";
 
 const card = (id, column, o = {}) => ({ id, column, priority: 1, createdAt: 0, movedAt: 0, startedAt: null, project: null, orchestrator: null, ...o });
 

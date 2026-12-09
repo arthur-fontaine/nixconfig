@@ -8,7 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
-import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../nix-kanban/model.js";
+import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../_lib/cards.js";
 import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;

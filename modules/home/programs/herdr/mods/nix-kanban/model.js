@@ -1,35 +1,9 @@
 // nix-kanban's figures, apart from the view so `node --test` runs them: nix joins this
 // file into main.js (without `export`).
 
-export const API = "http://127.0.0.1:7742/api";
+import { COLUMNS, byColumn, shortReason } from "../_lib/cards.js";
 
-// icon: one of nix-head's icons, the same wherever the column shows. As Linear and GitHub
-// Projects: a circle that fills as the work goes, dashed while it's only an idea.
-export const COLUMNS = [
-  { id: "backlog", name: "Backlog", icon: "circle-dashed" },
-  { id: "todo", name: "To-do", icon: "circle" },
-  { id: "in_progress", name: "In progress", icon: "circle-half" },
-  { id: "review", name: "Review", icon: "circle-three-quarters" },
-  { id: "done", name: "Done", icon: "circle-check-filled" },
-];
 export const PRIORITIES = ["Low", "Normal", "High", "Urgent"];
-
-/** A scheduler reason, in the words the sidebar and the board both show. */
-export function shortReason(w) {
-  if (w === "no project picked") return "needs a project";
-  if (/^RAM:/.test(w)) return "waiting: RAM";
-  if (/^orchestrator /.test(w)) return "orchestrator busy";
-  if (/^token budget/.test(w)) return "waiting: budget";
-  const after = /^after (k\d+):/.exec(w);
-  if (after) return `waiting: ${after[1]}`;
-  if (/^(judging|not judged yet): /.test(w)) return "being judged";
-  const held = /^(.+) held by /.exec(w);
-  if (held) return `waiting: ${held[1]}`;
-  return `waiting: ${w}`;
-}
-
-/** A To-do card's line: the scheduler's first reason, short (all of them go in the tooltip). */
-export const waitLabel = (card) => (card.waiting?.[0] ? shortReason(card.waiting[0]) : "next");
 
 /** Every reason a To-do card waits, short and once each, for the board's card. */
 export const waitLabels = (card) => [...new Set((card.waiting ?? []).map(shortReason))];
@@ -41,21 +15,6 @@ export const firstLine = (text) => (text ?? "").split("\n").map((l) => l.trim())
 // Done the accent. The theme's ansi yellow and green, not its working (grey) and done.
 export const columnColor = (t, column) =>
   ({ backlog: t.dim, todo: t.muted, in_progress: t.ansi3, review: t.ansi2, done: t.accent })[column] ?? t.dim;
-
-export function ago(ms, now = Date.now()) {
-  const m = Math.floor((now - ms) / 60000);
-  return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
-}
-
-/** Cards by column, each column in the order it is worked: To-do as the scheduler picks. */
-export function byColumn(cards) {
-  const out = Object.fromEntries(COLUMNS.map((c) => [c.id, []]));
-  for (const c of cards) (out[c.column] ?? out.backlog).push(c);
-  out.todo.sort((a, b) => b.priority - a.priority || a.createdAt - b.createdAt);
-  out.backlog.sort((a, b) => b.priority - a.priority || b.createdAt - a.createdAt);
-  for (const k of ["in_progress", "review", "done"]) out[k].sort((a, b) => b.movedAt - a.movedAt);
-  return out;
-}
 
 /** The sidebar's short list: what needs the person, what runs, what's next. */
 export function glance(cards, limit = 6) {
@@ -83,14 +42,6 @@ export function factorChips(card) {
   return out;
 }
 
-/** Pairing codes still valid, newest first. */
-export function livePending(pending, now = Date.now()) {
-  return (pending ?? []).filter((p) => p.expiresAt > now).sort((a, b) => b.expiresAt - a.expiresAt);
-}
-
-/** "642 991": a code read aloud in two halves. */
-export const spacedCode = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
-
 /** A number field's text, or null when it isn't one (kept as typed until it is). */
 export function parseNumber(text, { min = 0, integer = false } = {}) {
   const s = String(text).trim().replace(/[_\s,]/g, "");
@@ -108,12 +59,6 @@ export function parseNumber(text, { min = 0, integer = false } = {}) {
 export function cardAgent(c) {
   if (c.launch === "thread") return c.thread ? { terminal: c.thread.terminal, name: c.thread.slug, thread: true } : null;
   return c.orchestrator ? { ...c.orchestrator, thread: false } : null;
-}
-
-/** The daemon's API: the launchd one, or a test daemon's port (a `port` prop). */
-export function apiBase(port) {
-  const n = Number(port);
-  return Number.isInteger(n) && n > 0 && n < 65536 ? `http://127.0.0.1:${n}/api` : API;
 }
 
 /** "900 B", "117 KB", "3.2 MB": an attachment's size. */
