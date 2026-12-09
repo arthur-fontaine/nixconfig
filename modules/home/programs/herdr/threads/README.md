@@ -113,7 +113,7 @@ Every variable below is also read as `HERDR_KANBAN_<name>` (the old name) when
 | Variable | Default | |
 |---|---|---|
 | `HERDR_THREADS_STATE_DIR` | `~/.local/share/herdr-kanban` | |
-| `HERDR_THREADS_PORT` | `7742` | local API, 127.0.0.1 only (lsp-bridge has 7741 and 7743) |
+| `HERDR_THREADS_PORT` | `7742` | local API, 127.0.0.1 only (the process-bridge has 7741 and 7743) |
 | `HERDR_THREADS_MCP_PORT` | `7744` | MCP, all interfaces, only while enabled |
 | `HERDR_THREADS_NAME` | `Herdr Kanban` | the Bonjour instance name |
 | `HERDR_THREADS_CLI` | `herdr-threads` | how a thread's brief says to call `review` |

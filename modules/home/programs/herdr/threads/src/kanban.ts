@@ -13,6 +13,7 @@ import { Attachments } from "./attachments.ts";
 import { answeredStatus, clearable, newQuick, quickTitle } from "./quick.ts";
 import { join } from "node:path";
 import type { Attachment, Card, Column, Project, Proposal, Requirement } from "./types.ts";
+import { convUrgent } from "../../conventions/status.js";
 
 /** A card's fields, and its attachments: the full list of ids, kept or staged. */
 export type KanbanCardInput = CardInput & { attachments?: string[] };
@@ -399,8 +400,8 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       const t = Kanban.threadTerminal(c)!;
       const self = terminals.find((x) => x.address === t);
       const workers = terminals.filter((x) => x.parent === t).map((x) => ({ terminal: x.address, name: x.name ?? null, status: x.status ?? null }));
-      // The registry's own rule until conventions/status.js holds it (E27): blocked is a question.
-      this.store.patch(c.id, { workers, needsYou: self?.status === "blocked" });
+      // A thread needs you when its Pi asks (conventions/status.js: blocked is urgent).
+      this.store.patch(c.id, { workers, needsYou: convUrgent(self?.status) });
       // A quick-thread is answered while its Pi is idle (or gone); working or asking, it isn't.
       if (c.quick && c.quick.clearedAt === null) {
         const answered = !self || answeredStatus(self.status);
