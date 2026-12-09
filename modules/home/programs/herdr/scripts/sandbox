@@ -68,11 +68,13 @@ deploy() {
   fi
   cp "$herdr/my-editor/init.lua" "$herdr/my-editor/diff.lua" "$home/my-editor/"
   # The Ayu colors are a nixpkgs plugin, not in the repo: the deployed one.
-  [ -e "$home/my-editor/ayu" ] || ln -s "$(readlink -f "$deployed/my-editor/ayu")" "$home/my-editor/ayu"
+  # (Before the first rebuild after the rename the deployed one is still at nix-editor/.)
+  ayu=$(readlink -f "$deployed/my-editor/ayu" || true); [ -e "$ayu" ] || ayu=$(readlink -f "$deployed/nix-editor/ayu")
+  ln -sfn "$ayu" "$home/my-editor/ayu"
   # The old path of the editor files, kept as default.nix keeps it for an nvim started before an update.
   mkdir -p "$home/nix-editor"
   cp "$herdr/my-editor/init.lua" "$herdr/my-editor/diff.lua" "$home/nix-editor/"
-  [ -e "$home/nix-editor/ayu" ] || ln -s "$(readlink -f "$home/my-editor/ayu")" "$home/nix-editor/ayu"
+  ln -sfn "$ayu" "$home/nix-editor/ayu"
   # Updating a home that has the old mod names, as a rebuild does: the links of the old names go
   # with the old generation, then the storage is carried over and the old folders cleared.
   for old in nix-sidebar nix-kanban nix-status nix-head nix-menu nix-worktree nix-tabs nix-files nix-changes nix-pane nix-new nix-diff nix-editor nix-info nix-games; do
