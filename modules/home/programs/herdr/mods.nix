@@ -16,9 +16,9 @@
   };
   nix-files = { shared = [ "editor.js" ]; };
   nix-changes = { };
-  # The diff tab, editable: edit.js (its figures), and the editor's grid.js (key notation) and
-  # nvim.js (its Neovim, started on diff.lua) joined in.
-  nix-diff = { shared = [ "editor.js" "pane.js" ]; modules = [ "model.js" "syntax.js" "edit.js" "../nix-editor/grid.js" "../nix-editor/nvim.js" ]; };
+  # The diff tab, editable: edit.js (its figures) joined in, with syntax.js (the colors) and the
+  # editor's nvim/grid.js (key notation) and nvim/nvim.js (its Neovim, started on diff.lua).
+  nix-diff = { shared = [ "editor.js" "pane.js" "syntax.js" "nvim/grid.js" "nvim/nvim.js" ]; modules = [ "model.js" "edit.js" ]; };
   nix-worktree = { shared = [ "repo.js" ]; };
   nix-menu = {
     conventions = [ "pi-sessions.js" ];
@@ -59,11 +59,11 @@
       "worktree.js"
     ];
   };
-  # The code editor: a renderer for a headless Neovim; grid.js (its UI as a grid) and
-  # nvim.js (msgpack-RPC to it) joined in.
-  nix-editor = { shared = [ "pane.js" "editor.js" ]; modules = [ "grid.js" "nvim.js" ]; };
+  # The code editor: a renderer for a headless Neovim; nvim/grid.js (its UI as a grid) and
+  # nvim/nvim.js (msgpack-RPC to it), shared with nix-diff.
+  nix-editor = { shared = [ "pane.js" "editor.js" "nvim/grid.js" "nvim/nvim.js" ]; };
   # The Info panel: the selected Pi session and the Claude usage; model.js (the figures) joined in.
-  nix-info = { conventions = [ "pi-sessions.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" ]; modules = [ "model.js" "../nix-diff/syntax.js" ]; };
+  nix-info = { conventions = [ "pi-sessions.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" "syntax.js" ]; modules = [ "model.js" ]; };
   # The Games panel: micro-breaks while an agent works; model.js (the rules and the agent
   # strip) joined in, after nix-info's model.js (the session helpers it reuses).
   nix-games = { conventions = [ "pi-sessions.js" ]; modules = [ "../nix-info/model.js" "model.js" ]; };

@@ -12,11 +12,11 @@ import { v_flex, h_flex, v_virtual_list, Scrollbar, VirtualListScrollHandle } fr
 import { props, exec, readTextFile, watchFolder, theme, settings, nextCommand, shared, spaces, panes, run, notify, home, appHome, layout } from "herdr";
 import { paneRadius } from "../_lib/pane.js";
 import { addedFile, parsePatch, rowsOf } from "./model.js";
-import { languageOf, splitAt, tokenize } from "./syntax.js";
+import { languageOf, splitAt, tokenize } from "../_lib/syntax.js";
 import { columnAt, cutAt, editableFiles, liveFile, selectedCols, CELL } from "./edit.js";
 import { openInEditor } from "../_lib/editor.js";
-import { nvimKey } from "../nix-editor/grid.js";
-import { startNvim } from "../nix-editor/nvim.js";
+import { nvimKey } from "../_lib/nvim/grid.js";
+import { startNvim } from "../_lib/nvim/nvim.js";
 
 // The editor (../_lib/editor.js) gets the herdr functions it uses.
 const HERDR = { spaces, panes, run, shared, notify };

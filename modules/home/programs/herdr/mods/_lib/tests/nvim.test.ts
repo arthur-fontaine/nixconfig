@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NvimDecoder, NvimHandle, nvimBase64, nvimBase64Decode, nvimConnection, nvimDecode, nvimEncode, nvimUtf8Decode, nvimUtf8Encode } from "../nvim.js";
+import { NvimDecoder, NvimHandle, nvimBase64, nvimBase64Decode, nvimConnection, nvimDecode, nvimEncode, nvimUtf8Decode, nvimUtf8Encode } from "../nvim/nvim.js";
 
 const roundTrip = (v: unknown) => nvimDecode(Uint8Array.from(nvimEncode(v)));
 

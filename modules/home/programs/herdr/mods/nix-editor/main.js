@@ -9,8 +9,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, settings, props, exec, home, appHome, nextCommand, setShared, spaces, panes, focused, run, writeTextFile, layout } from "herdr";
 import { paneRadius } from "../_lib/pane.js";
 import { parseGoto } from "../_lib/editor.js";
-import { Grid, nvimKey } from "./grid.js";
-import { startNvim } from "./nvim.js";
+import { Grid, nvimKey } from "../_lib/nvim/grid.js";
+import { startNvim } from "../_lib/nvim/nvim.js";
 
 const STATUS = 24; // px, the strip under the grid
 const TABS = 32; // px, the tab strip over it, with two files or more

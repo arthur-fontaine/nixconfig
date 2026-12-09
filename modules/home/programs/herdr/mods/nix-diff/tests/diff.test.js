@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addedFile, changedRanges, parsePatch, rowsOf } from "../model.js";
-import { languageOf, splitAt, tokenize } from "../syntax.js";
+import { languageOf, splitAt, tokenize } from "../../_lib/syntax.js";
 
 const PATCH = `diff --git a/src/a.ts b/src/a.ts
 index 1..2 100644

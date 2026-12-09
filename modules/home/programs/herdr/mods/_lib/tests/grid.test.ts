@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { charIndex, Grid, hex, nvimKey } from "../grid.js";
+import { charIndex, Grid, hex, nvimKey } from "../nvim/grid.js";
 
 const text = (g: Grid, row: number, id = 1) => g.grids.get(id)!.lines[row].map((c) => c[0]).join("");
 
