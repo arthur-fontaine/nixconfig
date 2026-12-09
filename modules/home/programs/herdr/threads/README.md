@@ -93,7 +93,7 @@ gives what was found and why.
   thread card's own terminal: an old orchestrator's card, or a thread card without a terminal,
   closes nothing. A thread needs no project. A start that fails goes back to To-do with its error.
 
-`kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
+`threads/src` imports `../../conventions/*.js`: nix builds the daemon from `threads/` and
 `conventions/` together and installs `conventions/` beside `lib/herdr-kanban`, so the
 path is the same in the repo and in the store.
 

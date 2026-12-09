@@ -84,7 +84,7 @@ export function pastedName(d = new Date()) {
 
 /** The exclusive resources the dialog offers: the daemon's types.ts KNOWN_EXCLUSIVE. */
 export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
-// The daemon's bound (kanban/src/store.ts).
+// The daemon's bound (threads/src/store.ts).
 const MAX_RAM_GB = 512;
 
 /** The dialog's fields for what a card needs, as text and a list. */

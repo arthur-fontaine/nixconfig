@@ -61,7 +61,7 @@ test("a role's frontmatter sets the model's model, effort, advisor and compactio
 
 // thread.md only names registry commands that exist (herdr-kanban's USAGE), or says they don't yet.
 const LATER_COMMANDS = {};
-const usage = () => /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../kanban/src/cli.ts"), "utf8"))[1];
+const usage = () => /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../threads/src/cli.ts"), "utf8"))[1];
 const commands = () => new Set([...usage().matchAll(/^ {2}herdr-kanban (\S+)/gm)].map((m) => m[1]));
 const named = (text) => new Set([...text.matchAll(/herdr-kanban (\w[\w-]*)/g)].map((m) => m[1]));
 

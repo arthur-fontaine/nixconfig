@@ -57,27 +57,27 @@ let
     { name = "herdr-app/mods/${mod}/mod.json"; value.source = ./mods/${mod}/mod.json; }
   ]) mods));
 
-  # The kanban's daemon and its `herdr-kanban` CLI (kanban/README.md). TypeScript run as it
+  # The kanban's daemon and its `herdr-kanban` CLI (threads/README.md). TypeScript run as it
   # is by Node 24 (type stripping), so there is no build step: nix only fetches the pnpm
   # dependencies (the MCP SDK) and runs the unit tests.
-  # kanban/src imports ../../conventions/*.js: conventions/ sits beside kanban/ in the source
+  # threads/src imports ../../conventions/*.js: conventions/ sits beside threads/ in the source
   # and beside lib/herdr-kanban in $out, so the same relative path resolves in both.
   kanbanSrc = lib.fileset.toSource {
-    root = ./kanban;
-    fileset = lib.fileset.unions [ ./kanban/package.json ./kanban/pnpm-lock.yaml ./kanban/pnpm-workspace.yaml ./kanban/src ./kanban/test ];
+    root = ./threads;
+    fileset = lib.fileset.unions [ ./threads/package.json ./threads/pnpm-lock.yaml ./threads/pnpm-workspace.yaml ./threads/src ./threads/test ];
   };
   kanban = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "herdr-kanban";
     version = "0.1.0";
     src = lib.fileset.toSource {
       root = ./.;
-      fileset = lib.fileset.unions [ ./kanban/package.json ./kanban/pnpm-lock.yaml ./kanban/pnpm-workspace.yaml ./kanban/src ./kanban/test ./conventions ];
+      fileset = lib.fileset.unions [ ./threads/package.json ./threads/pnpm-lock.yaml ./threads/pnpm-workspace.yaml ./threads/src ./threads/test ./conventions ];
     };
-    sourceRoot = "source/kanban";
+    sourceRoot = "source/threads";
     nativeBuildInputs = [ pkgs.nodejs_24 pkgs.pnpm_10 pkgs.pnpmConfigHook pkgs.makeWrapper ];
     pnpmDeps = pkgs.fetchPnpmDeps {
       inherit (finalAttrs) pname version;
-      # Only the lockfile matters here: kanban/ alone keeps this hash apart from conventions/.
+      # Only the lockfile matters here: threads/ alone keeps this hash apart from conventions/.
       src = kanbanSrc;
       pnpm = pkgs.pnpm_10;
       fetcherVersion = 4;

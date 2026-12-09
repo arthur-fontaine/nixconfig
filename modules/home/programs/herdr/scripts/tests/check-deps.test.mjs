@@ -64,14 +64,14 @@ test("R7: herdr writing under ~/.pi/agent, not reading it", () => {
 });
 
 test("R11: the registry sending to an agent", () => {
-  const f = `${HERDR}/kanban/src/herdr.ts`;
+  const f = `${HERDR}/threads/src/herdr.ts`;
   assert.ok(hits("R11", f, 'run("hc", ["send", terminal, text]);'));
   assert.ok(hits("R11", `${HERDR}/threads/src/x.ts`, 'exec(`hc send ${t} hi`);'));
   assert.ok(!hits("R11", f, 'run("hc", ["ls", "--json"]);'));
 });
 
 test("R11: a model call from the registry (pi --print), not a thread's argv nor a comment", () => {
-  const f = `${HERDR}/kanban/src/kanban.ts`;
+  const f = `${HERDR}/threads/src/kanban.ts`;
   assert.ok(hits("R11", f, 'run("pi", ["--print", prompt]);'));
   assert.ok(hits("R11", f, 'const argv = [...pi, "-p", "--role", "x"];'));
   assert.ok(!hits("R11", f, 'export const threadArgv = (slug, brief, pi = ["pi"]) => [...pi, "--name", slug, "--role", "thread", brief];'));

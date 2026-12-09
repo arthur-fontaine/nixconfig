@@ -1,5 +1,5 @@
 // The kanban: cards that start as Pi threads, each in a worktree of its project, through the
-// herdr-kanban daemon (modules/home/programs/herdr/kanban, its local API on 127.0.0.1:7742).
+// herdr-kanban daemon (modules/home/programs/herdr/threads, its local API on 127.0.0.1:7742).
 // One mod, two dialogs, by props (nix-sidebar opens the dialogs):
 //   { edit, column, project }  the card dialog (edit: a card id, or null for a new card; project: its key, picked)
 //   { quick: true }    the quick-thread composer: a question, no project, started at once
