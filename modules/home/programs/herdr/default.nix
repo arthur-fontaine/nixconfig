@@ -145,6 +145,23 @@ let
     # The Files and Changes panels the tab bar offers (picked in the welcome).
     "workspace.panels" = [ "changes" "files" "info" "games" ];
   };
+
+  # The local daemons' ports, set here once and passed to each as its env (the code's
+  # defaults are the same numbers; the mods' side still names 7741 and 7742, see
+  # mods/_lib/nvim/nvim.js and mods/_lib/cards.js). 7743 is the bridge's HTTP side (port + 2).
+  ports = { bridge = 7741; kanban = 7742; kanbanMcp = 7744; };
+  # A launchd agent's PATH: its own entries first, then the system's.
+  daemonPath = own: lib.concatStringsSep ":" (own ++ [
+    "/etc/profiles/per-user/${config.home.username}/bin"
+    "/run/current-system/sw/bin"
+    "/nix/var/nix/profiles/default/bin"
+    "/opt/homebrew/bin"
+    "/usr/local/bin"
+    "/usr/bin"
+    "/bin"
+    "/usr/sbin"
+    "/sbin"
+  ]);
 in
 {
   nixconfig.sync = {
@@ -207,7 +224,7 @@ in
     "herdr-app/nix-editor/ayu".source = pkgs.vimPlugins.neovim-ayu;
   };
 
-  # The stdio launcher nix-editor reaches over 127.0.0.1:7741 (a mod can't start
+  # The stdio launcher nix-editor reaches over 127.0.0.1 (a mod can't start
   # processes). Run by the login shell, so it finds the user's node, nvim and language
   # servers on their PATH; nothing is installed for them.
   launchd.agents.herdr-lsp-bridge = {
@@ -216,43 +233,28 @@ in
       # mise is activated in the interactive shell only (a login shell has no node and no
       # language servers), so the bridge runs on mise's node shim with that shell's PATH.
       ProgramArguments = [ "${config.home.homeDirectory}/.local/share/mise/shims/node" "${./lsp-bridge/bridge.js}" ];
-      EnvironmentVariables.PATH = lib.concatStringsSep ":" [
-        "${config.home.homeDirectory}/.local/share/mise/shims"
-        "/etc/profiles/per-user/${config.home.username}/bin"
-        "/run/current-system/sw/bin"
-        "/nix/var/nix/profiles/default/bin"
-        "/opt/homebrew/bin"
-        "/usr/local/bin"
-        "/usr/bin"
-        "/bin"
-        "/usr/sbin"
-        "/sbin"
-      ];
+      EnvironmentVariables = {
+        PATH = daemonPath [ "${config.home.homeDirectory}/.local/share/mise/shims" ];
+        HERDR_LSP_BRIDGE_PORT = toString ports.bridge;
+      };
       RunAtLoad = true;
       KeepAlive = true;
       StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-lsp-bridge.log";
     };
   };
 
-  # The kanban's daemon: the local API the nix-kanban mod reads (127.0.0.1:7742), the scheduler
+  # The kanban's daemon: the local API the nix-kanban mod reads, the scheduler
   # that sends To-do cards to the project orchestrators, and MCP on the LAN when enabled from
-  # Herdr (7744). Its PATH reaches hc, herdr-app, pi, git, dns-sd and vm_stat.
+  # Herdr. Its PATH reaches hc, herdr-app, pi, git, dns-sd and vm_stat.
   launchd.agents.herdr-kanban = {
     enable = true;
     config = {
       ProgramArguments = [ "${kanban}/bin/herdr-kanban" "daemon" ];
-      EnvironmentVariables.PATH = lib.concatStringsSep ":" [
-        "${config.home.homeDirectory}/.local/bin"
-        "/etc/profiles/per-user/${config.home.username}/bin"
-        "/run/current-system/sw/bin"
-        "/nix/var/nix/profiles/default/bin"
-        "/opt/homebrew/bin"
-        "/usr/local/bin"
-        "/usr/bin"
-        "/bin"
-        "/usr/sbin"
-        "/sbin"
-      ];
+      EnvironmentVariables = {
+        PATH = daemonPath [ "${config.home.homeDirectory}/.local/bin" ];
+        HERDR_KANBAN_PORT = toString ports.kanban;
+        HERDR_KANBAN_MCP_PORT = toString ports.kanbanMcp;
+      };
       RunAtLoad = true;
       KeepAlive = true;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/herdr-kanban.log";
