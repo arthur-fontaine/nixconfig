@@ -1,13 +1,13 @@
 // E16 and E17 end to end: a thread card's thread proposes two threads with the registry's CLI;
-// the judge (`pi --print`, or HERDR_KANBAN_JUDGE_PI's stand-in) decides each on a pass: one
+// the judge (`pi --print`, or HERDR_THREADS_JUDGE_PI's stand-in) decides each on a pass: one
 // accepted (an Up next card naming @<thread>), one dismissed with its reason; then the person
-// reverses both with `herdr-kanban proposal`. Both are proposed `--after` their parent, so the
+// reverses both with `herdr-threads proposal`. Both are proposed `--after` their parent, so the
 // accepted card waits in To-do rather than starting a thread.
 // E16's check runs it --by-thread: the thread (a scripted Pi, --pi) runs the two propose commands
-// itself (titles "Accept …" and "Dismiss …", --after its card), and HERDR_KANBAN_JUDGE_PI is the
+// itself (titles "Accept …" and "Dismiss …", --after its card), and HERDR_THREADS_JUDGE_PI is the
 // branch's Pi on a fake provider:
-//   HERDR_APP_HOME=<sandbox home> HERDR_KANBAN_JUDGE_PI='<argv>' node test/live/proposal.ts --port 17752 --by-thread --pi '<argv>' [lib.ts options]
-// Without HERDR_KANBAN_JUDGE_PI, a stand-in judge accepts a title that says "accept".
+//   HERDR_APP_HOME=<sandbox home> HERDR_THREADS_JUDGE_PI='<argv>' node test/live/proposal.ts --port 17752 --by-thread --pi '<argv>' [lib.ts options]
+// Without HERDR_THREADS_JUDGE_PI, a stand-in judge accepts a title that says "accept".
 // Known to fail: SIGKILL from outside. With that stand-in judge, its second call (the dismiss)
 // is killed by a signal from outside about 150 ms after it starts, while the branch's Pi as judge
 // passes in both modes; see REPORT-phase2d.
@@ -20,7 +20,7 @@ import { ok, options, setup } from "./lib.ts";
 
 const o = options();
 let standIn: string | null = null;
-if (!process.env.HERDR_KANBAN_JUDGE_PI) {
+if (!process.env.HERDR_THREADS_JUDGE_PI) {
   standIn = mkdtempSync(join(tmpdir(), "kanban-proposal-judge-"));
   // The proposal's line is "The proposal: p<n> <title as JSON>".
   writeFileSync(join(standIn, "judge.mjs"), [
@@ -28,7 +28,7 @@ if (!process.env.HERDR_KANBAN_JUDGE_PI) {
     "const accept = /accept/i.test(line);",
     'console.log(JSON.stringify({ accept, reason: accept ? "It stands on its own and no open thread covers it." : "It is a step of the proposing thread\'s own task." }));',
   ].join("\n"));
-  process.env.HERDR_KANBAN_JUDGE_PI = JSON.stringify([process.execPath, join(standIn, "judge.mjs")]);
+  process.env.HERDR_THREADS_JUDGE_PI = JSON.stringify([process.execPath, join(standIn, "judge.mjs")]);
 }
 const s = await setup(o);
 const sh = (cmd: string) => execFileSync("sh", ["-c", cmd], { encoding: "utf8" }).trim();

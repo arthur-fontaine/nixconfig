@@ -44,15 +44,15 @@ test("a thread's slug is its title, made unique with the card id", () => {
 });
 
 test("a thread runs pi --name <slug> --role thread --approve, its brief as the first message", () => {
-  const brief = threadBrief(card(), "herdr-kanban --url http://127.0.0.1:1");
+  const brief = threadBrief(card(), "herdr-threads --url http://127.0.0.1:1");
   // --approve: a new worktree's project files are trusted, else Pi waits on "Trust project folder?".
   assert.deepEqual(threadArgv("fix", brief), ["pi", "--name", "fix", "--role", "thread", "--approve", brief]);
   assert.deepEqual(threadArgv("fix", "b", ["node", "fake-pi.mjs"]), ["node", "fake-pi.mjs", "--name", "fix", "--role", "thread", "--approve", "b"]);
   assert.deepEqual(threadArgv("fix", "b", ["pi"], "s-1"), ["pi", "--name", "fix", "--role", "thread", "--session-id", "s-1", "--approve", "b"]);
   assert.match(brief, /^Card k7 \(high priority\): Fix the login button/);
   assert.match(brief, /It does nothing on Safari\./);
-  assert.match(brief, /herdr-kanban --url http:\/\/127\.0\.0\.1:1 status k7 "<one sentence>"/);
-  assert.match(brief, /herdr-kanban --url http:\/\/127\.0\.0\.1:1 review k7 "<summary>"/);
+  assert.match(brief, /herdr-threads --url http:\/\/127\.0\.0\.1:1 status k7 "<one sentence>"/);
+  assert.match(brief, /herdr-threads --url http:\/\/127\.0\.0\.1:1 review k7 "<summary>"/);
 });
 
 test("without a project, a thread lives in ~/.herdr/threads/<slug>", withDir(async (dir) => {

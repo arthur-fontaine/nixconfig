@@ -1,8 +1,10 @@
-# herdr-kanban
+# herdr-threads
 
-A kanban whose cards start as Pi threads in Herdr, each in a worktree of its project.
-The `nix-kanban` mod is its UI; this folder is the daemon behind it and the
-`herdr-kanban` CLI.
+The thread registry: cards that start as Pi threads in Herdr, each in a worktree of its
+project. The `nix-kanban` mod is its UI; this folder is the daemon behind it and the
+`herdr-threads` CLI. It was called herdr-kanban: that name stays as a second command
+for the same binary (`herdr-kanban status k3 …` still works, with no end date), because
+threads started before the rename have it in their brief.
 
 In Herdr, the left sidebar (nix-sidebar) lists the cards by status, joined to their thread's
 row. Hover a row for its gestures (Start, Stop, To backlog, To Up next, Send back, Done,
@@ -19,7 +21,7 @@ Backlog → **To-do** → **In progress** → **Review** → Done
   all their requirements are met (below). Backlog cards never start by themselves.
 - **In progress**: the card runs as a thread of its own (below).
 - **Review**: only the thread puts a card there, by running
-  `herdr-kanban review <id> "<summary>"` when the work is done (its brief says so).
+  `herdr-threads review <id> "<summary>"` when the work is done (its brief says so).
 
 ## Threads (E11; every card since E19)
 
@@ -94,27 +96,31 @@ gives what was found and why.
   closes nothing. A thread needs no project. A start that fails goes back to To-do with its error.
 
 `threads/src` imports `../../conventions/*.js`: nix builds the daemon from `threads/` and
-`conventions/` together and installs `conventions/` beside `lib/herdr-kanban`, so the
+`conventions/` together and installs `conventions/` beside `lib/herdr-threads`, so the
 path is the same in the repo and in the store.
 
 ## Running
 
-launchd runs `herdr-kanban daemon` (agent `org.nix-community.home.herdr-kanban`,
-declared in `../default.nix`). Logs: `~/Library/Logs/herdr-kanban.log`. State:
+launchd runs `herdr-threads daemon` (agent `org.nix-community.home.herdr-threads`, formerly `herdr-kanban`,
+declared in `../default.nix`). Logs: `~/Library/Logs/herdr-threads.log`. State:
 `~/.local/share/herdr-kanban/state.json` (cards, settings, known projects, paired
-clients' token hashes), written atomically (temp file + rename).
+clients' token hashes), written atomically (temp file + rename). The folder keeps its
+old name on purpose: moving it while the daemon runs at a rebuild is a risk for no gain.
+
+Every variable below is also read as `HERDR_KANBAN_<name>` (the old name) when
+`HERDR_THREADS_<name>` isn't set.
 
 | Variable | Default | |
 |---|---|---|
-| `HERDR_KANBAN_STATE_DIR` | `~/.local/share/herdr-kanban` | |
-| `HERDR_KANBAN_PORT` | `7742` | local API, 127.0.0.1 only (lsp-bridge has 7741 and 7743) |
-| `HERDR_KANBAN_MCP_PORT` | `7744` | MCP, all interfaces, only while enabled |
-| `HERDR_KANBAN_NAME` | `Herdr Kanban` | the Bonjour instance name |
-| `HERDR_KANBAN_CLI` | `herdr-kanban` | how a thread's brief says to call `review` |
-| `HERDR_KANBAN_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
-| `HERDR_KANBAN_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
-| `HERDR_KANBAN_JUDGE_PI` | `["pi"]` | the same for the judge's `pi --print` |
-| `HERDR_KANBAN_DISCOVER` | `1`, `0` with `HERDR_KANBAN_STATE_DIR` | `1`: Herdr's spaces and project spaces add projects. `0`: only `add-project`'s and those in the state, for a test's daemon (never the person's repos) |
+| `HERDR_THREADS_STATE_DIR` | `~/.local/share/herdr-kanban` | |
+| `HERDR_THREADS_PORT` | `7742` | local API, 127.0.0.1 only (lsp-bridge has 7741 and 7743) |
+| `HERDR_THREADS_MCP_PORT` | `7744` | MCP, all interfaces, only while enabled |
+| `HERDR_THREADS_NAME` | `Herdr Kanban` | the Bonjour instance name |
+| `HERDR_THREADS_CLI` | `herdr-threads` | how a thread's brief says to call `review` |
+| `HERDR_THREADS_TICK_MS` | `15000` | scheduler pass interval (it also runs on every change) |
+| `HERDR_THREADS_PI` | `["pi"]` | a test's stand-in for `pi` in the threads it starts (JSON argv) |
+| `HERDR_THREADS_JUDGE_PI` | `["pi"]` | the same for the judge's `pi --print` |
+| `HERDR_THREADS_DISCOVER` | `1`, `0` with `HERDR_THREADS_STATE_DIR` | `1`: Herdr's spaces and project spaces add projects. `0`: only `add-project`'s and those in the state, for a test's daemon (never the person's repos) |
 
 Why TypeScript without a build: Node 24 strips types itself, so `src/*.ts` run as they
 are (erasable syntax only, see `tsconfig.json`). Nix fetches the pnpm dependencies
@@ -163,7 +169,7 @@ asked again. Dragging a card to In progress by hand starts it at once, whatever 
 requirements say.
 
 **What a card needs** is set by hand, and by nothing else: no model predicts it, and
-tokens aren't counted at all. The card dialog (or `PATCH`, `update_card`, `herdr-kanban
+tokens aren't counted at all. The card dialog (or `PATCH`, `update_card`, `herdr-threads
 set`) sets `factors.ramGB` (0-512), `factors.exclusive` (lowercase slugs, deduplicated; any
 name works, the dialog offers the ones above), `factors.after` (card ids) and `factors.when` (5
 sentences at most). The dialog doesn't edit `after` and `when` yet. The scheduler uses them at
@@ -221,8 +227,8 @@ cards that are gone, are swept when the daemon starts.
 
 Off by default; switched on from the kanban's settings in Herdr. Then the daemon
 listens on `0.0.0.0:7744` and announces `_herdr-kanban._tcp` with Bonjour
-(`dns-sd -R "Herdr Kanban" _herdr-kanban._tcp local 7744 path=/mcp`). Find it with
-`dns-sd -B _herdr-kanban._tcp`, then `dns-sd -L "Herdr Kanban" _herdr-kanban._tcp`.
+(`dns-sd -R "Herdr Threads" _herdr-kanban._tcp local 7744 path=/mcp`). Find it with
+`dns-sd -B _herdr-kanban._tcp`, then `dns-sd -L "Herdr Threads" _herdr-kanban._tcp`.
 
 Endpoint: `POST http://<mac>:7744/mcp`, Streamable HTTP, stateless, JSON responses.
 
@@ -242,21 +248,21 @@ Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, proj
 ## CLI
 
 ```
-herdr-kanban review <id> <summary>
-herdr-kanban status <id> <sentence>
-herdr-kanban claim <id> <resource>
-herdr-kanban release <id> [resource]
-herdr-kanban ls [column] [--json]
-herdr-kanban show <id>
-herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
-herdr-kanban move <id> <column>
-herdr-kanban set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none]
-herdr-kanban projects
-herdr-kanban add-project <folder>
-herdr-kanban daemon
+herdr-threads review <id> <summary>
+herdr-threads status <id> <sentence>
+herdr-threads claim <id> <resource>
+herdr-threads release <id> [resource]
+herdr-threads ls [column] [--json]
+herdr-threads show <id>
+herdr-threads add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
+herdr-threads move <id> <column>
+herdr-threads set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none]
+herdr-threads projects
+herdr-threads add-project <folder>
+herdr-threads daemon
 ```
 
-`--url` or `HERDR_KANBAN_URL` points it at another daemon (`HERDR_KANBAN_PORT` too).
+`--url` or `HERDR_THREADS_URL` points it at another daemon (`HERDR_THREADS_PORT` too).
 
 A multi-line `--prompt` (or `propose --brief`) takes real line breaks inside its quotes. A
 shell's `"…"` keeps `\n` as two characters, and so does the card: quoting a text with

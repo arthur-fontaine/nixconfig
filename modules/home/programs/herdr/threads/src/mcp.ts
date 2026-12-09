@@ -18,8 +18,8 @@ const error = (msg: string) => ({ ...text(msg), isError: true });
 const bearer = (req: IncomingMessage) => /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1]?.trim() ?? null;
 
 export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (client: string) => void): McpServer {
-  const server = new McpServer({ name: "herdr-kanban", version: "0.1.0" }, {
-    instructions: "A kanban whose cards are started as Pi threads on the person's Mac. Pair first: pair_start, ask the person for the code Herdr shows, then pair_confirm, and send the token as `Authorization: Bearer <token>` on every request.",
+  const server = new McpServer({ name: "herdr-threads", version: "0.1.0" }, {
+    instructions: "The thread registry: its cards are started as Pi threads on the person's Mac. Pair first: pair_start, ask the person for the code Herdr shows, then pair_confirm, and send the token as `Authorization: Bearer <token>` on every request.",
   });
   // Every tool but pairing: refused without a valid token.
   const authed = <A,>(fn: (args: A) => unknown) => async (args: A) => {

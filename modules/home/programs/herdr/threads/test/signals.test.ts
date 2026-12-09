@@ -74,7 +74,7 @@ test("the scheduler holds back a To-do card needing a resource a thread claimed"
   assert.deepEqual(waiting.get(todo.id), ["ios-simulator held by k1"]);
 }));
 
-test("herdr-kanban status, claim and release reach the daemon's API", withKanban(async (k) => {
+test("herdr-threads status, claim and release reach the daemon's API", withKanban(async (k) => {
   const server = localApi(k, { onSettings: async () => {}, mcp: () => ({ enabled: false, listening: false, port: 0, error: null }) });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(server.address() as any).port}`;

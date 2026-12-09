@@ -19,7 +19,7 @@ export type KanbanCardInput = CardInput & { attachments?: string[] };
 
 export interface KanbanOptions {
   dir: string;
-  /** How a thread reaches us: `herdr-kanban` on PATH, or a test's own command. */
+  /** How a thread reaches us: `herdr-threads` on PATH, or a test's own command. */
   cli?: string;
   herdr?: Herdr;
   /** Where cards started as threads run (thread.ts). */
@@ -86,7 +86,7 @@ export class Kanban {
     this.store = new Store(o.dir);
     this.attachments = new Attachments(join(o.dir, "attachments"));
     this.pairing = new Pairing({ clients: this.store.clients(), onChange: () => this.store.clientsChanged() });
-    this.cli = o.cli ?? "herdr-kanban";
+    this.cli = o.cli ?? "herdr-threads";
     this.herdr = o.herdr ?? realHerdr;
     this.threads = o.threads ?? threadHost;
     this.pi = o.pi ?? ["pi"];

@@ -62,7 +62,7 @@ export function localApi(k: Kanban, hooks: LocalApiHooks): Server {
           const p = k.store.proposal(id);
           return p ? send(res, 200, p) : send(res, 404, { error: `no proposal ${id}` });
         }
-        // The person reverses the judge (proposal.override): the sidebar's, and `herdr-kanban proposal`.
+        // The person reverses the judge (proposal.override): the sidebar's, and `herdr-threads proposal`.
         if (id && action === "override" && method === "POST") return send(res, 200, k.override(id, body.to, body.reason));
       }
       // A local file copied in for the card dialog; a card adopts it when saved with its id.

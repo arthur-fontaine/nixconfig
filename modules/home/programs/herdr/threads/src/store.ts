@@ -20,7 +20,7 @@ interface State {
   nextProposal: number;
 }
 
-/** What a thread proposes: `herdr-kanban propose <id> --title … --brief …`. */
+/** What a thread proposes: `herdr-threads propose <id> --title … --brief …`. */
 export interface ProposalInput {
   title?: string;
   brief?: string;
@@ -173,11 +173,11 @@ export class Store {
     return c;
   }
 
-  /** Any column but Review: only a thread's `herdr-kanban review` gets a card there. */
+  /** Any column but Review: only a thread's `herdr-threads review` gets a card there. */
   move(id: string, column: Column): Card {
     const c = this.must(id);
     if (!COLUMNS.includes(column)) throw new StoreError(`no column ${column}`);
-    if (column === "review") throw new StoreError("only `herdr-kanban review <id> <summary>` moves a card to Review");
+    if (column === "review") throw new StoreError("only `herdr-threads review <id> <summary>` moves a card to Review");
     if (c.column === column) return c;
     c.column = column;
     c.movedAt = c.updatedAt = this.now();
@@ -336,7 +336,7 @@ export class Store {
     }
     if (input.column !== undefined) {
       if (!COLUMNS.includes(input.column)) throw new StoreError(`no column ${input.column}`);
-      if (input.column === "review") throw new StoreError("only `herdr-kanban review` moves a card to Review");
+      if (input.column === "review") throw new StoreError("only `herdr-threads review` moves a card to Review");
       out.column = input.column;
     }
     if (input.launch !== undefined) {

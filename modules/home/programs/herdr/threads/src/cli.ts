@@ -1,42 +1,42 @@
-// herdr-kanban: talks to the daemon's local API. Threads use `status`, `claim`, `release`,
+// herdr-threads: talks to the daemon's local API. Threads use `status`, `claim`, `release`,
 // `propose` and `review`.
 import { PRIORITIES, type Card, type Proposal } from "./types.ts";
 
-const USAGE = `herdr-kanban: the Herdr kanban, from a shell
+const USAGE = `herdr-threads: the thread registry, from a shell
 
-  herdr-kanban review <id> <summary>     the card's work is done: move it to Review
-  herdr-kanban status <id> <sentence>    what its thread is doing now, shown on its row
-  herdr-kanban claim <id> <resource>     take an exclusive resource (ios-simulator, heavy-build,
+  herdr-threads review <id> <summary>     the card's work is done: move it to Review
+  herdr-threads status <id> <sentence>    what its thread is doing now, shown on its row
+  herdr-threads claim <id> <resource>     take an exclusive resource (ios-simulator, heavy-build,
                                          …); refused while another card holds it
-  herdr-kanban release <id> [resource]   give it back (all of them without one)
-  herdr-kanban propose <id> --title <title> --brief <text> [--project <name|key>]
+  herdr-threads release <id> [resource]   give it back (all of them without one)
+  herdr-threads propose <id> --title <title> --brief <text> [--project <name|key>]
                     [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…
                                          suggest a new thread for a task that isn't yours; the
                                          dispatcher's judge accepts it (a To-do card) or dismisses
                                          it at once. Don't wait for it
-  herdr-kanban proposals [--json]        what threads proposed, and what was decided
-  herdr-kanban proposal <pid> accept|dismiss [reason]
+  herdr-threads proposals [--json]        what threads proposed, and what was decided
+  herdr-threads proposal <pid> accept|dismiss [reason]
                                          reverse the judge's decision (accept makes the card;
                                          dismiss removes it if it hasn't started)
-  herdr-kanban quick <question…>        a quick thread: no project, no worktree, started at once;
+  herdr-threads quick <question…>        a quick thread: no project, no worktree, started at once;
                                          cleared after 3 days answered unless kept
-  herdr-kanban keep <id>                 keep an answered quick thread (it is never cleared)
-  herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
-  herdr-kanban show <id>                 one card, as JSON
-  herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
+  herdr-threads keep <id>                 keep an answered quick thread (it is never cleared)
+  herdr-threads ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
+  herdr-threads show <id>                 one card, as JSON
+  herdr-threads add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
                                          it starts as a thread of its own (pi --role thread),
                                          in a worktree of its project; --thread says so again
-  herdr-kanban move <id> <column>
-  herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none]
+  herdr-threads move <id> <column>
+  herdr-threads set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none]
                     [--when <condition>]… [--when none]
                                          what a card needs before it starts: RAM, exclusive
                                          resources, cards done first, conditions in words (each
                                          judged by a model)
-  herdr-kanban projects
-  herdr-kanban add-project <folder>      a repo no Herdr space is in yet
-  herdr-kanban daemon                    run the daemon (launchd does this)
+  herdr-threads projects
+  herdr-threads add-project <folder>      a repo no Herdr space is in yet
+  herdr-threads daemon                    run the daemon (launchd does this)
 
-  --url <url>   the daemon (default: $HERDR_KANBAN_URL, else http://127.0.0.1:7742)
+  --url <url>   the daemon (default: $HERDR_THREADS_URL, else http://127.0.0.1:7742)
 
   A multi-line --prompt or --brief takes real line breaks inside its quotes: the shell keeps
   \\n as two characters (JSON.stringify's quoting does that), and so does the card.`;
@@ -47,7 +47,7 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
  */
 export function escapedBreaks(flag: string, text: string | undefined): string | null {
   if (!text || text.includes("\n") || !text.includes("\\n")) return null;
-  return `herdr-kanban: ${flag} has \\n but no line break, kept as two characters. For line breaks, put real ones inside the quotes (a shell's "…" doesn't turn \\n into one).`;
+  return `herdr-threads: ${flag} has \\n but no line break, kept as two characters. For line breaks, put real ones inside the quotes (a shell's "…" doesn't turn \\n into one).`;
 }
 
 function takeFlag(args: string[], name: string): string | undefined {
@@ -63,7 +63,7 @@ async function call(base: string, method: string, path: string, body?: unknown) 
   try {
     res = await fetch(base + path, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new Error(`the kanban daemon isn't answering at ${base} (launchctl kickstart -k gui/$(id -u)/org.nix-community.home.herdr-kanban)`);
+    throw new Error(`the registry daemon isn't answering at ${base} (launchctl kickstart -k gui/$(id -u)/org.nix-community.home.herdr-threads)`);
   }
   const out = await res.json() as any;
   if (!res.ok) throw new Error(out?.error ?? `HTTP ${res.status}`);
@@ -99,33 +99,33 @@ export async function cli(argv: string[]) {
   const args = [...argv];
   const json = args.includes("--json");
   if (json) args.splice(args.indexOf("--json"), 1);
-  const base = (takeFlag(args, "--url") ?? process.env.HERDR_KANBAN_URL ?? `http://127.0.0.1:${process.env.HERDR_KANBAN_PORT ?? 7742}`).replace(/\/+$/, "");
+  const base = (takeFlag(args, "--url") ?? setting(process.env, "URL") ?? `http://127.0.0.1:${setting(process.env, "PORT") ?? 7742}`).replace(/\/+$/, "");
   const [cmd, ...rest] = args;
   switch (cmd) {
     case "review": {
       const [id, ...words] = rest;
-      if (!id || !words.length) throw new Error("usage: herdr-kanban review <id> <summary>");
+      if (!id || !words.length) throw new Error("usage: herdr-threads review <id> <summary>");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/review`, { summary: words.join(" ") });
       console.log(`${c.id} moved to Review.`);
       return;
     }
     case "status": {
       const [id, ...words] = rest;
-      if (!id || !words.length) throw new Error("usage: herdr-kanban status <id> <one sentence>");
+      if (!id || !words.length) throw new Error("usage: herdr-threads status <id> <one sentence>");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/status`, { line: words.join(" ") });
       console.log(`${c.id}: ${c.line}`);
       return;
     }
     case "claim": {
       const [id, resource] = rest;
-      if (!id || !resource) throw new Error("usage: herdr-kanban claim <id> <resource>");
+      if (!id || !resource) throw new Error("usage: herdr-threads claim <id> <resource>");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/claim`, { resource });
       console.log(`${c.id} holds ${c.claims.join(", ")}`);
       return;
     }
     case "release": {
       const [id, resource] = rest;
-      if (!id) throw new Error("usage: herdr-kanban release <id> [resource]");
+      if (!id) throw new Error("usage: herdr-threads release <id> [resource]");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(id)}/release`, resource ? { resource } : {});
       console.log(c.claims.length ? `${c.id} holds ${c.claims.join(", ")}` : `${c.id} holds nothing`);
       return;
@@ -136,7 +136,7 @@ export async function cli(argv: string[]) {
       const [id] = rest;
       const warning = escapedBreaks("--brief", brief);
       if (warning) console.error(warning);
-      if (!id || !title || !brief) throw new Error("usage: herdr-kanban propose <id> --title <title> --brief <text> [--project <name|key>] [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…");
+      if (!id || !title || !brief) throw new Error("usage: herdr-threads propose <id> --title <title> --brief <text> [--project <name|key>] [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…");
       const body: Record<string, unknown> = { title, brief };
       if (projectArg) body.project = await projectKey(base, projectArg);
       if (factors) body.factors = factors;
@@ -152,19 +152,19 @@ export async function cli(argv: string[]) {
     case "proposal": {
       const [pid, verb, ...words] = rest;
       const to = verb === "accept" ? "accepted" : verb === "dismiss" ? "dismissed" : null;
-      if (!pid || !to) throw new Error("usage: herdr-kanban proposal <pid> accept|dismiss [reason]");
+      if (!pid || !to) throw new Error("usage: herdr-threads proposal <pid> accept|dismiss [reason]");
       const r = await call(base, "POST", `/api/proposals/${encodeURIComponent(pid)}/override`, words.length ? { to, reason: words.join(" ") } : { to });
       console.log(json ? JSON.stringify(r, null, 2) : [proposalLine(r.proposal), ...(r.note ? [`  ${r.note}`] : [])].join("\n"));
       return;
     }
     case "quick": {
-      if (!rest.length) throw new Error("usage: herdr-kanban quick <question>");
+      if (!rest.length) throw new Error("usage: herdr-threads quick <question>");
       const c = await call(base, "POST", "/api/quick", { prompt: rest.join(" ") });
       console.log(json ? JSON.stringify(c, null, 2) : line(c));
       return;
     }
     case "keep": {
-      if (!rest[0]) throw new Error("usage: herdr-kanban keep <id>");
+      if (!rest[0]) throw new Error("usage: herdr-threads keep <id>");
       const c = await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0])}/keep`, {});
       console.log(`${c.id} kept.`);
       return;
@@ -192,7 +192,7 @@ export async function cli(argv: string[]) {
     case "move": console.log(line(await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/move`, { column: rest[1] }))); return;
     case "set": {
       const factors = takeFactors(rest);
-      if (!rest[0] || !factors) throw new Error("usage: herdr-kanban set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]…");
+      if (!rest[0] || !factors) throw new Error("usage: herdr-threads set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]…");
       const body: Record<string, unknown> = { factors };
       const c = await call(base, "PATCH", `/api/cards/${encodeURIComponent(rest[0])}`, body);
       const f = c.factors;
@@ -217,5 +217,5 @@ export async function cli(argv: string[]) {
 }
 
 if (import.meta.main) {
-  cli(process.argv.slice(2)).catch((e) => { console.error(`herdr-kanban: ${(e as Error).message}`); process.exit(1); });
+  cli(process.argv.slice(2)).catch((e) => { console.error(`herdr-threads: ${(e as Error).message}`); process.exit(1); });
 }

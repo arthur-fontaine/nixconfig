@@ -63,6 +63,7 @@ export class Lan {
 
   private announce() {
     if (!this.want || this.dnsSd) return;
+    // The service type keeps its old name: an app paired before the rename finds the daemon by type.
     const child = spawn("dns-sd", ["-R", this.name, "_herdr-kanban._tcp", "local", String(this.port), "path=/mcp"], { stdio: "ignore" });
     this.dnsSd = child;
     child.on("exit", (code) => {

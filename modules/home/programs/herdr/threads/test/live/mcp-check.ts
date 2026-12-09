@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-const PORT = 17742, MCP = 17743, NAME = `Herdr Kanban check ${process.pid}`;
-const dir = mkdtempSync(join(tmpdir(), "herdr-kanban-live-"));
+const PORT = 17742, MCP = 17743, NAME = `Herdr Threads check ${process.pid}`;
+const dir = mkdtempSync(join(tmpdir(), "herdr-threads-live-"));
 const api = `http://127.0.0.1:${PORT}/api`;
 const daemon = spawn(process.execPath, [new URL("../../src/daemon.ts", import.meta.url).pathname], {
-  env: { ...process.env, HERDR_KANBAN_STATE_DIR: dir, HERDR_KANBAN_PORT: String(PORT), HERDR_KANBAN_MCP_PORT: String(MCP), HERDR_KANBAN_NAME: NAME },
+  env: { ...process.env, HERDR_THREADS_STATE_DIR: dir, HERDR_THREADS_PORT: String(PORT), HERDR_THREADS_MCP_PORT: String(MCP), HERDR_THREADS_NAME: NAME },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "";
@@ -40,8 +40,8 @@ async function mcpClient(token?: string) {
 const textOf = (r: any) => r.content?.[0]?.text ?? "";
 
 try {
-  for (let i = 0; i < 50 && !logs.includes("herdr-kanban on"); i++) await sleep(100);
-  assert.ok(logs.includes("herdr-kanban on"), logs);
+  for (let i = 0; i < 50 && !logs.includes("herdr-threads on"); i++) await sleep(100);
+  assert.ok(logs.includes("herdr-threads on"), logs);
   ok("daemon up on 127.0.0.1:" + PORT);
 
   assert.equal(await refused(), true);

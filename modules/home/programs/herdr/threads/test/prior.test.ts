@@ -137,7 +137,7 @@ test("a review's words: branch after its cue, known names after on/sur, never a 
 });
 
 test("a session's part about a card ends at its review or the next card; the branches it made", () => {
-  const text = "x Kanban card k3 (normal): A\n git worktree add -b feat/a ../a origin/main\n herdr-kanban review k3 \"done\" y Kanban card k4: B git checkout -b feat/b";
+  const text = "x Kanban card k3 (normal): A\n git worktree add -b feat/a ../a origin/main\n herdr-threads review k3 \"done\" y Kanban card k4: B git checkout -b feat/b";
   const seg = cardSegment("k3", text);
   assert.ok(seg.startsWith("Kanban card k3"));
   assert.ok(!seg.includes("k4"));
@@ -146,9 +146,9 @@ test("a session's part about a card ends at its review or the next card; the bra
   assert.equal(cardSegment("k30", text), "");
   // In JSONL, as the dispatch text has it: its own review command is a placeholder, not the review.
   const filler = `{"text":"${"work ".repeat(1000)}"}`;
-  const jsonl = String.raw`{"text":"Kanban card k27 (normal): A\n…run once:\nherdr-kanban review k27 \"<two sentences>\""}` +
+  const jsonl = String.raw`{"text":"Kanban card k27 (normal): A\n…run once:\nherdr-threads review k27 \"<two sentences>\""}` +
     `\n${filler}\n` + String.raw`{"cmd":"git worktree add -b feat/pi-fable-advisor ../pi-fable-advisor origin/main"}
-{"cmd":"herdr-kanban review k27 \"Pi now gets Fable\""}` + `\n${filler}\n{"cmd":"git checkout -b feat/later"}`;
+{"cmd":"herdr-threads review k27 \"Pi now gets Fable\""}` + `\n${filler}\n{"cmd":"git checkout -b feat/later"}`;
   const k27seg = cardSegment("k27", jsonl);
   assert.deepEqual(sessionBranches(k27seg), ["feat/pi-fable-advisor"], "up to its review, not its placeholder; nothing after");
 });
@@ -175,7 +175,7 @@ test("gatherPrior reads the repo: branches, merges into origin, its worktrees; a
   const sessions = join(dir, "home/.pi/agent/sessions", piSessionDir(p.root));
   mkdirSync(sessions, { recursive: true });
   const name = new Date(start + 1000).toISOString().replace(/[:.]/g, "-").replace(/-(\d{3})Z$/, "-$1Z");
-  writeFileSync(join(sessions, `${name}_s1.jsonl`), `{"type":"session","cwd":"${p.root}"}\n{"text":"Kanban card k5 (normal): x"}\n{"cmd":"git worktree add -b feat/work ../work origin/main"}\n{"cmd":"herdr-kanban review k5 \\"done\\""}\n`);
+  writeFileSync(join(sessions, `${name}_s1.jsonl`), `{"type":"session","cwd":"${p.root}"}\n{"text":"Kanban card k5 (normal): x"}\n{"cmd":"git worktree add -b feat/work ../work origin/main"}\n{"cmd":"herdr-threads review k5 \\"done\\""}\n`);
   const g = await gatherPrior({ id: "k5", reviewed, startedAt: null }, p, { home: join(dir, "home") });
   assert.equal(g.sessions.length, 1);
   const w = findPriorWork({ id: "k5", title: "x", review: "Done." }, g);

@@ -113,9 +113,9 @@ export interface Card {
   orchestrator: OrchestratorRef | null;
   thread: ThreadRef | null;
   quick: QuickThread | null;
-  /** What its thread says it is doing, in one sentence (`herdr-kanban status`). */
+  /** What its thread says it is doing, in one sentence (`herdr-threads status`). */
   line: string | null;
-  /** Exclusive resources its thread took (`herdr-kanban claim`), freed when it leaves In progress. */
+  /** Exclusive resources its thread took (`herdr-threads claim`), freed when it leaves In progress. */
   claims: string[];
   /** Its thread's workers, as hc showed them at the registry's last look (E13). */
   workers: WorkerRef[];

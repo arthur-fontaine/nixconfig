@@ -2,7 +2,7 @@
 // that closes everything they made. Herdr is reached through herdr-app, so HERDR_APP_HOME picks
 // the window (a sandbox's: scripts/sandbox); without one, threads start through hc.
 //   --port <n>      the daemon's local API (MCP on n + 1)
-//   --bin <path>    an installed herdr-kanban (nix's), else src/ run by this node
+//   --bin <path>    an installed herdr-threads (nix's), else src/ run by this node
 //   --pi '<json>'   what a thread runs instead of pi (default: a shell that sleeps)
 //   --project <dir> a repo to start the thread in (default: a scratch repo under /tmp)
 //   --keep-until <file>  close nothing before that file exists (60 s at most): a scripted
@@ -34,7 +34,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, 
 
 export async function setup(o: ReturnType<typeof options>) {
   const cleanups: (() => void)[] = [];
-  const dir = mkdtempSync(join(tmpdir(), "herdr-kanban-thread-"));
+  const dir = mkdtempSync(join(tmpdir(), "herdr-threads-thread-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   let repo = o.project;
   if (!repo) {
@@ -51,16 +51,16 @@ export async function setup(o: ReturnType<typeof options>) {
   const cli = `${o.bin ?? `${process.execPath} ${cliPath}`} --url http://127.0.0.1:${o.port}`;
   const daemon = spawn(daemonArgv[0], daemonArgv.slice(1), {
     env: {
-      ...process.env, HERDR_KANBAN_STATE_DIR: dir, HERDR_KANBAN_PORT: String(o.port), HERDR_KANBAN_MCP_PORT: String(o.port + 1),
-      HERDR_KANBAN_TICK_MS: "2000", HERDR_KANBAN_CLI: cli, HERDR_KANBAN_PI: JSON.stringify(o.pi),
+      ...process.env, HERDR_THREADS_STATE_DIR: dir, HERDR_THREADS_PORT: String(o.port), HERDR_THREADS_MCP_PORT: String(o.port + 1),
+      HERDR_THREADS_TICK_MS: "2000", HERDR_THREADS_CLI: cli, HERDR_THREADS_PI: JSON.stringify(o.pi),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let logs = "";
   daemon.stdout.on("data", (d) => (logs += d));
   daemon.stderr.on("data", (d) => (logs += d));
-  for (let i = 0; i < 50 && !logs.includes("herdr-kanban on"); i++) await sleep(100);
-  if (!logs.includes("herdr-kanban on")) {
+  for (let i = 0; i < 50 && !logs.includes("herdr-threads on"); i++) await sleep(100);
+  if (!logs.includes("herdr-threads on")) {
     daemon.kill();
     for (const f of cleanups) f();
     throw new Error(`the daemon didn't start:\n${logs}`);
