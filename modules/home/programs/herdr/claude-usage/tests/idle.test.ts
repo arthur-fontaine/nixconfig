@@ -9,15 +9,21 @@ import { type Deps, INTERVAL, poll } from "../poll.ts";
 const BODY = { five_hour: { utilization: 42 }, seven_day: { utilization: 7 } };
 
 let dir: string;
+let agentDir: string;
 beforeEach(() => {
 	dir = mkdtempSync(path.join(tmpdir(), "herdr-idle-"));
+	agentDir = mkdtempSync(path.join(tmpdir(), "pi-agent-"));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	rmSync(dir, { recursive: true, force: true });
+	rmSync(agentDir, { recursive: true, force: true });
+});
 
 function deps(now: { t: number }, answer: () => Response) {
 	const calls: number[] = [];
 	const d: Deps = {
 		dir,
+		agentDir,
 		now: () => now.t,
 		token: async () => "tok",
 		fetch: (async () => {
@@ -47,6 +53,7 @@ test("a launchd tick every INTERVAL asks every time, though the last ask's fetch
 	const calls: number[] = [];
 	const d: Deps = {
 		dir,
+		agentDir,
 		now: () => now.t,
 		token: async () => "tok",
 		fetch: (async () => {
@@ -88,7 +95,7 @@ test("the idle tick keeps the shared backoff after a 429", async () => {
 
 // A session file as Pi writes it, the diagnostic stamped `at`.
 function session(at: number, five: number) {
-	const file = path.join(dir, "sessions", "proj", "s.jsonl");
+	const file = path.join(agentDir, "sessions", "proj", "s.jsonl");
 	mkdirSync(path.dirname(file), { recursive: true });
 	const diagnostics = [{ type: "claude-code.rate-limit", timestamp: at, details: { unifiedWindows: { five_hour: { utilization: five }, seven_day: { utilization: 0.5 } } } }];
 	writeFileSync(file, `${JSON.stringify({ type: "message", message: { role: "assistant", diagnostics } })}\n`);

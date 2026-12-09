@@ -1,5 +1,5 @@
 // Claude usage asked of the account itself, so Herdr's panel moves while no agent works.
-// The idle agent (idle.ts) is the one asker; the attempt file says when the account was last
+// The launchd agent (idle.ts) is the one asker; the attempt file says when the account was last
 // asked and until when it must not be, and a lock (created exclusively) lets only one process
 // ask at a time. A turn's usage, adopted from the session files, counts as fresh usage.
 import { execFile } from "node:child_process";
@@ -35,7 +35,10 @@ export type UsageRecord = {
 type Attempt = { at: number; failures: number; reason?: string; until?: number };
 
 export type Deps = {
+	// Where the usage and the attempt are kept (~/.local/state/herdr).
 	dir: string;
+	// Pi's agent folder: the sessions read back, and the old attempt file whose 429 wait still counts.
+	agentDir: string;
 	now: () => number;
 	token: () => Promise<string | null>;
 	fetch: typeof fetch;
@@ -68,8 +71,12 @@ export function lockoutUntil(retryAfter: string | null, failures: number, now: n
 	return now + Math.min(LOCKOUT * 2 ** Math.min(failures - 1, 10), MAX_BACKOFF);
 }
 
-export function due(dir: string, now: number) {
+export function due(dir: string, now: number, agentDir: string) {
 	const f = files(dir);
+	// Pi sessions started before the move still poll with the old code and keep their 429 wait
+	// in Pi's folder: while it holds, asking again would extend the account's lockout.
+	const legacy = readJson<Attempt>(files(agentDir).attempt);
+	if (typeof legacy?.until === "number" && now < legacy.until) return false;
 	const usage = readJson<Partial<UsageRecord>>(f.usage);
 	if (usage?.at && now - usage.at < INTERVAL - SLACK) return false;
 	const attempt = readJson<Attempt>(f.attempt);
@@ -113,7 +120,7 @@ async function ask(deps: Deps, previous: Partial<UsageRecord> | null): Promise<U
 	const token = await deps.token();
 	if (!token) return { reason: "no-token" };
 	const response = await deps.fetch(ENDPOINT, {
-		headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "pi-herdr-session" },
+		headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "herdr-claude-usage" },
 		signal: AbortSignal.timeout(15_000),
 	});
 	if (!response.ok) return { reason: `http-${response.status}`, retryAfter: response.headers.get("retry-after") };
@@ -123,10 +130,10 @@ async function ask(deps: Deps, previous: Partial<UsageRecord> | null): Promise<U
 // One tick: asks the account if no session has lately, and says whether it did.
 export async function poll(deps: Deps): Promise<"skipped" | "written" | "failed"> {
 	const f = files(deps.dir);
-	if (!due(deps.dir, deps.now()) || !claim(f.lock, deps.now())) return "skipped";
+	if (!due(deps.dir, deps.now(), deps.agentDir) || !claim(f.lock, deps.now())) return "skipped";
 	try {
 		// Another session may have written between the check and the claim.
-		if (!due(deps.dir, deps.now())) return "skipped";
+		if (!due(deps.dir, deps.now(), deps.agentDir)) return "skipped";
 		const previous = readJson<Partial<UsageRecord>>(f.usage);
 		const record = await ask(deps, previous).catch((): Failure => ({ reason: "error" }));
 		if ("reason" in record) {
@@ -147,7 +154,7 @@ export async function poll(deps: Deps): Promise<"skipped" | "written" | "failed"
 	}
 }
 
-// Claude Code's OAuth login, which pi-claude-code's CLI keeps refreshed: the macOS keychain,
+// Claude Code's OAuth login, which Claude Code's CLI keeps refreshed: the macOS keychain,
 // or ~/.claude/.credentials.json elsewhere. An expired token is left for Claude Code to renew.
 export async function claudeToken(now = Date.now()): Promise<string | null> {
 	const text =

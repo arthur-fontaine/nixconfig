@@ -1,7 +1,7 @@
 // Info: the selected Pi session (the focused pane's, else the active tab's), read from its
 // JSONL as it grows: context, cache, tool calls, lines changed; and the account's
-// usage. The session file comes from the terminal's `pi.session` label (Pi's herdr-session
-// extension), else from its title. The figures live in model.js; this view only draws them.
+// usage. The session file comes from the terminal's `pi.session` label (Pi's hc-session-label
+// adapter), else from its title. The figures live in model.js; this view only draws them.
 // Four key figures, each opening its detail in place, then the tool calls (spec-3b, "A");
 // a selected call opens below the list with its arguments, result and timing.
 import { View, div, svg, image } from "gpui-kit";
@@ -295,8 +295,10 @@ export default class Info extends View {
 
   async readUsage() {
     // A fixture usage file (nix-info.usage:) lives in /tmp, which Herdr's fs can't read (home only).
+    // Herdr's own state (the herdr-claude-usage agent writes it); Pi's old file until that agent has run.
     const text = this.usageFile ? (await this.bounded(exec("cat", [this.usageFile], { timeout: BOUND }), "exec:usage"))?.stdout ?? null
-      : await this.bounded(readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8"), "read:usage");
+      : (await this.bounded(readFile(`${home()}/.local/state/herdr/claude-usage.json`, "utf8"), "read:usage"))
+        ?? await this.bounded(readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8"), "read:usage-old");
     try { this.usageRecord = text ? JSON.parse(text) : null; } catch { this.usageRecord = null; }
     if (this.session && infoNeedsTitles(this.session)) await this.readTitles();
     if (!Object.keys(this.windows).length) {

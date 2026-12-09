@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Token spend of Pi sessions over the last N days, weighted in Opus-input equivalents with
-// herdr-session's weights (output x5, cache write x2, cache read x0.05; Sonnet x0.6, Haiku x0.2).
+// the weights of the former tokens-left estimate (output x5, cache write x2, cache read x0.05; Sonnet x0.6, Haiku x0.2).
 // A diagnostic, nothing deployed reads it.
 //
 //   token-report.mjs [--days 7] [--by-thread] [--kind worker|orchestrator|judge|main|subagent]
@@ -11,7 +11,7 @@
 // entry when it has one, else its name (…orchestrator: the old repo orchestrators, no longer
 // started, still in the history this measures)
 // and first message (a brief that says "hc send t…" is an hc worker). A worker is grouped under
-// its thread by the hc parent herdr-session notes (hc-terminal entry), else by the terminal its
+// its thread by the hc parent hc-session-label notes (hc-terminal entry), else by the terminal its
 // brief reports to.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -103,7 +103,7 @@ export function readSessions(root, since, until = Infinity) {
 	return out;
 }
 
-/** A live terminal's Pi session file, from the label herdr-session sets on it. */
+/** A live terminal's Pi session file, from the label hc-session-label sets on it. */
 function liveSession(terminal) {
 	try {
 		return JSON.parse(execFileSync("hc", ["get", terminal, "--json"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] })).labels?.["pi.session"];

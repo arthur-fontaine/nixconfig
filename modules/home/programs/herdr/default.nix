@@ -272,6 +272,33 @@ in
     };
   };
 
+  # The Claude usage Herdr's Info panel shows: a tick every minute reads the latest turn's
+  # usage back from Pi's session files, then polls the account when the usage is 10 min stale
+  # and no wait is pending (claude-usage/README.md). Its state is ~/.local/state/herdr.
+  launchd.agents.herdr-claude-usage = {
+    enable = true;
+    config = {
+      ProgramArguments = [ "${pkgs.nodejs_24}/bin/node" "${./claude-usage}/idle.ts" ];
+      StartInterval = 60;
+      RunAtLoad = true;
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-claude-usage.log";
+    };
+  };
+
+  # The usage and its attempt, from where Pi's sessions kept them (~/.pi/agent) to Herdr's own
+  # state. Only into a missing file: a later rebuild must not put an old file back over the
+  # agent's newer one.
+  home.activation.herdrClaudeUsageState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    old="$HOME/.pi/agent"
+    new="$HOME/.local/state/herdr"
+    $DRY_RUN_CMD mkdir -p "$new"
+    for f in claude-usage.json claude-usage.poll.json; do
+      if [ -f "$old/$f" ] && [ ! -e "$new/$f" ]; then
+        $DRY_RUN_CMD cp "$old/$f" "$new/$f"
+      fi
+    done
+  '';
+
   # The icons every nix-* mod draws from. Copied, not linked: Herdr draws an svg only
   # when it is a real file in its home (a link into the store shows nothing).
   home.activation.herdrIcons = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

@@ -345,7 +345,7 @@ function apply(state, entry) {
       return;
     case "custom": {
       if (entry.customType === "bash-changes") { infoCountChanges(state, entry.data?.toolCallId, entry.data?.fileChanges); return; }
-      // herdr-session's marker: when the call began to run (after its approval), what a running
+      // call-timing's marker: when the call began to run (after its approval), what a running
       // row counts from. Kept apart from `started` (the message's time), which feeds the durations.
       if (entry.customType === "call-start") {
         const id = entry.data?.toolCallId, at = entry.data?.at;

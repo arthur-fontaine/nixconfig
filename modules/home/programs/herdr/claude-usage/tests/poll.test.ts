@@ -11,13 +11,21 @@ const BODY = {
 };
 
 let dir: string;
-beforeEach(() => (dir = mkdtempSync(path.join(tmpdir(), "herdr-usage-"))));
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+let agentDir: string;
+beforeEach(() => {
+	dir = mkdtempSync(path.join(tmpdir(), "herdr-usage-"));
+	agentDir = mkdtempSync(path.join(tmpdir(), "pi-agent-"));
+});
+afterEach(() => {
+	rmSync(dir, { recursive: true, force: true });
+	rmSync(agentDir, { recursive: true, force: true });
+});
 
 function deps(now: { t: number }, answer: () => Response | Promise<Response>) {
 	const calls: string[] = [];
 	const d: Deps = {
 		dir,
+		agentDir,
 		now: () => now.t,
 		token: async () => "tok",
 		fetch: (async (url: string, init: RequestInit) => {
@@ -175,4 +183,24 @@ test("the token is Claude Code's OAuth access token while unexpired", () => {
 	assert.equal(tokenOf(creds(500), 1000), null);
 	assert.equal(tokenOf("not json", 1000), null);
 	assert.equal(tokenOf(null, 1000), null);
+});
+
+test("a 429 wait left in Pi's old attempt file by an older session holds the agent too", async () => {
+	const now = { t: 1_000_000 };
+	writeFileSync(path.join(agentDir, "claude-usage.poll.json"), JSON.stringify({ at: now.t - 1000, failures: 1, reason: "http-429", until: now.t + 3_600_000 }));
+	const { d, calls } = deps(now, () => Response.json(BODY));
+	assert.equal(await poll(d), "skipped");
+	now.t += 3_599_000;
+	assert.equal(await poll(d), "skipped");
+	assert.equal(calls.length, 0);
+	now.t += 2000;
+	assert.equal(await poll(d), "written");
+	assert.equal(calls.length, 1);
+});
+
+test("an old attempt file without a wait doesn't hold the agent", async () => {
+	const now = { t: 1_000_000 };
+	writeFileSync(path.join(agentDir, "claude-usage.poll.json"), JSON.stringify({ at: now.t - 1000, failures: 0 }));
+	const { d } = deps(now, () => Response.json(BODY));
+	assert.equal(await poll(d), "written");
 });

@@ -240,7 +240,7 @@ export function infoFilesMeta(n, exact) {
 // Round 3b: one time when it started and ended in the same second; a step (no clock of its own)
 // says when its script ended, as the script's; a call cut off: "Stopped".
 export function infoCallMeta(c, state, scriptEnd = null, now = Date.now()) {
-  // Its elapsed time from herdr-session's start marker, as its row counts it.
+  // Its elapsed time from call-timing's start marker, as its row counts it.
   if (state === "running") return typeof c.ranFrom === "number" ? `Running for ${infoElapsed(now - c.ranFrom)}` : "Running";
   if (state === "no-result") return "Stopped";
   const d = infoRowDuration(c.duration);
@@ -429,7 +429,7 @@ export function infoRowIcon(c) {
 
 // A row's time column (round 3b): the duration; "stopped" when it was cut off (no "No result").
 // A running call shows its elapsed time to the tenth ("12.3s"): that it runs goes without saying.
-// Counted from herdr-session's call-start marker only; "running" without it (awaiting approval, a
+// Counted from call-timing's call-start marker only; "running" without it (awaiting approval, a
 // Claude Code session, a Pi started before the marker existed): the message's time isn't the start.
 export function infoRowTime(c, state, now = Date.now()) {
   if (state === "running") return typeof c.ranFrom === "number" ? infoElapsed(now - c.ranFrom) : "running";
@@ -678,11 +678,11 @@ export function infoPace(resetsAt, length, now = Date.now()) {
   return Math.max(0, Math.min(1, 1 - (resetsAt - now) / length));
 }
 
-// ~/.pi/agent/claude-usage.json (herdr-session's) as the panel reads it. Utilization is 0–1;
+// ~/.local/state/herdr/claude-usage.json (claude-usage/) as the panel reads it. Utilization is 0–1;
 // stale when the file is older than 25 minutes: more than two of the 10-minute asks missed
-// (herdr-session's poll.ts, also run while idle by a launchd agent). Each window has its pace, how far usage
-// is ahead of it (negative: under it). herdr-session's tokens-left estimate isn't read: the
-// panel doesn't show it (round 3).
+// (claude-usage/poll.ts, run every minute by the herdr-claude-usage launchd agent). Each window
+// has its pace, how far usage is ahead of it (negative: under it). The old tokens-left estimate
+// isn't read: the panel doesn't show it (round 3).
 export function infoUsage(record, now = Date.now()) {
   if (!record || (!record.fiveHour && !record.sevenDay)) return null;
   const stale = now - (record.at ?? 0) > 25 * 60 * 1000;
