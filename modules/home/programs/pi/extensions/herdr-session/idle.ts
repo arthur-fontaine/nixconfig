@@ -13,8 +13,7 @@ import { claudeToken, type Deps, poll, writeUsage } from "./poll.ts";
 // Pi's own rule for its folder (docs/environment-variables.md), without importing Pi.
 export const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? path.join(homedir(), ".pi", "agent");
 
-// A turn newer than the usage file replaces it. Nothing is written otherwise, so a session
-// running its own message_end writes (the same data) is never overwritten by an older turn.
+// A turn newer than the usage file replaces it. Nothing is written otherwise.
 function adopt(deps: Deps) {
 	try {
 		const turn = fromSessions(deps.dir, deps.now());

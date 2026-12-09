@@ -1,8 +1,7 @@
 // Claude usage asked of the account itself, so Herdr's panel moves while no agent works.
-// Every Pi session ticks, and so does the idle agent (idle.ts), but they share one claim per
-// interval: the attempt file says when the account was last asked and until when it must not
-// be, and a lock (created exclusively) lets only one process ask at a time. A response written
-// by a turn counts as fresh usage, and the responses' headers stay the main source.
+// The idle agent (idle.ts) is the one asker; the attempt file says when the account was last
+// asked and until when it must not be, and a lock (created exclusively) lets only one process
+// ask at a time. A turn's usage, adopted from the session files, counts as fresh usage.
 import { execFile } from "node:child_process";
 import { unlinkSync } from "node:fs";
 import { readFile } from "node:fs/promises";

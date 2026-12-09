@@ -1,22 +1,20 @@
 # herdr-session
 
-What Herdr's Info panel reads from Pi: the Claude subscription's usage in `~/.pi/agent/claude-usage.json`.
+What Herdr's Info panel reads about the Claude subscription's usage, in `~/.pi/agent/claude-usage.json`.
+Not a Pi extension any more: Pi sessions write nothing; only the launchd agent below does.
 
 ## Usage
 
 `claude-usage.json` holds the latest utilization of the 5-hour and weekly windows (0–1,
-reset in epoch seconds). Three writers:
+reset in epoch seconds). Two writers, both in `idle.ts`'s tick:
 
-- each response through the `claude-code` provider (its rate-limit headers), written by the
-  session at `message_end`, the main source,
 - `idle.ts`, run every minute by the `pi-claude-usage` launchd agent (`../../default.nix`),
   which first reads the latest `claude-code.rate-limit` diagnostic back from the session
   files (`diagnostics.ts`: the assistant message's `diagnostics`, in the tail of the
   5 sessions modified in the last 15 minutes) and takes it in when it is newer than the file;
   so a turn of any session moves the panel within a minute, and
 - `poll.ts`, which asks Anthropic's OAuth usage endpoint when the file is older than 10
-  minutes, one process at a time: the Pi sessions, and then the same `idle.ts` tick, so the
-  figures move while no Pi runs. Its own attempt file keeps the interval at 10 minutes
+  minutes, one process at a time, so the figures move while no Pi runs. Its own attempt file keeps the interval at 10 minutes
   whatever the agent's.
 
 The endpoint's limit is per login and shared with Claude Code's own `/usage`. After a 429,
