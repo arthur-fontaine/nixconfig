@@ -7,7 +7,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { infoFeed, infoKeep, infoKindCounts, infoCounts, infoListRows, infoNewSession, infoTools, infoListMeta, infoCallsIn, infoUnnamedText, infoEdited, infoRowTime, infoOutsideText, infoTool, infoMeterRight, infoViewCommand, INFO_VIEW } from "../model.js";
+import { infoKeep, infoKindCounts, infoCounts, infoListRows, infoTools, infoListMeta, infoCallsIn, infoUnnamedText, infoEdited, infoRowTime, infoOutsideText, infoMeterRight, infoViewCommand, INFO_VIEW } from "../model.js";
+import { infoFeed, infoNewSession, infoTool } from "../../_lib/pi-feed.js";
 
 // The fixture sessions, as info-shots shoots them.
 const here = dirname(fileURLToPath(import.meta.url));

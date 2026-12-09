@@ -1,10 +1,8 @@
 // The redesign's model (decisions.md D1–D11, O3, F1–F5): what the panel shows, pure.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  infoCallState, infoCounts, infoEdited, infoFeed, infoGitFiles, infoIdleSince, infoKeep, infoKindCounts, infoMeterTone,
-  infoNavIds, infoNewSession, infoRows, infoStatusLine, infoStepsLabel, infoTools, infoViewCommand,
-} from "../model.js";
+import { infoCallState, infoCounts, infoEdited, infoGitFiles, infoIdleSince, infoKeep, infoKindCounts, infoMeterTone, infoNavIds, infoRows, infoStatusLine, infoStepsLabel, infoTools, infoViewCommand } from "../model.js";
+import { infoFeed, infoNewSession } from "../../_lib/pi-feed.js";
 
 const line = (o) => JSON.stringify(o) + "\n";
 const at = (s) => `2026-11-17T10:${s}.000Z`;

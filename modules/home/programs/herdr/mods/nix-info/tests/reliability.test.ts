@@ -2,7 +2,8 @@
 // "Reliability"), fixed in phase 2.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { infoFeed, infoFiles, infoKeep, infoNewSession, infoTools } from "../model.js";
+import { infoFiles, infoKeep, infoTools } from "../model.js";
+import { infoFeed, infoNewSession } from "../../_lib/pi-feed.js";
 
 const line = (o) => JSON.stringify(o) + "\n";
 const call = (ts, calls, extra = {}) => line({ type: "message", timestamp: ts, ...extra, message: { role: "assistant", model: "claude-opus-5-5", timestamp: Date.parse(ts),

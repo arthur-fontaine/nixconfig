@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  infoCache, infoCategory, infoCommand, infoFiles, infoLastCall, infoContext, infoDuration, infoFeed, infoLineDiff, infoLines, infoNewSession,
-  infoRunning, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoUtf8Length,
-  infoCapValue, infoClock, infoEditDiff, infoJsonLines, infoParseDiff, infoResultLines, RESULT_CAP,
-  infoPace, FIVE_HOURS, SEVEN_DAYS, infoScriptKey, infoNeedsTitles,
-  infoKeep, infoCommandKey, infoWantsTitle, infoKeyTitles, infoRows, infoViewCommand,
-} from "../model.js";
+import { infoCache, infoCategory, infoFiles, infoLastCall, infoContext, infoLines, infoRunning, infoSpan, infoSpark, infoTokens, infoTools, infoUsage, infoClock, infoEditDiff, infoJsonLines, infoResultLines, infoPace, FIVE_HOURS, SEVEN_DAYS, infoScriptKey, infoNeedsTitles, infoKeep, infoCommandKey, infoKeyTitles, infoRows, infoViewCommand } from "../model.js";
+import { infoCommand, infoDuration, infoFeed, infoLineDiff, infoNewSession, infoUtf8Length, infoCapValue, infoParseDiff, RESULT_CAP, infoWantsTitle } from "../../_lib/pi-feed.js";
 import { keyOf, scriptKey, wantsTitle } from "../../../../pi/extensions/bash-titles/titles.ts";
 
 const line = (o) => JSON.stringify(o) + "\n";

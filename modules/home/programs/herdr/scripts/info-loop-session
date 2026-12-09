@@ -4,7 +4,8 @@
 //   info-loop-session append <file> <calls>   that many more, whole lines
 //   info-loop-session count <file>            the calls the panel counts: model.js replaying the file
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { infoCounts, infoFeed, infoNewSession, infoTools } from "../mods/nix-info/model.js";
+import { infoCounts, infoTools } from "../mods/nix-info/model.js";
+import { infoFeed, infoNewSession } from "../mods/_lib/pi-feed.js";
 
 const [cmd, file, n] = process.argv.slice(2);
 const line = (o) => JSON.stringify(o) + "\n";

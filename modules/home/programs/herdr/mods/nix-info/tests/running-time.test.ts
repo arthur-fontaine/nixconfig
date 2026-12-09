@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { infoRowTime, infoCallMeta, infoNewSession, infoFeed, infoTools } from "../model.js";
+import { infoRowTime, infoCallMeta, infoTools } from "../model.js";
+import { infoNewSession, infoFeed } from "../../_lib/pi-feed.js";
 
 test("the call view of a running call counts too; without a marker it says Running", () => {
   const now = Date.parse("2026-11-18T12:00:00Z");

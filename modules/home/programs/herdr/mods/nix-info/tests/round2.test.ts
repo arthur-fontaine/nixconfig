@@ -2,10 +2,8 @@
 // rule's flags and folder shortening, pure.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  infoFeed, infoFolder, infoKeep, infoListMeta, infoListRows, infoMergedRow, infoNavIds, infoNewSession, infoNum, infoRowDuration,
-  infoRows, infoScriptArg, infoShowAll, infoStatusLine, infoTool, infoTools,
-} from "../model.js";
+import { infoFolder, infoKeep, infoListMeta, infoListRows, infoMergedRow, infoNavIds, infoNum, infoRowDuration, infoRows, infoScriptArg, infoShowAll, infoStatusLine, infoTools } from "../model.js";
+import { infoFeed, infoNewSession, infoTool } from "../../_lib/pi-feed.js";
 
 const step = (o) => ({ id: "s/1", kind: "bash", arg: "git status", full: "git status", path: null, duration: 5200, error: false, ...o });
 const script = (o) => ({ id: "s", kind: "code", name: "codemode", arg: "git status", untitled: true, running: false, duration: 5300,

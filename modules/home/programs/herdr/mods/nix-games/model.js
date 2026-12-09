@@ -4,7 +4,7 @@
 // Names carry a `games` prefix: Nix joins this file into main.js's scope.
 // It uses nix-info's session helpers (infoTool, infoDuration), joined in before it, and
 // the convention for a Pi terminal's title.
-import { infoDuration, infoTool } from "../nix-info/model.js";
+import { infoDuration, infoTool } from "../_lib/pi-feed.js";
 import { convParseTitle } from "../../conventions/pi-sessions.js";
 
 // mulberry32: a seeded generator kept in the state, so a step stays a pure function.

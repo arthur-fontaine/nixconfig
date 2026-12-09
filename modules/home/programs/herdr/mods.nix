@@ -63,11 +63,12 @@
   # The code editor: a renderer for a headless Neovim; nvim/grid.js (its UI as a grid) and
   # nvim/nvim.js (msgpack-RPC to it), shared with nix-diff.
   nix-editor = { shared = [ "pane.js" "editor.js" "nvim/grid.js" "nvim/nvim.js" ]; };
-  # The Info panel: the selected Pi session and the Claude usage; model.js (the figures) joined in.
-  nix-info = { conventions = [ "pi-sessions.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" "syntax.js" ]; modules = [ "model.js" ]; };
+  # The Info panel: the selected Pi session and the Claude usage; pi-feed.js (the session's JSONL read into calls and
+  # figures, shared with nix-games) and model.js (what the panel shows of it).
+  nix-info = { conventions = [ "pi-sessions.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" "syntax.js" "pi-feed.js" ]; modules = [ "model.js" ]; };
   # The Games panel: micro-breaks while an agent works; model.js (the rules and the agent
-  # strip) joined in, after nix-info's model.js (the session helpers it reuses).
-  nix-games = { conventions = [ "pi-sessions.js" ]; modules = [ "../nix-info/model.js" "model.js" ]; };
+  # strip) joined in; pi-feed.js (the session helpers it reuses) shared with nix-info.
+  nix-games = { conventions = [ "pi-sessions.js" ]; shared = [ "pi-feed.js" ]; modules = [ "model.js" ]; };
   # The kanban (the card and settings dialogs the sidebar opens), on the
   # herdr-kanban daemon below; model.js (its figures) joined in.
   nix-kanban = { shared = [ "tip.js" "cards.js" ]; modules = [ "model.js" ]; };

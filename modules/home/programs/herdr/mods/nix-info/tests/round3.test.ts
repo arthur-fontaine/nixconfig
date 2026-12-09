@@ -2,7 +2,8 @@
 // expansion's step chart, pure.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { infoModelName, infoHeadLine, infoContextRight, infoCommandText, infoCallMeta, infoContextChart, infoContextLines, infoEditedText, infoFeed, infoFilesMeta, infoMeterRight, infoNewSession, infoSessionLine } from "../model.js";
+import { infoModelName, infoHeadLine, infoContextRight, infoCommandText, infoCallMeta, infoContextChart, infoContextLines, infoEditedText, infoFilesMeta, infoMeterRight, infoSessionLine } from "../model.js";
+import { infoFeed, infoNewSession } from "../../_lib/pi-feed.js";
 
 const MIN = 60000;
 const session = (o) => ({ ...infoNewSession("f"), ...o });

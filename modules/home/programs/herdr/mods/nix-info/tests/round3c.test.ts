@@ -1,7 +1,8 @@
 // Round 3c (brief-r3c.md), pure.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { infoContext, infoContextChart, infoFeed, infoNewSession, infoKindCounts, infoCounts, infoListRows, infoKeep, infoCallsIn, infoRowIcon, infoMeterMuted, infoChipCount } from "../model.js";
+import { infoContext, infoContextChart, infoKindCounts, infoCounts, infoListRows, infoKeep, infoCallsIn, infoRowIcon, infoMeterMuted, infoChipCount } from "../model.js";
+import { infoFeed, infoNewSession } from "../../_lib/pi-feed.js";
 
 const line = (o) => JSON.stringify(o) + "\n";
 const it = (type, input, read, write, model) => ({ type, input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write, ...(model ? { model } : {}) });
@@ -33,7 +34,8 @@ test("a turn without iterations keeps its usage as its context", () => {
 const step = (o) => ({ id: "s/1", kind: "bash", arg: "git status", full: "git status", path: null, duration: 100, error: false, ...o });
 const script = (o) => ({ id: "s", kind: "code", name: "codemode", arg: "x", untitled: false, running: false, duration: 300, threw: false, nested: [], ...o });
 // infoTools' fields from a raw call, as the model derives them (failed, stepFailed, unrecorded).
-import { infoTool, infoTools } from "../model.js";
+import { infoTools } from "../model.js";
+import { infoTool } from "../../_lib/pi-feed.js";
 const tools = (...calls) => {
   const s = infoNewSession("f");
   const lines = calls.map((c, i) => {
