@@ -11,7 +11,8 @@ test("run survives a child that exits or is killed before reading its input", ()
     for (let i = 0; i < 50; i++) await run("true", [], { input: big });
     const killed = await run("sleep", ["5"], { timeout: 200, input: big });
     await new Promise((r) => setTimeout(r, 300));
-    console.log(killed.code);`;
+    // A string: console.log colors a number when colors are forced (FORCE_COLOR in nix's build).
+    console.log(String(killed.code));`;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30_000 });
   assert.equal(out.trim(), "127");
 });
