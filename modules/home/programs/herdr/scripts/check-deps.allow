@@ -2,13 +2,8 @@
 #   rule | file | text the offending line contains | the step that removes it, or permanent | why
 # check-deps fails on a hit not listed here, and on a line here that no longer matches any.
 
-R1 | modules/home/programs/pi/extensions/hc-inbox/index.ts | HC_TERMINAL_ID | E34 | hc-inbox moves to herdr/pi-adapters/hc-inbox
-R1 | modules/home/programs/pi/extensions/herdr-session/index.ts | HC_TERMINAL_ID | E34 | the pi.session label moves to herdr/pi-adapters/hc-session-label
-R1 | modules/home/programs/pi/extensions/herdr-session/index.ts | execFile("hc", ["label" | E34 | the pi.session label moves to herdr/pi-adapters/hc-session-label
-R1 | modules/home/programs/pi/extensions/herdr-session/hc-terminal.ts | execFile("hc", ["get" | E34 | the session's hc terminal entry goes with the label to herdr/pi-adapters
 
 R2 | modules/home/programs/pi/default.nix | herdr-session = ./extensions/herdr-session | E41 | herdr-session disappears, its usage moves to herdr/claude-usage
-R2 | modules/home/programs/pi/default.nix | hc-inbox = ./extensions/hc-inbox | E34 | the herdr module adds hc-inbox through nixconfig.pi.extensions
 R2 | modules/home/programs/pi/default.nix | ${./extensions/herdr-session}/idle.ts | E41 | the usage agent moves to herdr/claude-usage
 R2 | modules/home/programs/pi/default.nix | HC_TERMINAL_ID:-pid | permanent | with-lease: a generic tool, HC_TERMINAL_ID is only an owner label with the pid as fallback
 

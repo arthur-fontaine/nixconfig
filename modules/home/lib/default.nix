@@ -23,6 +23,16 @@ in
       '';
     };
 
+    pi.extensions = mkOption {
+      type = types.attrsOf types.path;
+      default = { };
+      description = ''
+        Pi extensions that program modules contribute, by deployed name (a folder with an
+        index.ts). The pi module deploys them beside its own, in the same manifest: after the
+        wrappers of compact-tools, then by name.
+      '';
+    };
+
     claudeMcpServers = mkOption {
       type = types.attrsOf types.anything;
       default = { };

@@ -244,10 +244,10 @@ let
     ancestor-skills = ./extensions/ancestor-skills;
     # Claude Code's /rewind (Esc twice), and /restore to bring rewound prompts back.
     rewind = ./extensions/rewind;
-    # Herdr's Info panel: labels the terminal with its session file, keeps the Claude usage.
+    # Herdr's Info panel: keeps the Claude usage.
     herdr-session = ./extensions/herdr-session;
-    # Messages from `hc send` go to the agent (a steer mid-run), not into the draft.
-    hc-inbox = ./extensions/hc-inbox;
+    # When each call starts running, for whoever shows its elapsed time.
+    call-timing = ./extensions/call-timing;
     # A resumed session shows its whole conversation, each compaction where it happened.
     full-history = ./extensions/full-history;
     # Pi's footer as two lines: where you are, then what's going on.
@@ -275,7 +275,7 @@ let
     # pi --role <name>: a role's model, effort, tools, advisor, compaction and instruction, from
     # the definitions in the roles.paths setting's folders.
     roles = ./extensions/roles;
-  };
+  } // config.nixconfig.pi.extensions;
   piVoice = import ./voice.nix { inherit pkgs lib; };
   # Pi loads the folder's extensions in directory order, unsorted, and each tool renderer
   # wraps those of the extensions loaded after it. A manifest fixes the order: these first,

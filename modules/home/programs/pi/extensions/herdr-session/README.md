@@ -1,7 +1,6 @@
 # herdr-session
 
-What Herdr's Info panel reads from Pi: the session file of each terminal (an `hc label`),
-and the Claude subscription's usage in `~/.pi/agent/claude-usage.json`.
+What Herdr's Info panel reads from Pi: the Claude subscription's usage in `~/.pi/agent/claude-usage.json`.
 
 ## Usage
 

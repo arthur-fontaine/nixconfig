@@ -209,6 +209,13 @@ in
   # templates that start them: `hc run worker "<task>"`.
   nixconfig.pi.rolePaths = [ "${./roles}" ];
 
+  # What Herdr needs of Pi, added to Pi's extensions: hc's messages go to the agent, and the
+  # terminal's pi.session label with the hc parent noted in the session.
+  nixconfig.pi.extensions = {
+    hc-inbox = ./pi-adapters/hc-inbox;
+    hc-session-label = ./pi-adapters/hc-session-label;
+  };
+
   xdg.configFile = modFiles // {
     "herdr-core/templates/worker.md".source = ./roles/templates/worker.md;
     "herdr-app/layouts/nix.json".source = ./layouts/nix.json;

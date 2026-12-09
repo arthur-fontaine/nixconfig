@@ -29,5 +29,5 @@ hc runs. During a compaction Pi refuses prompts, so messages wait for it to end.
 ## Tests
 
 ```sh
-node --test 'modules/home/programs/pi/extensions/hc-inbox/tests/*.test.ts'
+node --test 'modules/home/programs/herdr/pi-adapters/hc-inbox/tests/*.test.ts'
 ```
