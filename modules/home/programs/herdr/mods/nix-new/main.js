@@ -9,14 +9,14 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, panes, exec, home, knownAgents, keys, window } from "herdr";
 import { repoOf, createWorktree, remoteOnly } from "../_lib/repo.js";
-import { isProjectSpace, wtOrchestrator } from "../_lib/worktree.js";
+import { isProjectSpace } from "../_lib/worktree.js";
 import { CONV_SESSION_AWK, convParseTitle, convSessionDirName, convSessionHidden } from "../../conventions/pi-sessions.js";
 
 const ICON = (n) => `mods/nix-head/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for when the agent list hasn't answered yet.
 const PI = { icon: "icons/pi.svg", tint: true };
 const HEIGHT = 404;
-// Not the person's own chats: orchestrators and pi-subagents' workers (_lib/worktree.js). The
+// Not the person's own chats: old orchestrators' and pi-subagents' workers (conventions/pi-sessions.js). The
 // close rule uses the same one: what isn't listed here can't be called resumable.
 const hidden = convSessionHidden;
 
@@ -228,7 +228,7 @@ export default class New extends View {
     const all = this.sessions.get(this.here.path);
     const sessions = all === undefined ? undefined
       : (q ? all.filter((s) => s.label.toLowerCase().includes(q)) : all.slice(0, 40)).map((s) => ({ kind: "session", ...s }));
-    return { actions: [{ kind: "pi" }, { kind: "terminal" }, { kind: "orchestrator" }], sessions, total: all?.length ?? 0 };
+    return { actions: [{ kind: "pi" }, { kind: "terminal" }], sessions, total: all?.length ?? 0 };
   }
 
   items() {
@@ -299,12 +299,6 @@ export default class New extends View {
     if (!target) return;
     if (target.kind === "pi") return this.start({ argv: this.pi(), name: this.agent?.name ?? "Pi" });
     if (target.kind === "terminal") return this.start({});
-    // The worktree's orchestrator: focused when it's there, else started (one per worktree).
-    if (target.kind === "orchestrator") {
-      const h = this.here, space = h.space ? spaces().find((s) => s.id === h.space) ?? null : null;
-      for (const [name, args] of wtOrchestrator({ space, label: base(h.path), folder: h.path, home: this.userHome ?? home(), machine: this.on })) run(name, args);
-      return this.close();
-    }
     if (target.kind === "session") {
       const open = this.openTab(target);
       if (open) { run("space.select", { id: open.space }); run("tab.select", { id: open.tab }); return this.close(); }
@@ -376,8 +370,6 @@ export default class New extends View {
     const hint = (text) => div().flex_none().text_size(11).text_color(t.dim).child(text);
     if (r.kind === "pi")
       return el.h(30).text_size(12.5).text_color(t.foreground).child(this.tile(t, true)).child(div().flex_1().child(`New ${this.agent?.name ?? "Pi"} session`)).child(hint("↵"));
-    if (r.kind === "orchestrator")
-      return el.h(30).text_size(12.5).text_color(t.foreground).child(svg(ICON("radio")).size(13).flex_none().text_color(t.muted)).child(div().flex_1().child("Orchestrator")).child(hint(""));
     if (r.kind === "terminal")
       return el.h(30).text_size(12.5).text_color(t.foreground).child(svg(ICON("terminal")).size(13).flex_none().text_color(t.muted)).child(div().flex_1().child("Terminal")).child(hint("⇧↵"));
     if (r.kind === "session") {

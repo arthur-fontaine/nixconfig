@@ -247,7 +247,7 @@ in
   };
 
   # The kanban's daemon: the local API the nix-kanban mod reads, the scheduler
-  # that sends To-do cards to the project orchestrators, and MCP on the LAN when enabled from
+  # that starts To-do cards as threads, and MCP on the LAN when enabled from
   # Herdr. Its PATH reaches hc, herdr-app, pi, git, dns-sd and vm_stat.
   launchd.agents.herdr-kanban = {
     enable = true;

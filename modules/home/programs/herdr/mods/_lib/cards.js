@@ -17,7 +17,6 @@ export const COLUMNS = [
 export function shortReason(w) {
   if (w === "no project picked") return "needs a project";
   if (/^RAM:/.test(w)) return "waiting: RAM";
-  if (/^orchestrator /.test(w)) return "orchestrator busy";
   if (/^token budget/.test(w)) return "waiting: budget";
   const after = /^after (k\d+):/.exec(w);
   if (after) return `waiting: ${after[1]}`;

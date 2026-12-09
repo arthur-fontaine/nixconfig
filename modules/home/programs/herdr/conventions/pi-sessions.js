@@ -1,12 +1,13 @@
 // How Pi keeps and names its sessions: the folder per cwd, the terminal title, the sessions a
 // resume list leaves out, and the one pass that reads a folder's files.
 
-// Orchestrator tabs, both scopes: "<worktree>-orchestrator", "<repo>-project-orchestrator",
-// and "Orchestrator" from before they were named. kanban/src/herdr.ts has the same rule
-// (isOrchestratorTab); a test keeps them in step.
+// The old orchestrators' tabs and sessions, both scopes: "<worktree>-orchestrator",
+// "<repo>-project-orchestrator", and "Orchestrator" from before they were named. No Herdr code
+// starts one any more (E25), but their sessions hold weeks of context and resuming one would
+// launch a Pi without its role: they stay out of the resume lists.
 export const CONV_ORCHESTRATOR_RE = /^Orchestrator$|-(project-)?orchestrator$/;
 
-// The sessions the + popover leaves out of its resume list: orchestrators. A close can't call
+// The sessions the + popover leaves out of its resume list: the old orchestrators'. A close can't call
 // those resumable.
 export const convSessionHidden = (name) => CONV_ORCHESTRATOR_RE.test(name ?? "");
 

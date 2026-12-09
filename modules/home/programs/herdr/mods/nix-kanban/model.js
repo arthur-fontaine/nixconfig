@@ -53,12 +53,11 @@ export function parseNumber(text, { min = 0, integer = false } = {}) {
 }
 
 /**
- * Who has the card: its thread (E19: every card starts as one), else the orchestrator an old card
- * was sent to. A thread wins over a stale orchestrator ref.
+ * Who has the card: its thread. An old card's orchestrator ref is no one's any more (E25): its
+ * terminal is a bare shell, so nothing opens or focuses it.
  */
 export function cardAgent(c) {
-  if (c.launch === "thread") return c.thread ? { terminal: c.thread.terminal, name: c.thread.slug, thread: true } : null;
-  return c.orchestrator ? { ...c.orchestrator, thread: false } : null;
+  return c.thread ? { terminal: c.thread.terminal, name: c.thread.slug, thread: true } : null;
 }
 
 /** "900 B", "117 KB", "3.2 MB": an attachment's size. */

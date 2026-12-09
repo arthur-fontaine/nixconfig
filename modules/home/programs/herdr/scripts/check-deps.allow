@@ -16,6 +16,4 @@ R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | p
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 
-R11 | modules/home/programs/herdr/kanban/src/herdr.ts | ["send", "--json" | E19 | cards stop being sent to project orchestrators
-R11 | modules/home/programs/herdr/kanban/src/herdr.ts | `hc send ${terminal} | E19 | cards stop being sent to project orchestrators
 R11 | modules/home/programs/herdr/kanban/src/judge.ts | "--print" | permanent | the stateless judge (O6): the registry's one model call, bounded, one decision per fresh session

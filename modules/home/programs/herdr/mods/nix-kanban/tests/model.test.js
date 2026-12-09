@@ -53,8 +53,6 @@ test("a To-do card says, short, why it waits", () => {
   const w = (...waiting) => waitLabel({ waiting });
   assert.equal(w(), "next");
   assert.equal(w("RAM: 3.2 GB free, needs 6 GB", "token budget: 1.9M used + 200k > 2M per 5h"), "waiting: RAM");
-  assert.equal(w("orchestrator busy with K4"), "orchestrator busy");
-  assert.equal(w("orchestrator is blocked"), "orchestrator busy");
   assert.equal(w("token budget: 1.9M used + 200k > 2M per 5h"), "waiting: budget");
   assert.equal(w("ios-simulator held by K2"), "waiting: ios-simulator");
   assert.equal(w("after k3: it is in progress"), "waiting: k3");
@@ -65,8 +63,8 @@ test("a To-do card says, short, why it waits", () => {
 });
 
 test("the board says the same, every reason once", () => {
-  assert.deepEqual(waitLabels({ waiting: ["no project picked", "after k2: it is review", "orchestrator busy with K4", "orchestrator is blocked"] }),
-    ["needs a project", "waiting: k2", "orchestrator busy"]);
+  assert.deepEqual(waitLabels({ waiting: ["no project picked", "after k2: it is review", "after k2: it is review"] }),
+    ["needs a project", "waiting: k2"]);
   assert.deepEqual(waitLabels({ waiting: [] }), []);
 });
 
@@ -134,11 +132,11 @@ test("a typed resource becomes a slug, or nothing", () => {
   assert.ok(KNOWN_EXCLUSIVE.includes("ios-simulator"));
 });
 
-test("a card's agent is its thread, even over an old orchestrator ref; else the orchestrator an old card has (E19)", () => {
+test("a card's agent is its thread; an old orchestrator ref is no one's (E25)", () => {
   const orch = { terminal: "t106", name: "nixconfig", space: "sp1" };
   const thread = { terminal: "t9", slug: "edit-factors", folder: "/w", branch: "edit-factors", space: "sp2", session: null };
   assert.deepEqual(cardAgent(card("k1", "in_progress", { launch: "thread", orchestrator: orch, thread })), { terminal: "t9", name: "edit-factors", thread: true });
   assert.equal(cardAgent(card("k2", "review", { launch: "thread", orchestrator: orch })), null);
-  assert.deepEqual(cardAgent(card("k3", "in_progress", { launch: "orchestrator", orchestrator: orch })), { ...orch, thread: false });
+  assert.equal(cardAgent(card("k3", "in_progress", { launch: "thread", orchestrator: orch })), null);
   assert.equal(cardAgent(card("k4", "backlog", { launch: "thread" })), null);
 });

@@ -1,15 +1,13 @@
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "project" | "global", target }. A project's target is
-// the sidebar's repo: { key, spaces (its worktrees' open spaces), project (its orchestrator's
-// space, or null) }. Every close goes through nix-status,
+// the sidebar's repo: { key, spaces (its worktrees' open spaces) }. Every close goes through nix-status,
 // which asks only when something would be lost.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, home } from "herdr";
-import { wtOrchestrator } from "../_lib/worktree.js";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -59,14 +57,11 @@ function items(p, git) {
       ];
     case "project":
       return [
-        // The project's orchestrator stays unless asked: the kanban dispatches to it.
         ...(tg.spaces?.length ? [["Close worktrees", "project.close", { spaces: tg.spaces }]] : []),
-        ...(tg.project ? [["Close worktrees and project chat", "project.close", { spaces: [...(tg.spaces ?? []), tg.project] }]] : []),
       ];
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
-        ...(git ? [["Orchestrator", "orchestrator", { space: tg.id, top: git.top }]] : []),
         ...(git ? [["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git?.kind === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Close", `nix-status.close-space:${tg.id}`, {}],
@@ -86,7 +81,7 @@ function items(p, git) {
 const isClose = (command) => command.endsWith(".close") || command.includes(".close-");
 
 function menuIcon(command) {
-  const name = command === "orchestrator" ? "radio" : command.endsWith(".close") || command.includes(".close-") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "split-right" : command === "pane.zoom" ? "zoom" : "terminal";
+  const name = command.endsWith(".close") || command.includes(".close-") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "split-right" : command === "pane.zoom" ? "zoom" : "terminal";
   return `mods/nix-head/icons/${name}.svg`;
 }
 
@@ -120,13 +115,6 @@ export default class Menu extends View {
     closeOverlay(props()?.overlay);
     // Closing a project's worktrees is one close (one question at most).
     if (it[1] === "project.close") return run(`nix-status.close-spaces:${it[2].spaces.join(",")}`);
-    // The worktree's orchestrator: the one in the space, else a new one named after its folder.
-    if (it[1] === "orchestrator") {
-      const space = spaces().find((s) => s.id === it[2].space) ?? null;
-      const top = it[2].top;
-      for (const [name, args] of wtOrchestrator({ space, label: top.replace(/\/+$/, "").split("/").pop(), folder: top, home: home(), machine: space?.machine ?? null })) run(name, args);
-      return;
-    }
     if (it[1] === "worktree") openOverlay({ mod: "nix-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 480, height: 300 }), props: it[2] });
     else run(it[1], it[2]);
   }
