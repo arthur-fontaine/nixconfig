@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// A local stdio launcher for Herdr's nix-editor mod. A mod can open TCP sockets but not
-// start processes, so the bridge does it: each connection names a program and gets its
-// stdio. The editor's backend is `nvim --embed` (its own LSP client talks to the language
-// servers); nothing is installed for it: nvim and the servers come from the login shell's
+// A local process bridge for Herdr's mods. The real constraint: a mod can open TCP sockets
+// but not start processes, and some of what it needs is a long-running process with its
+// stdio attached. So the bridge starts it: each connection names a program and gets its
+// stdio. Today's one client is nix-editor, whose backend is
+// `nvim --embed` (its own LSP client talks to the language servers); nothing is installed for it: nvim and the servers come from the login shell's
 // PATH or the project (node_modules/.bin).
 //
 // Listens on 127.0.0.1:7741. A client's first line is JSON:
@@ -12,7 +13,8 @@
 //                                                strings only) and gets raw bytes back
 //   {"token", "op": "which", "name"}             replies {"ok", "path"}
 // The bridge answers one JSON line ({"ok": true} or {"ok": false, "error"}) before piping.
-// The token lives in ~/.config/herdr-app/lsp-bridge.json (mode 0600).
+// The token lives in ~/.config/herdr-app/process-bridge.json (mode 0600)
+// (clients still fall back to the former name, lsp-bridge.json).
 "use strict";
 const net = require("node:net");
 const http = require("node:http");
@@ -23,11 +25,13 @@ const crypto = require("node:crypto");
 const { spawn, execFileSync } = require("node:child_process");
 const { Transform } = require("node:stream");
 
-const PORT = Number(process.env.HERDR_LSP_BRIDGE_PORT || 7741);
-const HTTP_PORT = Number(process.env.HERDR_LSP_BRIDGE_HTTP_PORT || PORT + 2);
+// HERDR_LSP_BRIDGE_* is the former prefix, still honoured.
+const env = (name) => process.env[`HERDR_PROCESS_BRIDGE_${name}`] || process.env[`HERDR_LSP_BRIDGE_${name}`];
+const PORT = Number(env("PORT") || 7741);
+const HTTP_PORT = Number(env("HTTP_PORT") || PORT + 2);
 const HOME = os.homedir();
-const CONFIG = process.env.HERDR_LSP_BRIDGE_CONFIG || path.join(HOME, ".config/herdr-app/lsp-bridge.json");
-const LOG = process.env.HERDR_LSP_BRIDGE_LOG || path.join(HOME, "Library/Logs/herdr-lsp-bridge.log");
+const CONFIG = env("CONFIG") || path.join(HOME, ".config/herdr-app/process-bridge.json");
+const LOG = env("LOG") || path.join(HOME, "Library/Logs/herdr-process-bridge.log");
 // Programs the bridge starts, by executable name: from PATH, or (servers only) by absolute
 // path inside a node_modules/.bin.
 const SERVERS = new Set(["typescript-language-server", "tsgo"]);

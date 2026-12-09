@@ -1,4 +1,4 @@
-// The editor's backend: `nvim --embed` reached through the local bridge (lsp-bridge/
+// The editor's backend: `nvim --embed` reached through the local bridge (process-bridge/
 // bridge.js), spoken to in msgpack-RPC as GUI frontends do. Joined into main.js by the
 // nix bundle, so nothing here imports local files; names are prefixed to stay apart from
 // main.js's. Runtime: "fs/promises" and the global fetch. Not "net": Herdr's script
@@ -240,7 +240,9 @@ export class NvimDecoder {
 
 // The bridge's token and ports, written by the bridge at its start.
 function nvimBridgeConfig(home, readFile) {
-  return readFile(`${home}/.config/herdr-app/lsp-bridge.json`, "utf8").then((text) => JSON.parse(text)).catch(() => null);
+  const read = (name) => readFile(`${home}/.config/herdr-app/${name}`, "utf8").then((text) => JSON.parse(text));
+  // lsp-bridge.json: the file's former name, written by a bridge not yet reloaded.
+  return read("process-bridge.json").catch(() => read("lsp-bridge.json")).catch(() => null);
 }
 
 // A POST to the bridge's HTTP side: the token and `body` as JSON.

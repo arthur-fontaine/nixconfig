@@ -224,22 +224,22 @@ in
     "herdr-app/nix-editor/ayu".source = pkgs.vimPlugins.neovim-ayu;
   };
 
-  # The stdio launcher nix-editor reaches over 127.0.0.1 (a mod can't start
-  # processes). Run by the login shell, so it finds the user's node, nvim and language
+  # The process bridge mods reach over 127.0.0.1: a mod can open sockets but not start
+  # a long-running process with its stdio attached. Run by the login shell, so it finds the user's node, nvim and language
   # servers on their PATH; nothing is installed for them.
-  launchd.agents.herdr-lsp-bridge = {
+  launchd.agents.herdr-process-bridge = {
     enable = true;
     config = {
       # mise is activated in the interactive shell only (a login shell has no node and no
       # language servers), so the bridge runs on mise's node shim with that shell's PATH.
-      ProgramArguments = [ "${config.home.homeDirectory}/.local/share/mise/shims/node" "${./lsp-bridge/bridge.js}" ];
+      ProgramArguments = [ "${config.home.homeDirectory}/.local/share/mise/shims/node" "${./process-bridge/bridge.js}" ];
       EnvironmentVariables = {
         PATH = daemonPath [ "${config.home.homeDirectory}/.local/share/mise/shims" ];
-        HERDR_LSP_BRIDGE_PORT = toString ports.bridge;
+        HERDR_PROCESS_BRIDGE_PORT = toString ports.bridge;
       };
       RunAtLoad = true;
       KeepAlive = true;
-      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-lsp-bridge.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/herdr-process-bridge.log";
     };
   };
 
