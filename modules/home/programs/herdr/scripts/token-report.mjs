@@ -8,7 +8,8 @@
 //   token-report.mjs --write-targets <model.json>   regenerate token-targets.json from workerRule.measuredBy
 //
 // A session's role: the registry's judge by its name (judge-<card>, E15), the roles extension's
-// entry when it has one, else its name (…orchestrator)
+// entry when it has one, else its name (…orchestrator: the old repo orchestrators, no longer
+// started, still in the history this measures)
 // and first message (a brief that says "hc send t…" is an hc worker). A worker is grouped under
 // its thread by the hc parent herdr-session notes (hc-terminal entry), else by the terminal its
 // brief reports to.

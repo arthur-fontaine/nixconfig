@@ -571,7 +571,7 @@ const DOCKER_COMMANDS: Record<string, CommandConfig> = {
 	"docker inspect": { safeFlags: { "--format": "string", "-f": "string", "--type": "string", "--size": "none", "-s": "none" }, isDangerous: dockerIsDangerous },
 };
 
-// Not Claude Code's: Herdr's `hc`, which Pi's orchestrators poll their workers with. These
+// Not Claude Code's: Herdr's `hc`, which Pi's dispatcher and threads poll their workers with. These
 // subcommands only look (list, show, print a screen, wait); `--on` (another machine) and every
 // subcommand that acts (run, send, keys, kill, rm…) still go to the classifier.
 const HC_COMMANDS: Record<string, CommandConfig> = {

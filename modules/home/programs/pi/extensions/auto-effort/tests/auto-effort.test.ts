@@ -251,7 +251,7 @@ test("a role that sets the effort keeps it: the picker isn't asked", async () =>
 	assert.equal(await h.prompt("Audit every endpoint, leave nothing unchecked"), "medium");
 	assert.equal(h.seen.requests.length, 0);
 	// A role without an effort leaves the picker on.
-	h.events.emit("role", { name: "orchestrator", fields: { advisor: "off" } });
+	h.events.emit("role", { name: "dispatcher", fields: { advisor: "off" } });
 	assert.equal(await h.prompt("Migrate the build to Vite"), "high");
 });
 

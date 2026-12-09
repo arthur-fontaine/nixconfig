@@ -35,9 +35,9 @@ test("the allow-list takes exact names and globs; no list allows everything", ()
 	assert.ok(!allows(role, "readx"));
 	assert.ok(allows({}, "edit"));
 	assert.ok(!allows({ tools: [] }, "read"));
-	const orchestrator = { tools: ["!edit", "!write"] };
-	assert.ok(allows(orchestrator, "bash") && allows(orchestrator, "codemode"));
-	assert.ok(!allows(orchestrator, "edit") && !allows(orchestrator, "write"));
+	const looker = { tools: ["!edit", "!write"] };
+	assert.ok(allows(looker, "bash") && allows(looker, "codemode"));
+	assert.ok(!allows(looker, "edit") && !allows(looker, "write"));
 	assert.ok(!allows({ tools: ["mcp__*", "!mcp__blender*"] }, "mcp__blender_render"));
 });
 
@@ -46,9 +46,9 @@ test("a role is found by file name, then by its name field, in the first folder 
 	const b = fs.mkdtempSync(path.join(os.tmpdir(), "roles-b-"));
 	fs.writeFileSync(path.join(a, "worker.md"), "---\neffort: low\n---\nA");
 	fs.writeFileSync(path.join(b, "worker.md"), "---\neffort: high\n---\nB");
-	fs.writeFileSync(path.join(b, "orch.md"), "---\nname: orchestrator\n---\nO");
+	fs.writeFileSync(path.join(b, "looker.md"), "---\nname: looker\n---\nO");
 	assert.equal(findRole("worker", [path.join(a, "none"), a, b])?.effort, "low");
-	assert.equal(findRole("orchestrator", [a, b])?.prompt, "O");
+	assert.equal(findRole("looker", [a, b])?.prompt, "O");
 	assert.equal(findRole("judge", [a, b]), undefined);
 	for (const dir of [a, b]) fs.rmSync(dir, { recursive: true, force: true });
 });

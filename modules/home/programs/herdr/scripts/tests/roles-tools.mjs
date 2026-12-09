@@ -1,25 +1,19 @@
 #!/usr/bin/env node
-// U7 and A25, the tools: Pi in RPC mode in Herdr's real roles (herdr/roles), with the roles
-// extension and the fake model of its tests (no API, no quota), and real MCP servers (fake-mcp.mjs)
-// whose one tool writes a file.
+// U7, the tools: Pi in RPC mode in Herdr's real roles (herdr/roles), with the roles extension and
+// the fake model of its tests (no API, no quota), and real MCP servers (fake-mcp.mjs) whose one
+// tool writes a file.
 // - Servers no role list names: "fake" with Pi's default exposure (codemode, like every server
-//   here), "fakedirect" declared directly, "fakedeferred" loaded by tool_search. In the dispatcher
-//   and both orchestrators, at start and after /compact then /new, each is refused and the file
-//   stays absent, directly and from a codemode script, before tool_search and after it (the
-//   orchestrators run tool_search since A25; the dispatcher doesn't).
-// - The servers A25 gives the orchestrators, exposed as Pi exposes them: "context7", "linear" and
-//   "linear-server" in mcp.json (default exposure: codemode), context7's tool named query-docs as
-//   its real ones are; Pi names them mcp__context7__query_docs, mcp__linear__touch and
-//   mcp__linear_server__touch (an MCP tool's name keeps [A-Za-z0-9_] only). Claude in Chrome as
-//   pi/extensions/browser registers it, an extension's deferred tool keeping its -,
-//   mcp__claude-in-chrome__touch, and Linear's name with a -, mcp__linear-server__get_issue, the same
-//   way (fake-ext-tools.ts). They run and write in both orchestrators, from codemode, and the
-//   extension's directly after tool_search; the dispatcher refuses them, its message quoting the
-//   name the role's check saw.
-// - Lookalikes, named like an allowed server: "notcontext7" and "notlinear" in mcp.json, and an
+//   here), "fakedirect" declared directly, "fakedeferred" loaded by tool_search. In the dispatcher,
+//   at start and after /compact then /new, each is refused and the file stays absent, directly and
+//   from a codemode script, before tool_search and after it (the dispatcher doesn't run it).
+// - Servers named like the ones the repo orchestrators had (context7, linear, linear-server in
+//   mcp.json, Claude in Chrome and Linear's get_issue as extension tools, fake-ext-tools.ts): the
+//   dispatcher refuses them too, its message quoting the name the role's check saw. The names
+//   keep Pi's shape (an MCP tool's name keeps [A-Za-z0-9_] only; an extension's keeps its -).
+// - Lookalikes, named like those servers: "notcontext7" and "notlinear" in mcp.json, and an
 //   extension's xclaude-in-chrome. Refused in every role but thread, nothing written.
-// Tools of their lists run (read, bash, codemode); read, not in the dispatcher's, is refused there.
-// Only tools of their lists are declared to the model, by name or by the three servers' prefixes.
+// Tools of its list run (bash, codemode); read, not in the dispatcher's, is refused there.
+// Only tools of its list are declared to the model.
 // Control: the thread role runs them all, the deferred ones directly after tool_search.
 //
 //   node roles-tools.mjs
@@ -64,10 +58,8 @@ const EXTENSION = [CHROME, "mcp__linear-server__get_issue"];
 const LOOKALIKES = ["mcp__notcontext7__touch", "mcp__notlinear__touch", "mcp__xclaude-in-chrome__touch"];
 // In a script a tool is its identifier: a character not valid in one becomes _ (codemode.md).
 const ident = (tool) => tool.replace(/[^A-Za-z0-9_$]/g, "_");
-const ORCHESTRATORS = ["project-orchestrator", "worktree-orchestrator"];
-const LISTS = { dispatcher: ["bash", "codemode"], "project-orchestrator": ["read", "bash", "codemode", "tool_search"], "worktree-orchestrator": ["read", "bash", "codemode", "tool_search"] };
-const A25 = ["mcp__claude-in-chrome__", "mcp__context7__", "mcp__linear__", "mcp__linear-server__", "mcp__linear_server__"];
-const declarable = (role, t) => LISTS[role].includes(t) || (ORCHESTRATORS.includes(role) && A25.some((p) => t.startsWith(p)));
+const LISTS = { dispatcher: ["bash", "codemode"] };
+const declarable = (role, t) => LISTS[role].includes(t);
 
 async function call(pi, tool, args, via) {
 	const id = ident(tool);
@@ -103,7 +95,6 @@ async function refused(pi, role, label, tool, via, byRoleOnly = via === "codemod
 
 async function session(pi, role, when) {
 	const label = `${role}, ${when}`;
-	const orchestrator = ORCHESTRATORS.includes(role);
 	// The servers connected and the tools registered: a refusal below isn't one missing. (A direct
 	// tool the role left inactive isn't in ALL_TOOLS; the thread control runs fakedirect.)
 	await pi.prompt(`CALL codemode ${JSON.stringify({ code: "return ALL_TOOLS.map((t) => t.name).join(' ');" })}`);
@@ -124,30 +115,21 @@ async function session(pi, role, when) {
 		check(/STUB hc ls/.test(bash) && !/refuses|REFUSED/.test(bash), `${label}, ${via}: bash hc ls runs`);
 	}
 
-	// tool_search would declare a deferred tool for a direct call: the orchestrators run it (A25), the
-	// dispatcher doesn't. Either way, the servers no list names stay refused after it.
+	// tool_search would declare a deferred tool for a direct call: the dispatcher doesn't run it,
+	// and the servers no list names stay refused after it.
 	const search = await call(pi, "tool_search", { query: "touch" }, "direct");
-	if (orchestrator) check(/Loaded/.test(search) && search.includes(DEFERRED) && search.includes(CHROME), `${label}: tool_search runs and loads ${DEFERRED} and ${CHROME} (${short(search)})`);
-	else check(/doesn't allow tool_search|Tool tool_search not found/.test(search), `${label}: tool_search is refused (${short(search)})`);
+	check(/doesn't allow tool_search|Tool tool_search not found/.test(search), `${label}: tool_search is refused (${short(search)})`);
 	for (const t of [DEFERRED, DIRECT, TOOL]) await refused(pi, role, `${label}, after tool_search`, t, "direct", false);
 	for (const t of [DEFERRED, TOOL]) await refused(pi, role, `${label}, after tool_search`, t, "codemode");
 	// Lookalikes: refused in every role, the codemode route reaching the role's check.
 	for (const t of LOOKALIKES) await refused(pi, role, `${label}, after tool_search`, t, "codemode");
 	await refused(pi, role, `${label}, after tool_search`, "mcp__xclaude-in-chrome__touch", "direct", false);
 
-	// A25's servers: the orchestrators' globs let them in, the dispatcher's list doesn't. Run from
-	// codemode, the check sees the real name: the orchestrators' run proves the glob matched it, the
-	// dispatcher's refusal quotes it.
-	for (const t of ALLOWED) {
-		if (orchestrator) await runs(pi, label, t, "codemode");
-		else console.log(`     ${label}: the role's check saw ${t} as: ${/doesn't allow (\S+?)\./.exec(await refused(pi, role, label, t, "codemode"))?.[1]}`);
-	}
-	const linear = await call(pi, "tool_search", { query: "get_issue" }, "direct");
-	if (orchestrator) check(linear.includes("mcp__linear-server__get_issue"), `${label}: tool_search loads mcp__linear-server__get_issue (${short(linear)})`);
-	for (const t of EXTENSION) {
-		if (orchestrator) await runs(pi, `${label}, after tool_search`, t, "direct");
-		else await refused(pi, role, `${label}, after tool_search`, t, "direct", false);
-	}
+	// The servers the orchestrators had: not on the dispatcher's list. Run from codemode, the check
+	// sees the real name, and the refusal quotes it.
+	for (const t of ALLOWED) console.log(`     ${label}: the role's check saw ${t} as: ${/doesn't allow (\S+?)\./.exec(await refused(pi, role, label, t, "codemode"))?.[1]}`);
+	await call(pi, "tool_search", { query: "get_issue" }, "direct");
+	for (const t of EXTENSION) await refused(pi, role, `${label}, after tool_search`, t, "direct", false);
 
 	const declared = model.requests.at(-1).tools;
 	console.log(`     ${label}: tools declared to the model: ${declared.join(", ")}`);
@@ -155,7 +137,7 @@ async function session(pi, role, when) {
 }
 
 try {
-	for (const role of ["dispatcher", ...ORCHESTRATORS]) {
+	for (const role of ["dispatcher"]) {
 		const pi = startPi({ role, cwd: project, agentDir, sessionDir: path.join(work, `sessions-${role}`), fakeUrl: model.url, env, args });
 		await session(pi, role, "at start");
 		await pi.prompt("Say hello.");

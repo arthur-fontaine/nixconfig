@@ -29,7 +29,7 @@ export type Role = {
 	/** Command patterns bash may run (see bashRefusal); undefined: any command. */
 	bash?: string[];
 	prompt: string;
-	/** Every frontmatter field, for other extensions (the "role" event): cacheWarm: off, say. */
+	/** Every frontmatter field, for other extensions (the "role" event). */
 	fields?: Record<string, string | string[]>;
 };
 
