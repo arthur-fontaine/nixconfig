@@ -12,8 +12,6 @@ const rolesDir = path.resolve(here, "../../roles");
 const model = JSON.parse(fs.readFileSync(path.resolve(here, "../roles.json"), "utf8"));
 const modelRoles = Object.keys(model).filter((k) => !k.startsWith("_"));
 
-// The repo orchestrators' stopgap roles (E5), not in the model: E25 removes them.
-const STOPGAP = ["project-orchestrator", "worktree-orchestrator"];
 // Model roles without a file yet, and the step that writes it.
 const LATER = {};
 
@@ -36,8 +34,8 @@ test("roles.js names the model's roles, the judge's being the dispatcher's", () 
   assert.equal(CONV_JUDGE_ROLE, "dispatcher");
 });
 
-test("each role file is a model role, or a stopgap E25 removes", () => {
-  for (const name of files) assert.ok(modelRoles.includes(name) || STOPGAP.includes(name), `herdr/roles/${name}.md is neither in model.json's roles nor a known stopgap`);
+test("each role file is a model role", () => {
+  for (const name of files) assert.ok(modelRoles.includes(name), `herdr/roles/${name}.md isn't in model.json's roles`);
 });
 
 test("each model role has its file, or the step that writes it", () => {
