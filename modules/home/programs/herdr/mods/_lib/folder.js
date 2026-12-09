@@ -1,6 +1,6 @@
 // A folder's label (A15, F9): the shortest end of its path that no other shown folder shares,
 // so one monorepo reads "monorepo" and two read "kraaft/monorepo" and "ddd-ts/monorepo". Never
-// an abbreviation. Pure; nix joins it into nix-sidebar (no imports, `folder` prefix).
+// an abbreviation. Pure; nix joins it into my-threads (no imports, `folder` prefix).
 
 const folderNorm = (p) => "/" + String(p ?? "").split("/").filter(Boolean).join("/");
 const folderParts = (p) => String(p).split("/").filter(Boolean);

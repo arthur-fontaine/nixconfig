@@ -1,5 +1,5 @@
 // What needs the person (O8): agents blocked, then done (finished while unseen), most recent
-// first. nix-status's jump reads the same order; pure, `attention` prefix. The statuses' rank and
+// first. my-status's jump reads the same order; pure, `attention` prefix. The statuses' rank and
 // meaning are conventions/status.js's.
 
 import { CONV_RANK, convNeedsYou } from "../../conventions/status.js";

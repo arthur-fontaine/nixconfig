@@ -1,4 +1,4 @@
-// The local API: plain HTTP JSON on 127.0.0.1, for the nix-kanban mod and the CLI.
+// The local API: plain HTTP JSON on 127.0.0.1, for the my-card mod and the CLI.
 // No auth (only this user's processes reach loopback), but browsers are kept out: a Host
 // that isn't loopback (DNS rebinding) is refused, and changes need a JSON content type
 // (a page can't send that cross-origin without a preflight we never answer).

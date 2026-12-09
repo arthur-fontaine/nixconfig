@@ -2,7 +2,7 @@
 // A local process bridge for Herdr's mods. The real constraint: a mod can open TCP sockets
 // but not start processes, and some of what it needs is a long-running process with its
 // stdio attached. So the bridge starts it: each connection names a program and gets its
-// stdio. Today's one client is nix-editor, whose backend is
+// stdio. Today's one client is my-editor, whose backend is
 // `nvim --embed` (its own LSP client talks to the language servers); nothing is installed for it: nvim and the servers come from the login shell's
 // PATH or the project (node_modules/.bin).
 //

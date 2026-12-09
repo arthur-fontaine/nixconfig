@@ -1,5 +1,5 @@
-// The left sidebar's three states and the runs that bring it back; nix-head folds it,
-// nix-tabs shows a toggle in the tab bar when the sidebar has none of its own.
+// The left sidebar's three states and the runs that bring it back; my-workspace-chrome folds it,
+// my-tabs shows a toggle in the tab bar when the sidebar has none of its own.
 
 // The rail goes by width, not a flag: dragging the sidebar's edge narrows it too.
 export function sidebarState(node) {

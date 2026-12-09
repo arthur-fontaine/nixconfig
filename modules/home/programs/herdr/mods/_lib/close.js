@@ -43,7 +43,7 @@ export function closeQuestion(scope, lost) {
   return { title: `Close ${what}?`, detail: `${list.join(", ")} would end.` };
 }
 
-// Whether the + popover would offer this Pi's session again (nix-new's resume list): its label
+// Whether the + popover would offer this Pi's session again (my-launcher's resume list): its label
 // names a file in the worktree's session folder, and neither its tab nor its session is one the
 // popover hides. world.hidden / world.dirName are that rule, world.tops each pane's git top.
 // false: it wouldn't; null: unknown (a missing input), which asks too.
@@ -102,7 +102,7 @@ export function closePlan(world, target) {
   return { scope, items, workers, remote, commands };
 }
 
-// nix-status's close commands: "close-pane[:<pane>]", "close-tab[:<tab>]", "close-space[:<space>]"
+// my-status's close commands: "close-pane[:<pane>]", "close-tab[:<tab>]", "close-space[:<space>]"
 // and "close-spaces:<id>,<id>", to their closePlan target; without ids, what's focused. null:
 // not a close command, or nothing to close. The name is matched whole: close-spaces isn't close-space.
 export function closeTarget(command, focus) {

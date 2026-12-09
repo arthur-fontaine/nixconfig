@@ -15,7 +15,7 @@ Pages purgeable:                               65536.
   assert.equal(parseVmStat("nonsense"), null);
 });
 
-test("projects are named as nix-sidebar names them", () => {
+test("projects are named as my-threads names them", () => {
   assert.equal(repoName("/c/github.com/me/nixconfig/.bare"), "nixconfig");
   assert.equal(repoName("/c/app/.git"), "app");
   assert.equal(repoName("/srv/app.git"), "app");

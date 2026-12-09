@@ -1,10 +1,10 @@
-// The repos Herdr knows, as the nix-sidebar names them: a space's folder → its git
+// The repos Herdr knows, as the my-threads names them: a space's folder → its git
 // common dir → a key `JSON [machine, common]`, a name and the repo's own folder.
 import { existsSync } from "node:fs";
 import { run } from "./run.ts";
 import type { Project } from "./types.ts";
 
-// As nix-sidebar's repoName / repoPath / distinctNames (keep them in step): a common dir
+// As my-threads's repoName / repoPath / distinctNames (keep them in step): a common dir
 // `repo/.git` or `repo/.bare` (a dot folder) is named after its parent, `repo.git` after itself.
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
 export function repoPath(common: string): string[] {

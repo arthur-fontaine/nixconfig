@@ -1,5 +1,5 @@
 // The status bar's Terminal (A17, O12): a terminal split under the selected session, in its
-// folder. Pure, so `node --test` covers it; nix joins it into nix-status (no imports,
+// folder. Pure, so `node --test` covers it; nix joins it into my-status (no imports,
 // `terminalSplit` prefix).
 //
 // splits: { [tab]: terminal }, the split each tab got from the button, by terminal address (a

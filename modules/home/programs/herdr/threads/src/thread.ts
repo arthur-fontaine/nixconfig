@@ -139,7 +139,7 @@ const baseName = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? "";
 /**
  * The thread's folder. In a project: a worktree on branch <slug>, where the repo's worktrees
  * already are (beside its bare clone, or where most of its others live), else under
- * ~/.herdr/worktrees/<project>, as nix-worktree places them. Reused when it is there already,
+ * ~/.herdr/worktrees/<project>, as my-worktree places them. Reused when it is there already,
  * so a start that failed later can run again. A new branch starts from `base`, where an old
  * orchestrator's work is (A24), else from the more advanced of the local default branch and
  * origin's, after a fetch (A26: threadBase), which `start` tells.

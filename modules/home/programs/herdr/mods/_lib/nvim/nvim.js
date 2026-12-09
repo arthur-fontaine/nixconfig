@@ -413,9 +413,9 @@ function nvimOverSocket({ config, cwd, cmd, onRedraw, onNotify, connect }) {
 export function startNvim({ file, cwd, width, height, onRedraw, onNotify, home, appHome, config = "init.lua",
   post = (url, options) => fetch(url, options), readFile = nvimFs.readFile,
   connect = (host, port) => nvimNet.connect(host, port) }) {
-  // init.lua for the editor, diff.lua for nix-diff's editable diff, in Herdr's own home
+  // init.lua for the editor, diff.lua for my-diff's editable diff, in Herdr's own home
   // (HERDR_APP_HOME's when set: a test window has its own).
-  const init = `${appHome ?? `${home}/.config/herdr-app`}/nix-editor/${config}`;
+  const init = `${appHome ?? `${home}/.config/herdr-app`}/my-editor/${config}`;
   const cmd = ["nvim", "--embed", "-n", "-i", "NONE", "-u", init];
   const overHttp = (config) => {
     if (!config.http) return null;

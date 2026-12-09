@@ -13,10 +13,10 @@ test("tabs: a Pi tab shows its session, even one named Pi at creation", () => {
 });
 test("tabs: a Pi tab before its session has a name reads Pi", () =>
   assert.equal(tabLabel({ named: false, name: "1", lead: { app: "pi", title: "π - wt-a", program: { agent: true, name: "Pi" } }, folder: W }), "Pi"));
-test("tabs: a mod tab shows its title", () => assert.equal(tabLabel({ named: false, name: "2", lead: { mod: "nix-kanban", title: "Board" }, folder: W }), "Board"));
+test("tabs: a mod tab shows its title", () => assert.equal(tabLabel({ named: false, name: "2", lead: { mod: "my-card", title: "Board" }, folder: W }), "Board"));
 test("tabs: a shell running a program shows the program", () =>
   assert.equal(tabLabel({ named: false, name: "2", lead: { cwd: W, program: { shell: false, agent: false, name: "sleep" } }, folder: W }), "sleep"));
-test("tabs: an idle shell shows its folder relative to the worktree", () => assert.equal(tabLabel({ named: false, name: "2", lead: sh(W + "/mods/nix-tabs"), folder: W }), "mods/nix-tabs"));
+test("tabs: an idle shell shows its folder relative to the worktree", () => assert.equal(tabLabel({ named: false, name: "2", lead: sh(W + "/mods/my-tabs"), folder: W }), "mods/my-tabs"));
 // At the root a folder name would be the same on every shell tab (they all read "main"): Terminal.
 test("tabs: an idle shell at the worktree's root reads Terminal", () => assert.equal(tabLabel({ named: false, name: "2", lead: sh(W + "/"), folder: W }), "Terminal"));
 test("tabs: an idle shell elsewhere shows that folder's name", () => assert.equal(tabLabel({ named: false, name: "2", lead: sh("/tmp/x"), folder: W }), "x"));
@@ -43,7 +43,7 @@ test("tabs: a drop slot becomes tab.move's final position, through hidden tabs",
 });
 // A folder label is cut at its start (its end tells tabs apart); any other at its end.
 test("tabs: only a shell's folder label is a path", () => {
-  assert.equal(tabLabelIsPath({ named: false, name: "2", lead: sh(W + "/mods/nix-tabs"), folder: W }), true);
+  assert.equal(tabLabelIsPath({ named: false, name: "2", lead: sh(W + "/mods/my-tabs"), folder: W }), true);
   assert.equal(tabLabelIsPath({ named: false, name: "2", lead: sh("/tmp/x"), folder: W }), true);
   assert.equal(tabLabelIsPath({ named: false, name: "2", lead: sh(W), folder: W }), false);
   assert.equal(tabLabelIsPath({ named: true, name: "fix login", lead: sh(W + "/a"), folder: W }), false);

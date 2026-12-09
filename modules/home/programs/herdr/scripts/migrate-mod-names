@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The mods were nix-*: carry what they kept over to the new names. Run by default.nix's
+# activation and by scripts/sandbox, so a rebuild and the sandbox's update do the same thing.
+#
+#   migrate-mod-names <herdr-app home>
+#
+# 1. data/<old>/ (a mod's local storage: store.json, previews) is copied to data/<new>/, only
+#    when data/<new>/ doesn't exist; never moved, never overwritten, so the old one stays.
+# 2. mods/<old>/ is removed, only when nothing is left in it but what Herdr generates
+#    (jsconfig.json, *.d.ts) and what nix linked (store links) or copied (nix-head's icons);
+#    any other file keeps its folder, and it is said. nix-agents and nix-spaces (retired
+#    mods) go the same way, without a storage copy.
+set -euo pipefail
+home=${1:?migrate-mod-names <herdr-app home>}
+
+while read -r old new; do
+  if [ -d "$home/data/$old" ] && [ ! -e "$home/data/$new" ]; then
+    cp -R "$home/data/$old" "$home/data/$new"
+  fi
+done <<'PAIRS'
+  nix-sidebar my-threads
+  nix-kanban my-card
+  nix-status my-status
+  nix-head my-workspace-chrome
+  nix-menu my-menu
+  nix-worktree my-worktree
+  nix-tabs my-tabs
+  nix-files my-files
+  nix-changes my-changes
+  nix-pane my-pane
+  nix-new my-launcher
+  nix-diff my-diff
+  nix-editor my-editor
+  nix-info my-session-info
+  nix-games my-break-games
+PAIRS
+
+for old in nix-sidebar nix-kanban nix-status nix-head nix-menu nix-worktree nix-tabs nix-files nix-changes nix-pane nix-new nix-diff nix-editor nix-info nix-games nix-agents nix-spaces; do
+  dir=$home/mods/$old
+  [ -d "$dir" ] || continue
+  keep=
+  for e in "$dir"/* "$dir"/.[!.]*; do
+    { [ -e "$e" ] || [ -L "$e" ]; } || continue
+    case "$(basename "$e")" in
+      jsconfig.json|*.d.ts) ;;
+      icons) [ "$old" = nix-head ] || keep=1 ;;
+      *) if [ -L "$e" ] && [[ "$(readlink "$e")" == /nix/store/* ]]; then :; else keep=1; fi ;;
+    esac
+  done
+  if [ -z "$keep" ]; then rm -rf "$dir"; else echo "herdr: $dir keeps files of its own, left in place" >&2; fi
+done

@@ -68,7 +68,7 @@ show() { "$S" do tab.select --id "$(tab_of "$1")" >/dev/null; sleep 0.8; case $1
 # line), polled from shots; a panel that never loads stops the run, never a "Loading…" shot.
 loaded() {
   local probe=/tmp/info-shots-probe.png
-  "$S" act nix-info.reset >/dev/null
+  "$S" act my-session-info.reset >/dev/null
   for _ in $(seq 1 40); do
     "$S" shot "$probe" >/dev/null
     if python3 "$here/info-loaded.py" "$probe" "$(well "${theme:-dark}")"; then rm -f "$probe"; return 0; fi
@@ -98,7 +98,7 @@ shoot() { # <state> <theme>
 state_() { # <state> <theme>
   local base=$1
   case $1 in narrow-*) base=${1#narrow-} ;; esac
-  show pi; act nix-info.reset
+  show pi; act my-session-info.reset
   # The big states lend the idle pi-dead stand-in the big session: pi-run is working under
   # INFO_WORKING=1, and big would show its "Working …" with none of big's calls running (r3b).
   # A relabelled stand-in: a tick for the panel to drop the session it had (else the probe passes
@@ -108,38 +108,38 @@ state_() { # <state> <theme>
   case $1 in narrow-*) "$S" do layout.resize --id panel --px 260 >/dev/null ;; esac
   case $base in
     overview) ;;
-    context) act nix-info.open:context ;;
-    calls) act nix-info.detail:calls ;;
-    calls-bash) act nix-info.kind:bash ;;
-    calls-failed) act nix-info.kind:failed ;;
-    calls-nomatch) show pi-cc; act nix-info.reset; act nix-info.kind:ask ;;
-    collapsed) act nix-info.detail:calls; act "nix-info.toggle:$script_a" ;;
-    call-script) act "nix-info.select:$script_a" ;;
-    call-step) act "nix-info.select:$script_a/2" ;;
-    call-edit) act "nix-info.select:$edit_call" ;;
-    call-next) act nix-info.detail:calls; act "nix-info.select:$script_a"; act nix-info.next ;;
-    show-all) act nix-info.detail:calls; act nix-info.all ;;
+    context) act my-session-info.open:context ;;
+    calls) act my-session-info.detail:calls ;;
+    calls-bash) act my-session-info.kind:bash ;;
+    calls-failed) act my-session-info.kind:failed ;;
+    calls-nomatch) show pi-cc; act my-session-info.reset; act my-session-info.kind:ask ;;
+    collapsed) act my-session-info.detail:calls; act "my-session-info.toggle:$script_a" ;;
+    call-script) act "my-session-info.select:$script_a" ;;
+    call-step) act "my-session-info.select:$script_a/2" ;;
+    call-edit) act "my-session-info.select:$edit_call" ;;
+    call-next) act my-session-info.detail:calls; act "my-session-info.select:$script_a"; act my-session-info.next ;;
+    show-all) act my-session-info.detail:calls; act my-session-info.all ;;
     # Back from a call far down the list: the list again, scrolled to it and selected.
-    back) act nix-info.detail:calls; act "nix-info.select:$deep_call"; sleep 0.5; act nix-info.back ;;
+    back) act my-session-info.detail:calls; act "my-session-info.select:$deep_call"; sleep 0.5; act my-session-info.back ;;
     big|real-overview) ;;
-    real-calls) act nix-info.detail:calls ;;
-    real-context) act nix-info.open:context ;;
-    real-failed) act nix-info.kind:failed ;;
-    big-calls) act nix-info.detail:calls ;;
-    big-all) act nix-info.detail:calls; act nix-info.all ;;
-    big-call) act nix-info.detail:calls; act nix-info.all; act "nix-info.select:$big_call" ;;
+    real-calls) act my-session-info.detail:calls ;;
+    real-context) act my-session-info.open:context ;;
+    real-failed) act my-session-info.kind:failed ;;
+    big-calls) act my-session-info.detail:calls ;;
+    big-all) act my-session-info.detail:calls; act my-session-info.all ;;
+    big-call) act my-session-info.detail:calls; act my-session-info.all; act "my-session-info.select:$big_call" ;;
     # git runs in the panel's loop: its figures come a moment after the view.
-    files) act nix-info.detail:files; sleep 4 ;;
-    files-outside) act nix-info.detail:files; act nix-info.open:outside ;;
+    files) act my-session-info.detail:files; sleep 4 ;;
+    files-outside) act my-session-info.detail:files; act my-session-info.open:outside ;;
     no-pi) "$S" do tab.select --id "$shell_tab" >/dev/null ;;
     no-calls) show pi-empty ;;
     running) show pi-run ;;
     dead) show pi-dead ;;
-    claude-code) show pi-cc; act nix-info.reset ;;
+    claude-code) show pi-cc; act my-session-info.reset ;;
     narrow) "$S" do layout.resize --id panel --px 260 >/dev/null ;;
     changes) panel changes ;;
     files-panel) panel files ;;
-    # The limits from a fixture usage file (nix-info.usage:), never the person's claude-usage.json:
+    # The limits from a fixture usage file (my-session-info.usage:), never the person's claude-usage.json:
     # read 12 minutes ago (stale), or fresh with the 5-hour window's reset 5 minutes past.
     stale|reset-past) local u=$root/usage-$base.json now; now=$(date +%s)
       if [ "$base" = stale ]; then
@@ -147,17 +147,17 @@ state_() { # <state> <theme>
       else
         jq -n --argjson n "$now" '{at: ($n * 1000), fiveHour: {utilization: 0.39, resetsAt: ($n - 300)}, sevenDay: {utilization: 0.49, resetsAt: ($n + 259200)}}' >"$u"
       fi
-      act "nix-info.usage:$u"; sleep 1.5 ;;
+      act "my-session-info.usage:$u"; sleep 1.5 ;;
     # A fill no theme uses, so the corner check sees the content's own corners.
-    corners) act "nix-info.fill:#ff00ff" ;;
+    corners) act "my-session-info.fill:#ff00ff" ;;
     *) echo "unknown state $1" >&2; return 1 ;;
   esac
   shoot "$1" "$2"
   case $1 in narrow*) "$S" do layout.resize --id panel --px 360 >/dev/null ;; esac
   case $base in
     changes|files-panel) panel info ;;
-    corners) act nix-info.fill: ;;
-    stale|reset-past) act nix-info.usage: ;;
+    corners) act my-session-info.fill: ;;
+    stale|reset-past) act my-session-info.usage: ;;
     big*) hc label "$(term_of pi-dead)" "pi.session=$gen/running.jsonl" >/dev/null ;;
     real*) hc label "$(term_of pi-dead)" "pi.session=$gen/running.jsonl" >/dev/null ;;
   esac
@@ -167,7 +167,7 @@ for theme in dark light; do
   "$S" appearance "$theme"; sleep 1.5; warm; show pi; sleep 3
   for s in "${states[@]}"; do state_ "$s" "$theme"; done
 done
-show pi; act nix-info.reset
+show pi; act my-session-info.reset
 "$S" appearance dark
 echo "corners: $corners"
 echo "square corners: $(grep -c "SQUARE" "$corners" || true); unreadable shots: $(grep -c "isn't the well" "$corners" || true); content corners that can't tell: $(grep -c "same fill" "$corners" || true)"

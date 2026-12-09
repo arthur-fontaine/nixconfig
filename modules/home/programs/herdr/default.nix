@@ -107,8 +107,8 @@ let
 
   merge = import ../../lib/merge-json.nix { inherit pkgs; };
   closeKeys = {
-    "cmd-w" = "nix-status.close-tab";
-    "cmd-shift-w" = "nix-status.close-pane";
+    "cmd-w" = "my-status.close-tab";
+    "cmd-shift-w" = "my-status.close-pane";
   };
   json = pkgs.formats.json { };
   home = "${config.xdg.configHome}/herdr-app";
@@ -122,25 +122,25 @@ let
     sounds.enabled = true;
   };
   # Keys for the nix-* mods, on cmd (terminals never get it, so nothing is
-  # taken from typing) except ⌃⇧S, which a terminal no longer receives. nix-status
+  # taken from typing) except ⌃⇧S, which a terminal no longer receives. my-status
   # is always shown, so it runs them.
   keys.global = {
-    # Pick a worktree or branch, then resume one of its Pi sessions or start in it (nix-new).
-    "cmd-shift-n" = "nix-status.resume";
+    # Pick a worktree or branch, then resume one of its Pi sessions or start in it (my-launcher).
+    "cmd-shift-n" = "my-status.resume";
     # A quick thread: no project, no worktree.
-    "ctrl-shift-n" = "nix-sidebar.quick";
-    "cmd-j" = "nix-status.jump";
-    "cmd-shift-j" = "nix-status.back";
-    "cmd-shift-b" = "nix-status.worktrees";
-    "cmd-shift-r" = "nix-status.review";
-    "cmd-shift-o" = "nix-status.editor";
+    "ctrl-shift-n" = "my-threads.quick";
+    "cmd-j" = "my-status.jump";
+    "cmd-shift-j" = "my-status.back";
+    "cmd-shift-b" = "my-status.worktrees";
+    "cmd-shift-r" = "my-status.review";
+    "cmd-shift-o" = "my-status.editor";
     # ⇧ as in "find in the project"; ⌘F stays find-in-file for the editor.
-    "cmd-shift-f" = "nix-sidebar.filter";
+    "cmd-shift-f" = "my-threads.filter";
     # The terminal split under the session (the status bar's Terminal).
-    "ctrl-shift-s" = "nix-status.terminal";
+    "ctrl-shift-s" = "my-status.terminal";
   };
-  # ⌘W and ⌘⇧W close as the × do: asking only when something would be lost (nix-status).
-  # Per layout, so a layout without nix-status keeps Herdr's own close.
+  # ⌘W and ⌘⇧W close as the × do: asking only when something would be lost (my-status).
+  # Per layout, so a layout without my-status keeps Herdr's own close.
   keys."layout:nix" = closeKeys;
   keys."layout:nix-islands-b" = closeKeys;
   shared = {
@@ -191,9 +191,11 @@ in
       live = "~/.config/herdr-app/shared.json";
       repo = "modules/home/programs/herdr/default.nix (shared)";
       # Mods' own state: onboarding, colors, sidebar width, list sorting.
-      ignore = [ "^frame\\." "^space\\.colors" "^sidebar\\." "^agents\\." "^nix-spaces\\." "^nix\\." "^nix-kanban\\."
-        # nix-diff, nix-editor and nix-sidebar: open file, focus, forgotten repos.
-        "^nix-diff\\." "^nix-editor\\." "^nix-sidebar\\." ];
+      ignore = [ "^frame\\." "^space\\.colors" "^sidebar\\." "^agents\\." "^nix-spaces\\." "^nix\\." "^nix-kanban\\." "^my-card\\."
+        # my-diff, my-editor and my-threads: open file, focus, forgotten repos.
+        "^my-diff\\." "^my-editor\\." "^my-threads\\." "^my-status\\."
+        # and their old names: a key keeps its nix-* name in shared.json until its mod writes it again.
+        "^nix-diff\\." "^nix-editor\\." "^nix-sidebar\\." "^nix-status\\." ];
     };
   };
 
@@ -228,11 +230,16 @@ in
     # nix-islands-b's: the nix themes plus the well's color.
     "herdr-app/themes/nix-islands-b-light.json".source = ./themes/nix-islands-b-light.json;
     "herdr-app/themes/nix-islands-b-dark.json".source = ./themes/nix-islands-b-dark.json;
-    # nix-editor's backend: the config `nvim --embed` starts with.
-    "herdr-app/nix-editor/init.lua".source = ./nix-editor/init.lua;
-    # nix-diff's backend: init.lua without language servers, and the live diff of each file.
-    "herdr-app/nix-editor/diff.lua".source = ./nix-editor/diff.lua;
+    # my-editor's backend: the config `nvim --embed` starts with.
+    "herdr-app/my-editor/init.lua".source = ./my-editor/init.lua;
+    # my-diff's backend: init.lua without language servers, and the live diff of each file.
+    "herdr-app/my-editor/diff.lua".source = ./my-editor/diff.lua;
     # Its code colors: Ayu, as in Zed and Ghostty (init.lua puts it on the runtimepath).
+    "herdr-app/my-editor/ayu".source = pkgs.vimPlugins.neovim-ayu;
+    # The same files at the old path: an nvim started before the rebuild still reads its init.lua
+    # from nix-editor/. Dropped once no such nvim can be running.
+    "herdr-app/nix-editor/init.lua".source = ./my-editor/init.lua;
+    "herdr-app/nix-editor/diff.lua".source = ./my-editor/diff.lua;
     "herdr-app/nix-editor/ayu".source = pkgs.vimPlugins.neovim-ayu;
   };
 
@@ -255,7 +262,7 @@ in
     };
   };
 
-  # The thread registry's daemon: the local API the nix-kanban mod reads, the scheduler
+  # The thread registry's daemon: the local API the my-card mod reads, the scheduler
   # that starts To-do cards as threads, and MCP on the LAN when enabled from
   # Herdr. Its PATH reaches hc, herdr-app, pi, git, dns-sd and vm_stat.
   launchd.agents.herdr-threads = {
@@ -301,12 +308,18 @@ in
     done
   '';
 
-  # The icons every nix-* mod draws from. Copied, not linked: Herdr draws an svg only
+  # The icons every mod draws from. Copied, not linked: Herdr draws an svg only
   # when it is a real file in its home (a link into the store shows nothing).
   home.activation.herdrIcons = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    rm -rf "${home}/mods/nix-head/icons"
-    mkdir -p "${home}/mods/nix-head/icons"
-    cp ${./mods/nix-head/icons}/*.svg "${home}/mods/nix-head/icons/"
-    chmod u+w "${home}/mods/nix-head/icons/"*.svg
+    rm -rf "${home}/mods/my-workspace-chrome/icons"
+    mkdir -p "${home}/mods/my-workspace-chrome/icons"
+    cp ${./mods/my-workspace-chrome/icons}/*.svg "${home}/mods/my-workspace-chrome/icons/"
+    chmod u+w "${home}/mods/my-workspace-chrome/icons/"*.svg
+  '';
+
+  # The mods were nix-*: their local storage is copied to the new names and the old mod
+  # folders cleared (scripts/migrate-mod-names, which scripts/sandbox runs too).
+  home.activation.herdrRenamedMods = lib.hm.dag.entryAfter [ "writeBoundary" "linkGeneration" "herdrIcons" ] ''
+    $DRY_RUN_CMD bash ${./scripts/migrate-mod-names} "${home}"
   '';
 }

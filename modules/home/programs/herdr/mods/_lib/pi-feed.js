@@ -1,6 +1,6 @@
 // A Pi session's JSONL as a feed: read in chunks as the file grows, turned into a session
 // (its calls, files, requests, tokens). Pure, so `node --test` covers it; nix joins it into the
-// main.js of nix-info and nix-games (top-level `export` stripped), hence the `info` prefix.
+// main.js of my-session-info and my-break-games (top-level `export` stripped), hence the `info` prefix.
 // UTF-8 bytes of a string, to advance a byte offset by what was read.
 export function infoUtf8Length(s) {
   let n = 0;

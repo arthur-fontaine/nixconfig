@@ -24,7 +24,7 @@ test("R1: calling hc or herdr-app, or reading HC_TERMINAL_ID, in a Pi extension"
 });
 
 test("R3: a mod joining another mod's file", () => {
-  assert.ok(hits("R3", `${HERDR}/mods.nix`, 'modules = [ "../nix-info/model.js" ];'));
+  assert.ok(hits("R3", `${HERDR}/mods.nix`, 'modules = [ "../my-session-info/model.js" ];'));
   assert.ok(!hits("R3", `${HERDR}/mods.nix`, 'modules = [ "model.js" ]; conventions = [ "roles.js" ];'));
 });
 
@@ -36,15 +36,15 @@ test("R4: a convention that imports", () => {
 });
 
 test("R5: a shared key under another name than its writer's", () => {
-  const f = `${HERDR}/mods/nix-status/main.js`;
+  const f = `${HERDR}/mods/my-status/main.js`;
   assert.ok(hits("R5", f, 'setShared("nix.jumpBack", 1);'));
-  assert.ok(!hits("R5", f, 'setShared("nix-status.jumpBack", 1);'));
+  assert.ok(!hits("R5", f, 'setShared("my-status.jumpBack", 1);'));
   assert.ok(!hits("R5", f, "setShared(key, 1);"), "a computed key can't be read");
   assert.ok(hits("R5", f, 'setShared("foo", 1);'), "a key without the mod's name");
-  assert.ok(!hits("R5", f, "setShared(`nix-status.${x}`, 1);"));
+  assert.ok(!hits("R5", f, "setShared(`my-status.${x}`, 1);"));
   const lib = `${HERDR}/mods/_lib/editor.js`;
-  assert.ok(hits("R5", lib, 'h.setShared("nix-editor.goto", {});', { bundlers: () => ["nix-files", "nix-diff"] }));
-  assert.ok(!hits("R5", lib, 'h.setShared("nix-files.x", {});', { bundlers: () => ["nix-files"] }));
+  assert.ok(hits("R5", lib, 'h.setShared("my-editor.goto", {});', { bundlers: () => ["my-files", "my-diff"] }));
+  assert.ok(!hits("R5", lib, 'h.setShared("my-files.x", {});', { bundlers: () => ["my-files"] }));
 });
 
 test("R6: an import out of the extension's folder, but _shared", () => {
@@ -56,7 +56,7 @@ test("R6: an import out of the extension's folder, but _shared", () => {
 });
 
 test("R7: herdr writing under ~/.pi/agent, not reading it", () => {
-  const f = `${HERDR}/mods/nix-info/main.js`;
+  const f = `${HERDR}/mods/my-session-info/main.js`;
   assert.ok(hits("R7", f, 'await writeFile(`${home()}/.pi/agent/x.json`, s);'));
   assert.ok(hits("R7", `${HERDR}/default.nix`, 'home.file.".pi/agent/x".source = ./x;'));
   assert.ok(!hits("R7", f, 'await readFile(`${home()}/.pi/agent/claude-usage.json`, "utf8")'));

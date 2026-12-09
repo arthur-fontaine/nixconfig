@@ -31,7 +31,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "nix-head"
+            "mod": "my-workspace-chrome"
           }
         },
         {
@@ -42,7 +42,7 @@
           },
           "min": 120,
           "content": {
-            "mod": "nix-sidebar"
+            "mod": "my-threads"
           }
         },
         {
@@ -52,7 +52,7 @@
             "px": 36
           },
           "content": {
-            "mod": "nix-head",
+            "mod": "my-workspace-chrome",
             "props": {
               "footer": true
             }
@@ -79,7 +79,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "nix-tabs",
+            "mod": "my-tabs",
             "props": {
               "style": "handle"
             }
@@ -115,7 +115,7 @@
                       },
                       "header": {
                         "content": {
-                          "mod": "nix-pane"
+                          "mod": "my-pane"
                         },
                         "height": 28,
                         "position": "top",
@@ -146,28 +146,28 @@
                       "id": "files",
                       "type": "block",
                       "content": {
-                        "mod": "nix-files"
+                        "mod": "my-files"
                       }
                     },
                     {
                       "id": "changes",
                       "type": "block",
                       "content": {
-                        "mod": "nix-changes"
+                        "mod": "my-changes"
                       }
                     },
                     {
                       "id": "info",
                       "type": "block",
                       "content": {
-                        "mod": "nix-info"
+                        "mod": "my-session-info"
                       }
                     },
                     {
                       "id": "games",
                       "type": "block",
                       "content": {
-                        "mod": "nix-games"
+                        "mod": "my-break-games"
                       }
                     }
                   ]
@@ -191,7 +191,7 @@
             "px": 24
           },
           "content": {
-            "mod": "nix-status",
+            "mod": "my-status",
             "props": {
               "onWell": true
             }

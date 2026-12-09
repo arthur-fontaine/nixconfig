@@ -6,7 +6,7 @@ import { openInEditor, parseGoto } from "../editor.js";
 // and every run/notify call.
 function herdr({ editorIn = null, modified = false } = {}) {
   const calls = [], runs = [], order = [];
-  const values = { "nix-editor.state": { modified } };
+  const values = { "my-editor.state": { modified } };
   const spaces = [
     { id: "here", name: "here", active: true, tabs: [{ id: "t1" }, ...(editorIn === "here" ? [{ id: "ed" }] : [])] },
     { id: "there", name: "api", active: false, tabs: [{ id: "t2" }, ...(editorIn === "there" ? [{ id: "ed" }] : [])] },
@@ -15,7 +15,7 @@ function herdr({ editorIn = null, modified = false } = {}) {
     calls,
     values,
     spaces: () => spaces,
-    panes: () => (editorIn ? [{ pane: "p1", tab: "t1" }, { pane: "p2", mod: "nix-editor", tab: "ed" }] : [{ pane: "p1", tab: "t1" }]),
+    panes: () => (editorIn ? [{ pane: "p1", tab: "t1" }, { pane: "p2", mod: "my-editor", tab: "ed" }] : [{ pane: "p1", tab: "t1" }]),
     runs,
     order,
     run: (name, args) => {
@@ -31,28 +31,28 @@ function herdr({ editorIn = null, modified = false } = {}) {
 test("no editor: a new editor tab with the file", () => {
   const h = herdr();
   openInEditor(h, "/r/src/a.ts", { line: 3 });
-  assert.deepEqual(h.calls, [["tab.new", { name: "a.ts", mod: "nix-editor", props: { file: "/r/src/a.ts", line: 3 } }]]);
+  assert.deepEqual(h.calls, [["tab.new", { name: "a.ts", mod: "my-editor", props: { file: "/r/src/a.ts", line: 3 } }]]);
 });
 
 test("the editor in this space: the file goes to it, no second editor", () => {
   const h = herdr({ editorIn: "here" });
   openInEditor(h, "/r/b.ts", { side: true });
   assert.deepEqual(h.calls, [["tab.select", { id: "ed" }]]);
-  assert.deepEqual(h.runs, ["nix-editor.goto-side:/r/b.ts:0"]);
+  assert.deepEqual(h.runs, ["my-editor.goto-side:/r/b.ts:0"]);
 });
 
 // A mod's command only reaches a shown copy: the editor tab must be the shown one first.
 test("the editor's tab is shown before the goto command is sent", () => {
   const h = herdr({ editorIn: "here" });
   openInEditor(h, "/r/b.ts", { line: 4 });
-  assert.deepEqual(h.order, ["tab.select", "nix-editor.goto:/r/b.ts:4"]);
+  assert.deepEqual(h.order, ["tab.select", "my-editor.goto:/r/b.ts:4"]);
 });
 
 test("editors in two spaces (from before): this space's gets the file", () => {
   const h = herdr({ editorIn: "there" });
   h.spaces()[0].tabs.push({ id: "ed2" });
   const panes = h.panes();
-  h.panes = () => [...panes, { pane: "p3", mod: "nix-editor", tab: "ed2" }];
+  h.panes = () => [...panes, { pane: "p3", mod: "my-editor", tab: "ed2" }];
   openInEditor(h, "/r/b.ts");
   assert.deepEqual(h.calls, [["tab.select", { id: "ed2" }]]);
 });
@@ -68,7 +68,7 @@ test("the editor in another space with unsaved changes: the file opens there, wi
   const h = herdr({ editorIn: "there", modified: true });
   openInEditor(h, "/r/b.ts", { line: 9 });
   assert.deepEqual(h.calls.map((c) => c[0]), ["tab.select", "notify"]);
-  assert.deepEqual(h.runs, ["nix-editor.goto:/r/b.ts:9"]);
+  assert.deepEqual(h.runs, ["my-editor.goto:/r/b.ts:9"]);
   assert.match(h.calls[1][1].title, /b\.ts opened in api/);
 });
 

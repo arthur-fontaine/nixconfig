@@ -1,10 +1,10 @@
-// What nix-kanban's board and nix-sidebar's thread list both read of a card and of the
+// What my-card's board and my-threads's thread list both read of a card and of the
 // daemon: its columns, why a card waits, its age, the daemon's address and the pairing codes.
 // Joined into both mods' main.js (without `export`).
 
 export const API = "http://127.0.0.1:7742/api";
 
-// icon: one of nix-head's icons, the same wherever the column shows. As Linear and GitHub
+// icon: one of my-workspace-chrome's icons, the same wherever the column shows. As Linear and GitHub
 // Projects: a circle that fills as the work goes, dashed while it's only an idea.
 export const COLUMNS = [
   { id: "backlog", name: "Backlog", icon: "circle-dashed" },

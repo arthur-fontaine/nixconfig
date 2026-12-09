@@ -1,5 +1,5 @@
 // Tab names and tab dragging (k31). Pure, so `node --test` covers it; nix joins it into
-// nix-tabs and nix-sidebar (`tab` prefix; its one import is a convention the bundle joins first).
+// my-tabs and my-threads (`tab` prefix; its one import is a convention the bundle joins first).
 import { convParseTitle } from "../../conventions/pi-sessions.js";
 
 const tabBase = (p) => String(p).replace(/\/+$/, "").split("/").pop() || "/";

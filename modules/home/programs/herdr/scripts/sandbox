@@ -4,7 +4,7 @@
 # kanban daemon and LSP bridge, so what it shows (and closes) is real.
 #
 #   sandbox up            build the home, open the window, record its PID
-#   sandbox sync          redeploy mods, themes, layout and nix-editor files after edits
+#   sandbox sync          redeploy mods, themes, layout and my-editor files after edits
 #   sandbox app <args>    herdr-app on the sandbox window (ls, status, check, commands)
 #   sandbox do <cmd> ...  herdr-app do on the sandbox window; spaces/tabs it creates are recorded
 #   sandbox shot <file>   screenshot of the sandbox window
@@ -52,15 +52,25 @@ deploy() {
     cp "$herdr/mods/$mod/mod.json" "$home/mods/$mod/mod.json"
   done
   # Real files: Herdr draws no svg through a link.
-  rm -rf "$home/mods/nix-head/icons"
-  mkdir -p "$home/mods/nix-head/icons" "$home/themes" "$home/layouts" "$home/nix-editor"
-  cp "$herdr"/mods/nix-head/icons/*.svg "$home/mods/nix-head/icons/"
+  rm -rf "$home/mods/my-workspace-chrome/icons"
+  mkdir -p "$home/mods/my-workspace-chrome/icons" "$home/themes" "$home/layouts" "$home/my-editor"
+  cp "$herdr"/mods/my-workspace-chrome/icons/*.svg "$home/mods/my-workspace-chrome/icons/"
   cp "$herdr"/themes/nix-*.json "$home/themes/"
   # nix.json and any variant beside it (nix-*.json), not deployed by nix until one is picked.
   cp "$herdr"/layouts/nix*.json "$home/layouts/"
-  cp "$herdr/nix-editor/init.lua" "$herdr/nix-editor/diff.lua" "$home/nix-editor/"
+  cp "$herdr/my-editor/init.lua" "$herdr/my-editor/diff.lua" "$home/my-editor/"
   # The Ayu colors are a nixpkgs plugin, not in the repo: the deployed one.
-  [ -e "$home/nix-editor/ayu" ] || ln -s "$(readlink -f "$deployed/nix-editor/ayu")" "$home/nix-editor/ayu"
+  [ -e "$home/my-editor/ayu" ] || ln -s "$(readlink -f "$deployed/my-editor/ayu")" "$home/my-editor/ayu"
+  # The old path of the editor files, kept as default.nix keeps it for an nvim started before an update.
+  mkdir -p "$home/nix-editor"
+  cp "$herdr/my-editor/init.lua" "$herdr/my-editor/diff.lua" "$home/nix-editor/"
+  [ -e "$home/nix-editor/ayu" ] || ln -s "$(readlink -f "$home/my-editor/ayu")" "$home/nix-editor/ayu"
+  # Updating a home that has the old mod names, as a rebuild does: the links of the old names go
+  # with the old generation, then the storage is carried over and the old folders cleared.
+  for old in nix-sidebar nix-kanban nix-status nix-head nix-menu nix-worktree nix-tabs nix-files nix-changes nix-pane nix-new nix-diff nix-editor nix-info nix-games; do
+    rm -f "$home/mods/$old/main.js" "$home/mods/$old/mod.json"
+  done
+  bash "$herdr/scripts/migrate-mod-names" "$home"
 }
 
 # settings.json and shared.json: the keys default.nix merges in, read from the flake. Written
@@ -133,7 +143,7 @@ case $cmd in
     nix eval --json "$repo$cfg" 2>/dev/null | jq -s '.[0] * .[1]' "$home/keys.json" - >"$tmp" && mv "$tmp" "$home/keys.json"
     sleep 1
     [ ! -e "$home/keys.error" ] || { cat "$home/keys.error" >&2; exit 1; }
-    jq -c '.global | with_entries(select(.value|tostring|test("^nix-")))' "$home/keys.json"
+    jq -c '.global | with_entries(select(.value|tostring|test("^(my|nix)-")))' "$home/keys.json"
     ;;
   adopt)
     # Spaces the mods opened (a worktree click) aren't from `do`: taken in only when every

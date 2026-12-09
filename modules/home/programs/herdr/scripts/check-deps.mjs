@@ -49,7 +49,7 @@ export const RULES = [
     hit: (l) => /^\s*import\b|\bimport\s*\(|\brequire\s*\(/.test(l),
   },
   {
-    // E24 too: it removes nix-sidebar and nix-kanban, and with them two of these keys.
+    // E24 too: it removes my-threads and my-card, and with them two of these keys.
     id: "R5", retiredBy: ["E30", "E39", "E24"],
     text: "a setShared key starts with the name of the mod that writes it",
     files: (f) => f.startsWith(`${HERDR}/mods/`) && JS.test(f) && !isTest(f),

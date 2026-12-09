@@ -1,12 +1,12 @@
 # herdr-threads
 
 The thread registry: cards that start as Pi threads in Herdr, each in a worktree of its
-project. The `nix-kanban` mod is its UI; this folder is the daemon behind it and the
+project. The `my-card` mod is its UI; this folder is the daemon behind it and the
 `herdr-threads` CLI. It was called herdr-kanban: that name stays as a second command
 for the same binary (`herdr-kanban status k3 …` still works, with no end date), because
 threads started before the rename have it in their brief.
 
-In Herdr, the left sidebar (nix-sidebar) lists the cards by status, joined to their thread's
+In Herdr, the left sidebar (my-threads) lists the cards by status, joined to their thread's
 row. Hover a row for its gestures (Start, Stop, To backlog, To Up next, Send back, Done,
 Reopen); click it to open the card's dialog; + beside the filter captures a new card in Up
 next.
@@ -213,7 +213,7 @@ column, launch (thread), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
 space, session} | null), line (its thread's status | null), claims (resources), workers
 ([{terminal, name, status}]), needsYou, review (summary | null), reviewed ({at, startedAt} | null), waiting (reasons), error, attachments
-([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is nix-sidebar's repo key: `JSON [null, <git common dir>]`.
+([{id, name, size, mime, path}])}`. Times are ms since the epoch. A project key is my-threads's repo key: `JSON [null, <git common dir>]`.
 
 **Attachments**: files are the daemon's own copies. The card dialog stages each file it
 gets (pasted, dropped, picked) with `POST /api/attachments`, then saves the card with

@@ -42,7 +42,7 @@ for (const [what, scope, items, extra, asks] of cases)
 // s3 on another machine. t2 holds the board. A Pi worker (t9) started from p1's terminal.
 const zsh = { shell: true, agent: false, name: "zsh" };
 // What resolves Pi's resumability: the + popover's rule (convSessionHidden, convSessionDirName),
-// and the git top of each Pi pane's folder (tops), all given by nix-status.
+// and the git top of each Pi pane's folder (tops), all given by my-status.
 const rules = { hidden: convSessionHidden, dirName: convSessionDirName, tops: { a2: "/r/wt" } };
 const world = {
   ...rules,
@@ -54,7 +54,7 @@ const world = {
   panes: [
     { pane: "p1", tab: "t1", terminal: "a1", program: zsh, status: null, app: null },
     { pane: "p2", tab: "t1", terminal: "a2", program: { shell: false, agent: true, name: "Pi" }, status: "idle", app: "pi" },
-    { pane: "p3", tab: "t2", terminal: null, mod: "nix-kanban" },
+    { pane: "p3", tab: "t2", terminal: null, mod: "my-card" },
     { pane: "p4", tab: "t3", terminal: "a4", program: zsh, status: null, app: null },
     { pane: "p5", tab: "t4", terminal: "a5", program: zsh, status: null, app: null },
   ],
@@ -104,7 +104,7 @@ test("plan: something gone plans nothing", () => {
   assert.equal(closePlan(world, { pane: "nope" }), null);
 });
 
-// nix-status.close-*: the command's name up to ":" (exactly), its ids after it, else what's focused.
+// my-status.close-*: the command's name up to ":" (exactly), its ids after it, else what's focused.
 const here = { pane: "pF", tab: "tF", space: "sF" };
 for (const [cmd, want] of [
   ["close-pane", { pane: "pF" }], ["close-pane:p2", { pane: "p2" }],

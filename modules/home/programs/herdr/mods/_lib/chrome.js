@@ -1,10 +1,10 @@
-// The side panels' chrome (Changes, Files, Info), from nix-changes and nix-files: a 36 px header
+// The side panels' chrome (Changes, Files, Info), from my-changes and my-files: a 36 px header
 // (12 px in, title 13 medium, meta 11 dim, a 20 px back chevron), a list inset 6 × 4, 26 px rows
 // rounded 6 with a hover fill, 28 px section headers. `ui` is the gpui builders the mod imports
 // ({ div, h_flex, svg }): nix joins this file into each mod's main.js without its imports.
 
 export const CHROME = { header: 36, headerX: 12, back: 20, insetX: 6, insetY: 4, row: 26, rowX: 6, radius: 6, section: 28, text: 13, rowText: 12.5, meta: 11 };
-const CHROME_ICON = (name) => `mods/nix-head/icons/${name}.svg`;
+const CHROME_ICON = (name) => `mods/my-workspace-chrome/icons/${name}.svg`;
 
 // The header: [back] title meta … actions. `back`: a click handler, or null.
 export function chromeHeader(ui, t, { id, title, meta = null, back = null, actions = [] }) {

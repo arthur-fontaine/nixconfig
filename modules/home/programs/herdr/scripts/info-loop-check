@@ -4,9 +4,9 @@
 # a+b injects both, watchdog stopping the timer watchdog so the sleeping one must restart the loop,
 # reload redeploying the mod as a rebuild does):
 #   - the panel reloaded (a fresh loop), shown on stand-in Pi tab A;
-#   - nix-info.fault:<fault>: one turn throws, awaits for ever, or runs past what Herdr allows;
+#   - my-session-info.fault:<fault>: one turn throws, awaits for ever, or runs past what Herdr allows;
 #   - tab B selected, then calls appended to B; tab A selected, then calls appended to A.
-# After each step nix-info.dump must show, within DEADLINE seconds: the selected tab's session,
+# After each step my-session-info.dump must show, within DEADLINE seconds: the selected tab's session,
 # its exact call count (model.js replaying the file), a loop beat under a second old and the usage
 # limits read in the last 7 s (they're read every 5).
 #   info-loop-check [fault...]
@@ -14,7 +14,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 S=$here/sandbox
 root=${HERDR_SANDBOX:-/tmp/herdr-sandbox}; root=$(cd "$root" && pwd -P)
-state=$root/home/data/nix-info/state.json
+state=$root/home/data/my-session-info/state.json
 work=$root/info-loop
 faults=("$@"); [ ${#faults[@]} -gt 0 ] || faults=(none throw hang spin watchdog+hang reload)
 # Switching tabs must show within about a second; after a fault the watchdog gets RECOVER first.
@@ -40,7 +40,7 @@ term_of() { tabs | jq -r --arg n "$1" '.[] | select(.name == $n) | .terminals[0]
 # The panel's state as of now: a dump asked after t0, never an older file.
 dump() {
   local t0; t0=$(($(date +%s) * 1000))
-  "$S" do nix-info.dump >/dev/null
+  "$S" do my-session-info.dump >/dev/null
   for _ in $(seq 20); do
     if [ -f "$state" ] && [ "$(jq -r '.at // 0' "$state")" -ge "$t0" ]; then cat "$state"; return 0; fi
     sleep 0.1
@@ -87,7 +87,7 @@ for fault in "${faults[@]}"; do
   wait=$DEADLINE
   if [ "$fault" != none ]; then
     for one in ${fault//+/ }; do
-      if [ "$one" = reload ]; then "$S" sync >/dev/null; else "$S" do "nix-info.fault:$one" >/dev/null; fi
+      if [ "$one" = reload ]; then "$S" sync >/dev/null; else "$S" do "my-session-info.fault:$one" >/dev/null; fi
     done
     sleep 1; wait=$RECOVER
   fi

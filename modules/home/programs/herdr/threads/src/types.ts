@@ -183,7 +183,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export interface Project {
-  /** The nix-sidebar's repo key: JSON [machine, git common dir]. */
+  /** The my-threads's repo key: JSON [machine, git common dir]. */
   key: string;
   name: string;
   /** The repo's own folder, where its threads' worktrees come from. */

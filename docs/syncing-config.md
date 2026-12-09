@@ -163,16 +163,16 @@ Folder: `~/.config/herdr-app`. Repo module: `modules/home/programs/herdr/`.
 | --- | --- |
 | `settings.json` | Merge: font size, contrast, sounds. Settings and the zoom keys write it. |
 | `shared.json` | Merge: the shown layout (`nix`) and the Files/Changes panels (`workspace.panels`). The rest is mods' state. Herdr holds it in memory, so quit Herdr before `rebuild`. |
-| `keys.json` | Merge: the `nix-status.*` keys below. Herdr's defaults stay. |
-| `layouts/nix.json`, `mods/nix-*/` | Symlinks. Copies of Herdr's `main` layout and its mods, patched (each mod's first commit is the shipped file, to diff against after a Herdr update), plus `nix-diff` and `nix-new`. Mods split into modules (`mods/_lib/`, `nix-diff/model.js`…) are joined into one `main.js` by the module, since Herdr won't import across folders. |
+| `keys.json` | Merge: the `my-status.*` keys below. Herdr's defaults stay. |
+| `layouts/nix.json`, `mods/nix-*/` | Symlinks. Copies of Herdr's `main` layout and its mods, patched (each mod's first commit is the shipped file, to diff against after a Herdr update), plus `my-diff` and `my-launcher`. Mods split into modules (`mods/_lib/`, `my-diff/model.js`…) are joined into one `main.js` by the module, since Herdr won't import across folders. |
 | `layouts/.state/` | Not managed: clicks on the shipped layouts. Port a click you want to keep into `layouts/nix.json`. |
 
 What the `nix` layout adds to Herdr's `main`:
 
 - Worktrees follow the repo's convention (`mods/_lib/repo.js`): beside a bare clone (`repo/.bare`, as `git bclone`), else where the repo's worktrees already are, else `~/.herdr/worktrees`. A branch on origin is tracked, a new one starts from origin's default branch, and removing one can delete its branch (checked when merged) and prunes.
-- One sidebar on the left (`nix-sidebar`): repos, their worktrees, each worktree's tabs (agents by their Pi session name), what needs you pinned on top, a filter, and each repo's worktrees without a space folded under it.
+- One sidebar on the left (`my-threads`): repos, their worktrees, each worktree's tabs (agents by their Pi session name), what needs you pinned on top, a filter, and each repo's worktrees without a space folded under it.
 - New worktrees are the registry's: a thread's card makes its own (+ on an Idle repo row, ⌃⇧N for a quick thread with none). ⌘⇧N picks a worktree or a branch without one, then resumes a Pi session or starts one in it; + on a worktree does the same there.
-- Files opens a file in Neovim in its own tab. Changes is laid out like Zed's git panel, with the branch's PR or MR (`gh`/`glab`), and opens diffs in the middle (`nix-diff`).
+- Files opens a file in Neovim in its own tab. Changes is laid out like Zed's git panel, with the branch's PR or MR (`gh`/`glab`), and opens diffs in the middle (`my-diff`).
 
 | Key | Does |
 | --- | --- |
@@ -187,7 +187,7 @@ Test a change without touching the live config: `scripts/herdr-dev.sh start`
 opens a second Herdr window whose mods are linked from the build as `rebuild`
 links them. Spaces live in herdr-core, which both windows share: close any you
 open there. `scripts/herdr-dev.sh stop` closes it. Tests: `node --test` in
-`mods/_lib` and `mods/nix-diff`.
+`mods/_lib` and `mods/my-diff`.
 
 ## Keka, AirBattery, BetterDisplay, ProtonVPN
 

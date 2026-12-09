@@ -4,7 +4,7 @@ import { terminalSplitHost, terminalSplitOf, terminalSplitStep, terminalSplitTip
 
 const pi = { pane: "p1", tab: "t1", terminal: "a1", app: "pi", cwd: "/repo" };
 const split = { pane: "p2", tab: "t1", terminal: "a2", app: null, cwd: "/repo" };
-const diff = { pane: "p3", tab: "t1", terminal: null, mod: "nix-diff" };
+const diff = { pane: "p3", tab: "t1", terminal: null, mod: "my-diff" };
 const other = { pane: "p9", tab: "t2", terminal: "a9", cwd: "/elsewhere" };
 
 test("no split yet: a press opens one under the focused session pane", () => {
