@@ -1,7 +1,7 @@
 // Codemode rows: the calls a script made, each named as its own row would be (`Read(a.txt)`,
 // `Bash(<its title or command>)`), listed under compact-tools' "⎿" before the script's output.
 // No Pi imports.
-import { sliceVisible, spliceVisible, stripAnsi } from "./ansi.ts";
+import { sliceVisible, spliceVisible, stripAnsi } from "../_shared/ansi.ts";
 import { displayedCommand, normalizeCommand } from "./command.ts";
 import type { Paint } from "./highlight.ts";
 

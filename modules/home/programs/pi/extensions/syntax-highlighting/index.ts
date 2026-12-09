@@ -5,7 +5,7 @@
 // additions to the row stay as they are, and every color is a theme token.
 import { type ExtensionAPI, getLanguageFromPath, highlightCode, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { type Component, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { escapes, FG_RESET, railOf, stripAnsi } from "./ansi.ts";
+import { escapes, FG_RESET, railOf, stripAnsi } from "../_shared/ansi.ts";
 import { callLines, forInner, NestedCalls, scriptLines, scriptTitle, underRail } from "./codemode.ts";
 import { displayedCommand, fold, normalizeCommand, type Preview, readPreview } from "./command.ts";
 import { highlightShell, type Paint } from "./highlight.ts";

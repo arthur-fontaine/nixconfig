@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { convertToPng, resizeImage } from "@earendil-works/pi-coding-agent";
 import { getImageDimensions } from "@earendil-works/pi-tui";
 import { halfBlockRows, parseBmp } from "./halfblock.ts";
-import { allocateKittyId, kittyDelete, kittyRows, kittyTransmit } from "./kitty.ts";
+import { allocateKittyId, kittyDelete, kittyRows, kittyTransmit } from "../_shared/kitty.ts";
 import type { Cells, Size } from "./layout.ts";
 import type { ImageBlock } from "./sources.ts";
 import type { Paint } from "./tiles.ts";

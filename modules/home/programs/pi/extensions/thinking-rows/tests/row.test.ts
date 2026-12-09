@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faint as toolFaint, fadeOf as toolFadeOf } from "../../tool-rows-faint/faint.ts";
-import { fadeOf, faint } from "../faint.ts";
+import { fadeOf, faint } from "../../_shared/faint.ts";
 import { displayMessage, duration, paintRow, pulseLines, renderMarkdown, RUNNING_DOT, runningDot, rowText, tokens } from "../row.ts";
 
 const sig = { thinkingSignature: "x".repeat(10) };

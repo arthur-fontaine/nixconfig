@@ -21,7 +21,7 @@ import {
 	resolveConfig,
 	type StoredConfig,
 } from "./policy.ts";
-import { mainSessionOnly } from "./main-session.ts";
+import { mainSessionOnly } from "../_shared/main-session.ts";
 import { changeNote, describeDecision, type Problem, problemNote } from "./notes.ts";
 
 const NISEV_CHOICE = "Nisev (local)";

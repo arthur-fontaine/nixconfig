@@ -5,8 +5,8 @@ import path from "node:path";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem, AutocompleteProvider } from "@earendil-works/pi-tui";
 import { matchingPeers, mentionAt } from "./mentions.ts";
-import { mainSessionOnly } from "./main-session.ts";
-import { recentSessions } from "./sessions.ts";
+import { mainSessionOnly } from "../_shared/main-session.ts";
+import { recentSessions } from "../_shared/sessions.ts";
 
 export default function mentions(host: ExtensionAPI) {
 	const pi = mainSessionOnly(host);

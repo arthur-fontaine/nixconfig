@@ -13,7 +13,7 @@ import {
 import { fileStore } from "./store.ts";
 import { footer, type Line, widget } from "./view.ts";
 import { type Config, configFrom, type Host, type PingResult, type Usage, Warmer, type WarmState } from "./warmer.ts";
-import { mainSessionOnly } from "./main-session.ts";
+import { mainSessionOnly } from "../_shared/main-session.ts";
 
 const STATUS_KEY = "cache-warmer";
 const ENTRY_TYPE = "cache-warmer";

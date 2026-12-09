@@ -5,7 +5,7 @@ const credentials = new URL("./credentials.ts", import.meta.url).href;
 registerHooks({
 	resolve(specifier, context, next) {
 		if (specifier.startsWith("@earendil-works/")) return { url: pi, shortCircuit: true };
-		if (specifier.endsWith("remote-control/api.ts")) return { url: credentials, shortCircuit: true };
+		if (specifier.endsWith("_shared/claude-api.ts")) return { url: credentials, shortCircuit: true };
 		return next(specifier, context);
 	},
 });

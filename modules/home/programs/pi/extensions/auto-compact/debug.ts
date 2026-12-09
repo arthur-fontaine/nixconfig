@@ -1,5 +1,6 @@
 // The debug view: the last prompt the extension looked at, the memory it sent with it, and the decision.
 
+import { stripSgr } from "../_shared/ansi.ts";
 import { CATEGORIES } from "./task.ts";
 import { MEMORY_LIMIT } from "./tree.ts";
 
@@ -93,9 +94,8 @@ export function wrap(text: string, width: number) {
 }
 
 // The last guard: a line still too wide loses its colors and its end.
-const ANSI = /\x1b\[[0-9;]*m/g;
 export function fit(line: string, width: number) {
-	const plain = line.replace(ANSI, "");
+	const plain = stripSgr(line);
 	return cells(plain) <= width ? line : cut(plain, width)[0];
 }
 

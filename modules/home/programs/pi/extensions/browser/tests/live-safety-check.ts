@@ -17,7 +17,7 @@
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { loadCredentials } from "../../remote-control/api.ts";
+import { loadCredentials } from "../../_shared/claude-api.ts";
 import { BridgeWsClient, claudeAccountUuid } from "../bridge.ts";
 import { type CallContext, callBrowserTool, tabContext } from "../calls.ts";
 import { asToolError } from "../errors.ts";

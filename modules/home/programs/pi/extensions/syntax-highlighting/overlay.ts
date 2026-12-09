@@ -2,7 +2,7 @@
 // is matched, in order, against the logical lines of a source document, and
 // the matched run takes the document's colors. Everything the renderer added
 // around it (prompts, hints, timers, other extensions' lines) stays as drawn.
-import { dropVisible, FG_RESET, sliceVisible, spliceVisible, stripAnsi } from "./ansi.ts";
+import { dropVisible, FG_RESET, sliceVisible, spliceVisible, stripAnsi } from "../_shared/ansi.ts";
 
 export interface Document {
 	/** Logical lines, as the renderer was given them (tabs already expanded). */

@@ -1,6 +1,7 @@
 // What the footer says and how it fits, without Pi imports so its tests run under
 // plain node. index.ts gathers the state and paints the segments.
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { stripSgr } from "../_shared/ansi.ts";
 
 export type Tone = "dim" | "muted" | "warning" | "error";
 // A segment is either plain text the footer paints, or an extension's status,
@@ -41,12 +42,11 @@ const RIGHT_GAP = "  ";
 const MIN_GAP = 2;
 const MIN_SESSION_NAME = 12;
 
-const SGR = /\x1b\[[0-9;:]*m/g;
 // The `│ ` bar extensions used to put before their status, with or without its colors.
 const BAR = /^((?:\x1b\[[0-9;:]*m)*)│ *((?:\x1b\[[0-9;:]*m)*) */;
 
 export function plain(text: string): string {
-	return text.replace(SGR, "");
+	return stripSgr(text);
 }
 
 export function cleanStatus(text: string): string {

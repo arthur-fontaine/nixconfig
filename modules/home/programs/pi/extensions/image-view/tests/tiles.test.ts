@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
-import { kittyRows, kittyTransmit } from "../kitty.ts";
+import { kittyRows, kittyTransmit } from "../../_shared/kitty.ts";
 import type { Cells } from "../layout.ts";
 import { Hover, type Paint, type Tile, TileRow, type TileRowOptions } from "../tiles.ts";
 

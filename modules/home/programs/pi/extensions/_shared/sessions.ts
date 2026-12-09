@@ -3,7 +3,12 @@
 // hc-session-directory adapter (E34).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import type { Peer } from "./mentions.ts";
+
+export interface Peer {
+	name: string;
+	cwd: string;
+	unnamed?: boolean;
+}
 
 const RECENT_MS = 24 * 60 * 60 * 1000;
 const MAX_FILES = 40;

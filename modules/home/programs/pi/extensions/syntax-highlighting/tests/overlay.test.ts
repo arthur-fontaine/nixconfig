@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dropVisible, escapes, railOf, sliceVisible, spliceVisible } from "../ansi.ts";
+import { dropVisible, escapes, railOf, sliceVisible, spliceVisible } from "../../_shared/ansi.ts";
 import { overlay } from "../overlay.ts";
 import { fakePaint, markup, stripAnsi } from "./paint.ts";
 

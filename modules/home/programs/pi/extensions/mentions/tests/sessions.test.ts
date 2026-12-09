@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { recentSessions, sessionName } from "../sessions.ts";
+import { recentSessions, sessionName } from "../../_shared/sessions.ts";
 
 const header = (cwd: string) => JSON.stringify({ type: "session", cwd });
 const info = (name: string) => JSON.stringify({ type: "session_info", name });

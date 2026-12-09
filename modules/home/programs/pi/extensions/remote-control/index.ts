@@ -23,7 +23,7 @@ import {
 	untrustedDevice,
 	uploadFile,
 	Worker,
-} from "./api.ts";
+} from "../_shared/claude-api.ts";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { claudeToolUse, claudeToolUseResult, isImageFile, mimeType } from "./claude-tools.ts";
 import {

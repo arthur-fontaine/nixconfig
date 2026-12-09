@@ -6,7 +6,7 @@ import { appendFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { recentSessions } from "../mentions/sessions.ts";
+import { recentSessions } from "../_shared/sessions.ts";
 import {
 	CHECK_CHARS,
 	type Checkpoint,

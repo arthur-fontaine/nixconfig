@@ -38,6 +38,11 @@ export function stripAnsi(line: string): string {
 	return out;
 }
 
+// Only the colour and style sequences go; other escapes (links, cursor moves) stay.
+export function stripSgr(text: string): string {
+	return text.replace(/\x1b\[[0-9;:]*m/g, "");
+}
+
 export function escapes(line: string): string[] {
 	const out: string[] = [];
 	for (const piece of pieces(line)) if ("escape" in piece) out.push(piece.escape);

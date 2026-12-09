@@ -5,7 +5,7 @@
 // opens on its details, and closes it again. The newest run stays open until another one
 // comes, unless a click said otherwise.
 import { AssistantMessageComponent, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
-import { type Fade, fadeOf, faint } from "./faint.ts";
+import { type Fade, fadeOf, faint } from "../_shared/faint.ts";
 import { displayMessage, isDisplayed, paintRow, PULSE, type Pulse, pulseLines, renderMarkdown, rowText, runningDot, type Message, type Row } from "./row.ts";
 
 // Pi's own method, kept globally from the first load: a reload (/reload, a rebuild picked up

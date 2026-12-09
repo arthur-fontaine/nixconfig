@@ -12,14 +12,9 @@ R2 | modules/home/programs/pi/default.nix | hc-inbox = ./extensions/hc-inbox | E
 R2 | modules/home/programs/pi/default.nix | ${./extensions/herdr-session}/idle.ts | E41 | the usage agent moves to herdr/claude-usage
 R2 | modules/home/programs/pi/default.nix | HC_TERMINAL_ID:-pid | permanent | with-lease: a generic tool, HC_TERMINAL_ID is only an owner label with the pid as fallback
 
-
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-head/main.js | "sidebar.width" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
 R5 | modules/home/programs/herdr/mods/nix-tabs/main.js | "sidebar.collapsed" | permanent | a key Herdr's shipped mods use, kept comparable with the original (P6)
-
-R6 | modules/home/programs/pi/extensions/browser/index.ts | "../remote-control/api.ts" | E36 | the shared files move to pi/extensions/_shared
-R6 | modules/home/programs/pi/extensions/browser/index.ts | "../image-view/kitty.ts" | E36 | kitty.ts moves to pi/extensions/_shared
-R6 | modules/home/programs/pi/extensions/session-name/index.ts | "../mentions/sessions.ts" | E36 | the recent-sessions directory moves to pi/extensions/_shared (E34 replaces it by hc's)
 
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | ["send", "--json" | E19 | cards stop being sent to project orchestrators
 R11 | modules/home/programs/herdr/kanban/src/herdr.ts | `hc send ${terminal} | E19 | cards stop being sent to project orchestrators

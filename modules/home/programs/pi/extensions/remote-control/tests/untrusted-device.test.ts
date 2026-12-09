@@ -12,7 +12,7 @@ const UNTRUSTED = {
 const OTHER_403 = { error: { message: "Remote Control is disabled for your organization", type: "permission_error" }, type: "error" };
 
 let server: http.Server;
-let api: typeof import("../api.ts");
+let api: typeof import("../../_shared/claude-api.ts");
 
 before(async () => {
 	server = http.createServer((req, res) => {
@@ -21,7 +21,7 @@ before(async () => {
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	process.env.PI_REMOTE_CONTROL_API = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-	api = await import("../api.ts");
+	api = await import("../../_shared/claude-api.ts");
 });
 after(() => server.close());
 

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { archiveSession, bridge, createSession, headers, HttpError, loadCredentials, Worker } from "../api.ts";
+import { archiveSession, bridge, createSession, headers, HttpError, loadCredentials, Worker } from "../../_shared/claude-api.ts";
 
 const API = process.env.PI_REMOTE_CONTROL_API?.replace(/\/+$/, "") || "https://api.anthropic.com";
 const PENDING = path.join(os.homedir(), ".cache", "pi-remote-control", "smoke-pending.json");

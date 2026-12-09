@@ -1,6 +1,6 @@
 // A Paint that writes real escapes, one 256-color index per token, and a
 // reader that turns them back into `[token:text]` for readable assertions.
-import { stripAnsi } from "../ansi.ts";
+import { stripAnsi } from "../../_shared/ansi.ts";
 import type { Paint, Token } from "../highlight.ts";
 
 const TOKENS: Token[] = [

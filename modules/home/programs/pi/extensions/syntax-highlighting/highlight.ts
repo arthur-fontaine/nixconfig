@@ -1,6 +1,6 @@
 // Colors for Bash commands and embedded code, all from Pi's theme tokens so
 // they follow the active theme (light or dark) like the rest of the UI.
-import { FG_RESET, stripAnsi } from "./ansi.ts";
+import { FG_RESET, stripAnsi } from "../_shared/ansi.ts";
 import { lexShell, type Role } from "./shell.ts";
 
 export type Token =

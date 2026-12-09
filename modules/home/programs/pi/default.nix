@@ -150,29 +150,28 @@ let
     buildPhase = "swiftc -O main.swift -o quicklook";
     installPhase = "install -Dm755 quicklook $out/bin/quicklook";
   };
-  # The browser extension draws with image-view's kitty.ts and signs in with remote-control's
-  # api.ts (Claude Code's credentials), imported from their folders in the repo; the store copy
-  # brings its own, since each extension folder is linked alone.
-  browserExtension = pkgs.runCommand "pi-extension-browser" { } ''
-    cp -R ${./extensions/browser} $out
-    chmod -R u+w $out
-    cp ${./extensions/image-view/kitty.ts} $out/kitty.ts
-    cp ${./extensions/remote-control/api.ts} $out/remote-control-api.ts
-    substituteInPlace $out/index.ts \
-      --replace-fail '"../image-view/kitty.ts"' '"./kitty.ts"' \
-      --replace-fail '"../remote-control/api.ts"' '"./remote-control-api.ts"'
-  '';
-  # session-name reads the recent sessions with mentions' sessions.ts, imported from its folder
-  # in the repo; the store copy brings its own (it failed to load without it).
-  sessionName = pkgs.runCommand "pi-extension-session-name" { } ''
-    cp -R ${./extensions/session-name} $out
-    chmod -R u+w $out
-    cp ${./extensions/mentions/sessions.ts} $out/sessions.ts
-    substituteInPlace $out/index.ts --replace-fail '"../mentions/sessions.ts"' '"./sessions.ts"'
-  '';
-  imageView = pkgs.runCommand "pi-extension-image-view" { } ''
-    cp -R ${./extensions/image-view} $out
-    chmod -R u+w $out
+  # Each extension folder is linked alone from the store, so an import of ../_shared/ would
+  # leave the folder: the store copy brings the _shared modules into its own _shared/ and its
+  # top-level files import them from there. Copying the whole folder, not the files an
+  # extension uses, leaves no list to keep in step with the imports.
+  withShared =
+    name: src: extra:
+    pkgs.runCommand "pi-extension-${name}" { } ''
+      cp -R ${src} $out
+      chmod -R u+w $out
+      cp -R ${./extensions/_shared} $out/_shared
+      chmod -R u+w $out/_shared
+      rm -rf $out/_shared/tests
+      sed -i 's|"\.\./_shared/|"./_shared/|' $out/*.ts
+      if grep -rl '\.\./_shared' $out --include=*.ts --exclude-dir=tests --exclude-dir=_shared; then
+        echo "an import of ../_shared/ is out of the folder's top level" >&2
+        exit 1
+      fi
+      ${extra}
+    '';
+  browserExtension = withShared "browser" ./extensions/browser "";
+  sessionName = withShared "session-name" ./extensions/session-name "";
+  imageView = withShared "image-view" ./extensions/image-view ''
     mkdir -p $out/bin
     cp ${quicklook}/bin/quicklook $out/bin/quicklook
   '';
@@ -216,16 +215,16 @@ let
     };
 
   extensions = {
-    remote-control = ./extensions/remote-control;
-    auto-effort = ./extensions/auto-effort;
-    auto-compact = ./extensions/auto-compact;
+    remote-control = withShared "remote-control" ./extensions/remote-control "";
+    auto-effort = withShared "auto-effort" ./extensions/auto-effort "";
+    auto-compact = withShared "auto-compact" ./extensions/auto-compact "";
     cache-timer = ./extensions/cache-timer;
-    cache-warmer = ./extensions/cache-warmer;
+    cache-warmer = withShared "cache-warmer" ./extensions/cache-warmer "";
     image-view = imageView;
     you-should-know = ./extensions/you-should-know;
     # Claude Code's permission mode "auto", which Claude Code runs in (settings.json).
     auto-mode = ./extensions/auto-mode;
-    mentions = ./extensions/mentions;
+    mentions = withShared "mentions" ./extensions/mentions "";
     # Claude Code's /rename, renaming again when the task changes: the @ names above.
     session-name = sessionName;
     # Ctrl+B or `background: true` sends a bash call to the background.
@@ -236,7 +235,7 @@ let
     bash-changes = ./extensions/bash-changes;
     # Bash commands and their output in the theme's colours, embedded code included, and
     # codemode scripts drawn like them, with the calls each made.
-    syntax-highlighting = ./extensions/syntax-highlighting;
+    syntax-highlighting = withShared "syntax-highlighting" ./extensions/syntax-highlighting "";
     # Tool rows as Claude Code draws them: "⦁ Bash(ls)", then "⎿ " and the output.
     compact-tools = piCompactTools;
     # Pi's startup header without its "Pi can explain its own features" line.
@@ -252,7 +251,7 @@ let
     # A resumed session shows its whole conversation, each compaction where it happened.
     full-history = ./extensions/full-history;
     # Pi's footer as two lines: where you are, then what's going on.
-    footer = ./extensions/footer;
+    footer = withShared "footer" ./extensions/footer "";
     # web_search and web_fetch through TinyFish, and view_image to look at a URL's image.
     web = ./extensions/web;
     # Claude Code's Claude in Chrome tools, through the Claude in Chrome bridge, with the
@@ -262,11 +261,11 @@ let
     # direnv's included, however Pi was started (Herdr, `hc run`).
     shell-env = ./extensions/shell-env;
     # Thinking as a tool-like row: "⦁ Thinking (3.2k tokens · 12s)", not nothing.
-    thinking-rows = ./extensions/thinking-rows;
+    thinking-rows = withShared "thinking-rows" ./extensions/thinking-rows "";
     # Long bash commands and codemode scripts named in plain words by Claude Haiku, cached.
     bash-titles = ./extensions/bash-titles;
     # Tool rows drawn faint, apart from the agent's own words.
-    tool-rows-faint = ./extensions/tool-rows-faint;
+    tool-rows-faint = withShared "tool-rows-faint" ./extensions/tool-rows-faint "";
     # Voice calls (/call, Ctrl+Alt+V): local turn detection, Whisper and Voxtral in the
     # pi-voice daemon below; the written answers stay exactly as they are.
     voice = ./extensions/voice;
