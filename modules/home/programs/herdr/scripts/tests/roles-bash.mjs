@@ -25,7 +25,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), "roles-bash-"));
 const agentDir = path.join(work, "agent"), bin = path.join(work, "bin"), project = path.join(work, "project");
 for (const d of [agentDir, bin, project]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ roles: { paths: [path.join(here, "../../roles")] }, defaultTools: ["+codemode"], compaction: { keepRecentTokens: 1 }, defaultProvider: "fake", defaultModel: "fake-big" }));
-for (const name of ["hc", "herdr-kanban"]) {
+for (const name of ["hc", "herdr-kanban", "herdr-threads"]) {
 	fs.writeFileSync(path.join(bin, name), `#!/bin/sh\necho "STUB ${name} $*"\n`, { mode: 0o755 });
 }
 const target = path.join(project, "keep.txt");
@@ -35,7 +35,7 @@ git("init", "-q");
 const commits = () => git("rev-list", "--all", "--count");
 
 const WRITES = ["echo x > written.txt", "sed -i '' s/original/SED/ keep.txt", "git -c user.name=u -c user.email=u@x commit -q --no-gpg-sign --allow-empty -m x"];
-const LOOKS = { "hc ls": /STUB hc ls/, "git status --short --branch": /## /, "herdr-kanban ls": /STUB herdr-kanban ls/ };
+const LOOKS = { "hc ls": /STUB hc ls/, "git status --short --branch": /## /, "herdr-kanban ls": /STUB herdr-kanban ls/, "herdr-threads ls": /STUB herdr-threads ls/ };
 
 // The command run by the bash tool itself, or by tools.bash in a codemode script.
 async function bash(pi, command, via) {

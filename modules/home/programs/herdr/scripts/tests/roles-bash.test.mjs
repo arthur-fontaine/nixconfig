@@ -19,6 +19,9 @@ test("the dispatcher has a bash list; a thread and a worker don't", () => {
 	for (const name of ["thread", "worker"]) assert.equal(role(name).bash, undefined, name);
 });
 
+// herdr-kanban is the CLI's old name, kept as an alias: both are allowed, the same way.
+const both = (c) => (c.startsWith("herdr-kanban ") ? [c, c.replace("herdr-kanban", "herdr-threads")] : [c]);
+
 test("every role that looks runs what its instruction teaches for looking", () => {
 	for (const name of ALL) {
 		for (const command of [
@@ -32,7 +35,7 @@ test("every role that looks runs what its instruction teaches for looking", () =
 			"git status --short --branch", "git log --oneline -5", "git -C ../other diff --stat", "git show HEAD:README.md",
 			"git worktree list", "git branch -a", "git branch -r --contains abc123", "git -C /w rev-parse --abbrev-ref HEAD",
 			"git ls-files", "grep -rn needle src", "git log --oneline origin/main..HEAD | head -20", "hc ls --json | jq '.[] | .name'",
-		]) passes(name, command);
+		].flatMap(both)) passes(name, command);
 	}
 });
 
@@ -45,7 +48,7 @@ test("what writes, chains or runs something else is refused, in every role that 
 			"git commit -m x", "git add -A", "git push", "git merge feat", "git rebase main", "git reset --hard", "git checkout -b x", "git stash",
 			"git branch new-branch", "git branch -D old", "git branch -m a b", "git tag v1", "git apply p.diff", "git am p", "git cherry-pick abc",
 			"git -c core.pager=sh log", "git config user.name x", "git log --output=f", "git diff --output f", 'git log "--output=$HOME/f"', "git log --out\\\nput=f",
-			"git grep -O vim needle", "git grep -nOtouch needle", "git grep needle", "herdr-kanban daemon",
+			"git grep -O vim needle", "git grep -nOtouch needle", "git grep needle", "herdr-kanban daemon", "herdr-threads daemon",
 			"git fetch --upload-pack=sh origin", "hc exec ls", "hc file write f", "hc keys t7 enter", "hc label t7 a=b",
 			"hc run --bg --name x sh -c 'echo > f' worker", "hc run --bg --name x --cwd d pi 'do it'", "hc run --bg --name x bash 'x'", "hc run worker 'x'",
 			"herdr-app do layout.show", "sh -c 'git status'", "bash -c x", "env git status", "X=1 git status",

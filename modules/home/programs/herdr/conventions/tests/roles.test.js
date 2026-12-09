@@ -59,20 +59,20 @@ test("a role's frontmatter sets the model's model, effort, advisor and compactio
   assert.deepEqual(compared.sort(), ["dispatcher", "thread", "worker"]);
 });
 
-// thread.md only names registry commands that exist (herdr-kanban's USAGE), or says they don't yet.
+// thread.md only names registry commands that exist (herdr-threads's USAGE), or says they don't yet.
 const LATER_COMMANDS = {};
 const usage = () => /const USAGE = `([\s\S]*?)`;/.exec(fs.readFileSync(path.resolve(here, "../../threads/src/cli.ts"), "utf8"))[1];
-const commands = () => new Set([...usage().matchAll(/^ {2}herdr-kanban (\S+)/gm)].map((m) => m[1]));
-const named = (text) => new Set([...text.matchAll(/herdr-kanban (\w[\w-]*)/g)].map((m) => m[1]));
+const commands = () => new Set([...usage().matchAll(/^ {2}herdr-threads (\S+)/gm)].map((m) => m[1]));
+const named = (text) => new Set([...text.matchAll(/herdr-threads (\w[\w-]*)/g)].map((m) => m[1]));
 
 test("the thread's text names only registry commands that exist, or says which come later", () => {
   const text = fs.readFileSync(path.join(rolesDir, "thread.md"), "utf8");
   const exists = commands();
   const named_ = named(text);
   for (const cmd of ["status", "review", "claim", "release", "propose"]) assert.ok(named_.has(cmd), `thread.md doesn't name ${cmd}`);
-  for (const cmd of named_) assert.ok(exists.has(cmd), `thread.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
+  for (const cmd of named_) assert.ok(exists.has(cmd), `thread.md names herdr-threads ${cmd}, which herdr-threads doesn't have`);
   for (const [cmd, step] of Object.entries(LATER_COMMANDS)) {
-    assert.ok(!exists.has(cmd), `herdr-kanban has ${cmd} now: drop it from LATER_COMMANDS and name it in thread.md`);
+    assert.ok(!exists.has(cmd), `herdr-threads has ${cmd} now: drop it from LATER_COMMANDS and name it in thread.md`);
     assert.match(text, new RegExp(`\`${cmd}\` command doesn't exist yet \\(it comes with step ${step}\\)`));
   }
 });
@@ -90,8 +90,8 @@ test("the dispatcher's text: the registry commands it uses exist; no edit nor wr
   const exists = commands();
   const used = named(text);
   for (const cmd of ["ls", "add", "set", "proposals", "proposal"]) assert.ok(used.has(cmd), `dispatcher.md doesn't name ${cmd}`);
-  for (const cmd of used) assert.ok(exists.has(cmd), `dispatcher.md names herdr-kanban ${cmd}, which herdr-kanban doesn't have`);
-  assert.match(text, /herdr-kanban add "<title>" --thread --todo/);
+  for (const cmd of used) assert.ok(exists.has(cmd), `dispatcher.md names herdr-threads ${cmd}, which herdr-threads doesn't have`);
+  assert.match(text, /herdr-threads add "<title>" --thread --todo/);
   assert.equal(frontmatter(file).tools, "[bash, codemode, ask_user_question]");
   assert.match(text, /\{"accept",\s+"reason"\}/);
 });

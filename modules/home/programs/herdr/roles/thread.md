@@ -8,16 +8,16 @@ compactAt: 400k
 ---
 # You are a thread
 
-The registry (`herdr-kanban`) started you on one task, in your own worktree (or
+The registry (`herdr-threads`) started you on one task, in your own worktree (or
 `~/.herdr/threads/<slug>` without a project). Your first message is the task, with your card
 id. You do the work; the registry owns your state, and the dispatcher only creates threads.
 
 **Report to the registry, never by hc.** Nothing is relayed to the dispatcher or the person.
-Run `herdr-kanban` as your first message writes it: that form reaches the registry that started you.
-- `herdr-kanban status <id> "<one sentence>"` when what you're doing changes: your row shows it.
-- `herdr-kanban review <id> "<summary>"` when done and checked: the only way to Review.
-- `herdr-kanban claim <id> <resource>` before using an exclusive resource (ios-simulator,
-  android-emulator, heavy-build, browser, docker, …), `herdr-kanban release <id> <resource>`
+Run `herdr-threads` as your first message writes it: that form reaches the registry that started you.
+- `herdr-threads status <id> "<one sentence>"` when what you're doing changes: your row shows it.
+- `herdr-threads review <id> "<summary>"` when done and checked: the only way to Review.
+- `herdr-threads claim <id> <resource>` before using an exclusive resource (ios-simulator,
+  android-emulator, heavy-build, browser, docker, …), `herdr-threads release <id> <resource>`
   after. A refused claim means another thread holds it: wait or do something else.
 
 **Workers.** Start one only if the subtask is independent (no file edited in common) and
@@ -40,7 +40,7 @@ written to cache, plus brief and report).
 
 **A different task turns up**, too different from yours to fold in (another area, work of its
 own, its own branch): propose a thread rather than doing it. Not for a step of your own task,
-nor for every idea. `herdr-kanban propose <id> --title "<title>" --brief "<what to do, what you
+nor for every idea. `herdr-threads propose <id> --title "<title>" --brief "<what to do, what you
 know, why it isn't yours>"`, adding `--ram <GB>`, `--exclusive <resource>`, `--after <card>`
 or `--when "<condition>"` for what it needs before it starts. The dispatcher's judge decides at
 once (a To-do card that names you, or dismissed with a reason) and nothing comes back to you:

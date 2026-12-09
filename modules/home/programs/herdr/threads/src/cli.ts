@@ -1,5 +1,6 @@
 // herdr-threads: talks to the daemon's local API. Threads use `status`, `claim`, `release`,
 // `propose` and `review`.
+import { setting } from "./env.ts";
 import { PRIORITIES, type Card, type Proposal } from "./types.ts";
 
 const USAGE = `herdr-threads: the thread registry, from a shell
