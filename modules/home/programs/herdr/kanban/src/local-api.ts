@@ -53,6 +53,9 @@ export function localApi(k: Kanban, hooks: LocalApiHooks): Server {
         if (id && action === "release" && method === "POST") return send(res, 200, k.release(id, body.resource));
         if (id && action === "propose" && method === "POST") return send(res, 201, k.propose(id, body));
       }
+      // A quick-thread (E23): no project, started at once.
+      if (what === "quick" && !id && method === "POST") return send(res, 201, k.quick(body.prompt, body.attachments));
+      if (what === "cards" && id && action === "keep" && method === "POST") return send(res, 200, k.keep(id));
       if (what === "proposals") {
         if (!id && method === "GET") return send(res, 200, k.store.proposals());
         if (id && !action && method === "GET") {

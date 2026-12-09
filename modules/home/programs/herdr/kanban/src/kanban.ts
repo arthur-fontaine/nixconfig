@@ -10,6 +10,7 @@ import { freeRamGB } from "./system.ts";
 import { startThread, threadHost, type ThreadHost } from "./thread.ts";
 import { findPriorWork, gatherPrior, inherited, noFacts, type PriorFacts, type PriorWork } from "./prior.ts";
 import { Attachments } from "./attachments.ts";
+import { answeredStatus, clearable, newQuick, quickTitle } from "./quick.ts";
 import { join } from "node:path";
 import type { Attachment, Card, Column, OrchestratorStatus, Project, Proposal, Requirement } from "./types.ts";
 
@@ -159,6 +160,7 @@ export class Kanban {
   async review(id: string, summary: string): Promise<Card> {
     const before = this.store.get(id);
     if (!before) throw new StoreError(`no card ${id}`, 404);
+    if (before.quick) throw new StoreError(`${id} is a quick thread: it has no review`, 409);
     const t = before.column === "in_progress" ? Kanban.threadTerminal(before) : null;
     if (t) {
       const alive = ((await this.threads.terminals()) ?? []).filter((x) => x.parent === t && x.address !== t);
@@ -343,6 +345,57 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
 
   // ---- Threads' workers (E13) ----
 
+  // ---- Quick-threads (E23) ----
+
+  /**
+   * quick.ask: a thread with no project and no worktree, started at once: no conditions, no Up
+   * next. It is an ordinary card (launch thread, no project) with `quick` set, so the thread
+   * machinery, the status line and hc's view of it are the ones every thread has.
+   */
+  quick(prompt: unknown, attachments: unknown = []): Card {
+    if (typeof prompt !== "string" || !prompt.trim()) throw new StoreError("a quick thread needs a question");
+    const files = this.resolve(attachments, []);
+    const c = this.store.create({ title: quickTitle(prompt), prompt, project: null, column: "todo", launch: "thread" });
+    this.store.patch(c.id, { quick: newQuick(), ...(files.length ? { attachments: this.apply(c.id, files, []) } : {}) });
+    const card = this.store.get(c.id)!;
+    this.mark(card);
+    // Tracked with the reaps, so settled() waits for the start.
+    const started = this.deliver(card).catch((e) => this.log(`${card.id}: ${(e as Error).message}`));
+    this.reaping.add(started);
+    void started.finally(() => this.reaping.delete(started));
+    this.log(`${card.id} quick thread: ${card.title}`);
+    return this.store.get(c.id)!;
+  }
+
+  /** quick.keep: an answered quick-thread the person wants to keep; it is never cleared. */
+  keep(id: string): Card {
+    const c = this.store.get(id);
+    if (!c) throw new StoreError(`no card ${id}`, 404);
+    if (!c.quick || c.quick.clearedAt !== null) throw new StoreError(`${id} isn't a quick thread`, 409);
+    if (c.quick.kept) return c;
+    if (c.quick.answeredAt === null) throw new StoreError(`${id} hasn't answered yet: keep it once it has`, 409);
+    this.store.patch(id, { quick: { ...c.quick, kept: true } });
+    this.log(`${id} kept`);
+    return this.store.get(id)!;
+  }
+
+  /**
+   * quick.clear: the quick-threads answered for three days and not kept are archived: the card
+   * leaves In progress (Done) with `clearedAt`, and the sidebar stops listing it. Nothing is
+   * deleted: not the card, not its folder, not its Pi session or terminal.
+   */
+  sweepQuick(): string[] {
+    const now = this.now();
+    const out: string[] = [];
+    for (const c of this.store.cards()) {
+      if (!clearable(c, now)) continue;
+      this.store.patch(c.id, { column: "done", movedAt: now, quick: { ...c.quick!, clearedAt: now }, needsYou: false, claims: [] });
+      this.log(`${c.id} quick thread cleared (answered ${Math.round((now - c.quick!.answeredAt!) / 3600_000)} h ago, not kept): archived, nothing deleted`);
+      out.push(c.id);
+    }
+    return out;
+  }
+
   /** A running thread card: only these have workers to see and to reap. */
   private static threadTerminal(c: Card): string | null {
     return c.launch === "thread" && typeof c.thread?.terminal === "string" && c.thread.terminal ? c.thread.terminal : null;
@@ -360,6 +413,13 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
       const workers = terminals.filter((x) => x.parent === t).map((x) => ({ terminal: x.address, name: x.name ?? null, status: x.status ?? null }));
       // The registry's own rule until conventions/status.js holds it (E27): blocked is a question.
       this.store.patch(c.id, { workers, needsYou: self?.status === "blocked" });
+      // A quick-thread is answered while its Pi is idle (or gone); working or asking, it isn't.
+      if (c.quick && c.quick.clearedAt === null) {
+        const answered = !self || answeredStatus(self.status);
+        const busy = self?.status === "working" || self?.status === "blocked";
+        if (answered && c.quick.answeredAt === null) this.store.patch(c.id, { quick: { ...c.quick, answeredAt: this.now() } });
+        else if (busy && c.quick.answeredAt !== null) this.store.patch(c.id, { quick: { ...c.quick, answeredAt: null } });
+      }
     }
   }
 
@@ -386,6 +446,7 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
   async tick() {
     await this.refresh();
     await this.lookAtThreads();
+    this.sweepQuick();
     const now = this.now();
     const { start, waiting, requirements } = plan({
       now, settings: this.store.settings(), cards: this.store.cards(), freeRamGB: this.freeRam,

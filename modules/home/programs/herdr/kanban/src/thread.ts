@@ -42,6 +42,10 @@ export function threadResumeText(card: Card, cli: string): string {
  * registry commands it reports with (thread.md).
  */
 export function threadBrief(card: Card, cli: string, prior?: PriorWork | null, baseNote?: string | null): string {
+  // A quick-thread is a conversation: no project, no worktree, nothing to review.
+  if (card.quick) return `${card.prompt.trim() || card.title}
+${attachedText(card)}
+This is a quick thread: a question or a small task with no project and no worktree. Answer it here; there is no review. Your card id is ${card.id}; you may say what you are doing with: ${cli} status ${card.id} "<one sentence>"`;
   return `Card ${card.id} (${PRIORITIES[card.priority]} priority): ${card.title}
 
 ${card.prompt.trim() || "(no details beyond the title)"}

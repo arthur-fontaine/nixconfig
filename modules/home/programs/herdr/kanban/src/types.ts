@@ -82,6 +82,20 @@ export interface Attachment {
   path: string;
 }
 
+/**
+ * A quick-thread (model.json, quick-thread): a card with no project and no worktree, started the
+ * moment it is asked. Null on every other card, and on every card saved before E23: only a card
+ * made by `Kanban.quick` has it, so nothing that clears them can reach an older card.
+ */
+export interface QuickThread {
+  /** Kept by the person (quick.keep): it is never cleared. */
+  kept: boolean;
+  /** Since when its Pi has been idle after a turn; null while it works or waits for the person. */
+  answeredAt: number | null;
+  /** When the registry cleared it (quick.clear): archived, nothing deleted. */
+  clearedAt: number | null;
+}
+
 export interface Card {
   id: string;
   title: string;
@@ -98,6 +112,7 @@ export interface Card {
   launch: Launch;
   orchestrator: OrchestratorRef | null;
   thread: ThreadRef | null;
+  quick: QuickThread | null;
   /** What its thread says it is doing, in one sentence (`herdr-kanban status`). */
   line: string | null;
   /** Exclusive resources its thread took (`herdr-kanban claim`), freed when it leaves In progress. */

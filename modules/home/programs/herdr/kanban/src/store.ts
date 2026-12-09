@@ -91,6 +91,7 @@ export class Store {
         launch: c.launch ?? legacyLaunch(c),
         thread: c.thread ? { ...c.thread, session: c.thread.session ?? null } : null,
         line: c.line ?? null,
+        quick: c.quick ?? null,
         claims: c.claims ?? [],
         workers: c.workers ?? [],
         needsYou: c.needsYou ?? false,
@@ -164,7 +165,7 @@ export class Store {
       ...fields,
       factors: null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
-      orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false, review: null, reviewed: null, requirements: [], waiting: [], error: null, attachments: [],
+      orchestrator: null, thread: null, quick: null, line: null, claims: [], workers: [], needsYou: false, review: null, reviewed: null, requirements: [], waiting: [], error: null, attachments: [],
     };
     this.state.cards.push(card);
     this.changed_();

@@ -18,6 +18,9 @@ const USAGE = `herdr-kanban: the Herdr kanban, from a shell
   herdr-kanban proposal <pid> accept|dismiss [reason]
                                          reverse the judge's decision (accept makes the card;
                                          dismiss removes it if it hasn't started)
+  herdr-kanban quick <question…>        a quick thread: no project, no worktree, started at once;
+                                         cleared after 3 days answered unless kept
+  herdr-kanban keep <id>                 keep an answered quick thread (it is never cleared)
   herdr-kanban ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-kanban show <id>                 one card, as JSON
   herdr-kanban add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
@@ -152,6 +155,18 @@ export async function cli(argv: string[]) {
       if (!pid || !to) throw new Error("usage: herdr-kanban proposal <pid> accept|dismiss [reason]");
       const r = await call(base, "POST", `/api/proposals/${encodeURIComponent(pid)}/override`, words.length ? { to, reason: words.join(" ") } : { to });
       console.log(json ? JSON.stringify(r, null, 2) : [proposalLine(r.proposal), ...(r.note ? [`  ${r.note}`] : [])].join("\n"));
+      return;
+    }
+    case "quick": {
+      if (!rest.length) throw new Error("usage: herdr-kanban quick <question>");
+      const c = await call(base, "POST", "/api/quick", { prompt: rest.join(" ") });
+      console.log(json ? JSON.stringify(c, null, 2) : line(c));
+      return;
+    }
+    case "keep": {
+      if (!rest[0]) throw new Error("usage: herdr-kanban keep <id>");
+      const c = await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0])}/keep`, {});
+      console.log(`${c.id} kept.`);
       return;
     }
     case "ls": {
