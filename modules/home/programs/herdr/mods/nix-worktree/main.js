@@ -1,10 +1,9 @@
-// Worktree dialog: { space, action: "new" | "open" | "remove" } or
-// { folder, machine } for a repo without a space; optional { branch, tab, argv, task }.
-// Shipped, but convention-aware (../_lib/repo.js): a bare clone's worktrees go
-// beside it, a repo's go where its others are, else ~/.herdr/worktrees as
-// shipped; a branch on origin is tracked, a new one starts from origin's
-// default branch; Open also lists branches only on origin; Remove can delete
-// the branch (checked when merged) and prunes.
+// Worktree dialog: { space, action: "open" | "remove" } or { folder, machine } for a repo
+// without a space. New worktrees are the registry's (a thread's card), not made here.
+// Convention-aware (../_lib/repo.js): a bare clone's worktrees go beside it, a repo's go
+// where its others are, else ~/.herdr/worktrees; Open lists the checkouts and the branches
+// only on origin (checked out tracking it); Remove can delete the branch (checked when
+// merged) and prunes.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
@@ -98,21 +97,15 @@ async function submodules(top, on) {
 // The repo a folder belongs to (../_lib/repo.js), null outside git.
 const repoAt = (folder, on, userHome) => repoOf(gitOn(on), folder, userHome);
 
-// The repo's root, as people see it: "~/…/pnpm", "~/.herdr/worktrees/x".
-function where(repo, userHome) {
-  const kind = repo.layout === "sibling" ? "beside the other checkouts of this bare clone" : repo.layout === "existing" ? "beside its other worktrees" : "Herdr's worktree folder";
-  return `${tilde(repo.root, userHome)}/ (${kind})`;
-}
-
 export default class Worktree extends View {
   init(_props, cx) {
     this.on = this.space()?.machine;
     this.userHome = this.on ? null : home();
     this.opening = props()?.action === "open";
-    this.text = props()?.branch ?? "";
+    this.text = "";
     this.list = undefined; // open: the checkouts, once read
     this.at = 0;
-    this.input = InputState.new({ value: this.text, placeholder: this.opening ? "filter worktrees" : "branch name" });
+    this.input = InputState.new({ value: this.text, placeholder: "filter worktrees" });
     this.input.on("change", (_e, cx) => { this.text = this.input.value(); this.error = ""; this.at = 0; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.go(cx));
     this.inputFocused = true;
@@ -153,7 +146,6 @@ export default class Worktree extends View {
         if (repo && this.opening) this.list = await checkouts(repo, this.on);
         this.repo = repo;
         cx.notify();
-        if (props().branch) await this.work(cx);
       } catch (error) { this.repo = null; this.error = String(error); cx.notify(); }
     });
   }
@@ -168,7 +160,7 @@ export default class Worktree extends View {
   }
 
   go(cx) {
-    if (this.busy || !this.repo) return;
+    if (this.busy || !this.repo || this.opening) return;
     cx.spawn(async (cx) => this.work(cx));
   }
 
@@ -177,19 +169,17 @@ export default class Worktree extends View {
     this.busy = true;
     this.error = "";
     cx.notify();
-    try { this.error = props().action === "remove" ? await this.remove() : await this.create(); }
+    try { this.error = await this.remove(); }
     catch (error) { this.error = String(error); }
     this.busy = false;
     if (!this.error) this.close();
     cx.notify();
   }
 
-  async create(branch = this.text.trim()) {
-    if (!branch) return "Type a branch name.";
+  async create(branch) {
     const { path } = await createWorktree(gitOn(this.on), this.repo, branch);
-    const p = props();
     // Leave spaces unnamed so they follow the checkout folder and nest under the repo.
-    run("space.new", { folder: path, machine: this.on, tab: p.tab, argv: p.argv, task: p.task });
+    run("space.new", { folder: path, machine: this.on });
     return "";
   }
 
@@ -201,7 +191,7 @@ export default class Worktree extends View {
   open(c, cx) {
     if (!c) return;
     if (c.remote) {
-      // A branch only on origin: check it out first, as New would.
+      // A branch only on origin: check it out first.
       this.text = c.branch;
       this.opening = false;
       return cx?.spawn(async (cx) => { this.busy = true; cx.notify(); try { this.error = await this.create(c.branch); } catch (e) { this.error = String(e.message ?? e); } this.busy = false; if (!this.error) this.close(); this.opening = true; cx.notify(); });
@@ -313,21 +303,18 @@ export default class Worktree extends View {
   render(cx) {
     const t = theme();
     if (this.opening) return this.renderOpen(t);
-    const remove = props()?.action === "remove";
     const s = this.space();
     const r = this.repo;
-    const title = remove ? `Remove worktree ${this.branch || s?.name || (r?.top ?? "").split("/").pop()}?` : `New worktree${r ? ` of ${r.name}` : ""}`;
+    const title = `Remove worktree ${this.branch || s?.name || (r?.top ?? "").split("/").pop()}?`;
     const detail =
       r === undefined
         ? "…"
         : r === null
           ? `${this.folder ? tilde(this.folder, this.userHome) : "This folder"} is not in a git repository.`
-          : remove
-            ? !r.linked
-              ? "This is the repository's main checkout, not a worktree."
-              : `Closes the space, deletes ${tilde(r.top, this.userHome)} and prunes the worktree list.`
-            : `A new space on a checkout in ${where(r, this.userHome)}. A branch on origin is checked out tracking it; a new one starts from origin's default branch.`;
-    const blocked = !r || (remove && !r.linked);
+          : !r.linked
+            ? "This is the repository's main checkout, not a worktree."
+            : `Closes the space, deletes ${tilde(r.top, this.userHome)} and prunes the worktree list.`;
+    const blocked = !r || !r.linked;
     return v_flex()
       .id("worktree")
       .track_focus(this.handle)
@@ -339,28 +326,15 @@ export default class Worktree extends View {
       .text_size(13)
       .child(div().font_semibold().text_color(t.foreground).child(title))
       .child(div().text_color(t.muted).child(detail))
-      .when(remove && this.dirty, (el) => el.child(div().text_color(t.blocked).child("It has uncommitted changes: they will be lost.")))
-      .when(remove && this.unpushed.length > 0, (el) => el.child(div().text_color(t.blocked).child(`Submodule ${this.unpushed.join(", ")} has commits that aren't pushed anywhere: they will be lost.`)))
-      .when(remove && Boolean(r?.linked && this.branch), (el) => el.child(
+      .when(this.dirty, (el) => el.child(div().text_color(t.blocked).child("It has uncommitted changes: they will be lost.")))
+      .when(this.unpushed.length > 0, (el) => el.child(div().text_color(t.blocked).child(`Submodule ${this.unpushed.join(", ")} has commits that aren't pushed anywhere: they will be lost.`)))
+      .when(Boolean(r?.linked && this.branch), (el) => el.child(
         h_flex().id("delete-branch").gap(8).items_center().cursor_pointer().hover((x) => x.opacity(0.85))
           .on_click((_e, cx) => { this.deleteBranch = !this.deleteBranch; cx.notify(); })
           .child(div().size(15).flex_none().rounded(4).border_1().border_color(this.deleteBranch ? t.accent : t.input).when(this.deleteBranch, (e) => e.bg(t.accent))
             .flex().items_center().justify_center().when(this.deleteBranch, (e) => e.child(div().text_size(10).text_color(t.accent_foreground ?? t.background).child("✓"))))
           .child(div().text_color(t.foreground).child(`Also delete branch ${this.branch}`))
           .child(div().text_size(11.5).text_color(this.merged ? t.dim : t.blocked).child(this.merged ? "merged" : "not merged: its commits will be lost"))))
-      .when(!remove && !blocked, (el) =>
-        el.child(
-          Input.new(this.input)
-            .h(32)
-            .px(10)
-            .items_center()
-            .rounded(6)
-            .border(1)
-            .border_color(this.inputFocused ? t.accent : t.input)
-            .bg(t.background)
-            .text_color(t.foreground),
-        ),
-      )
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.blocked).child(this.error)))
       .child(div().flex_1())
       .child(
@@ -368,7 +342,7 @@ export default class Worktree extends View {
           .justify_end()
           .text_size(11)
           .text_color(t.dim)
-          .child(this.busy ? "working…" : blocked ? "esc close" : remove ? "↵ remove · esc cancel" : "↵ create · esc cancel"),
+          .child(this.busy ? "working…" : blocked ? "esc close" : "↵ remove · esc cancel"),
       );
   }
 }
