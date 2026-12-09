@@ -24,8 +24,6 @@ function kanban(dir: string) {
     dir, log: () => {}, ram: async () => 64, home: dir,
     herdr: {
       ls: async () => null,
-      send: async () => { throw new Error("no"); },
-      start: async () => { throw new Error("no orchestrator since E19"); },
     },
     threads: {
       open: async (slug) => { started.push(slug); return { terminal: `t-${started.length}`, space: "s" }; },

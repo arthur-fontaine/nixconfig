@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
 import { Store, StoreError } from "../src/store.ts";
 import { Attachments, safeName } from "../src/attachments.ts";
-import { dispatchText } from "../src/herdr.ts";
+import { attachedText } from "../src/herdr.ts";
 import type { Card } from "../src/types.ts";
 
 function withDirs(fn: (state: string, src: string) => void | Promise<void>) {
@@ -159,7 +159,7 @@ test("a symlink is copied as the file it points to", withDirs(async (state, src)
   assert.equal(readdirSync(join(state, "attachments", ".staging", a.id)).length, 1);
 }));
 
-test("the orchestrator is told where the attached files are", () => {
+test("a thread is told where the attached files are", () => {
   const card = {
     id: "k7", title: "Fix login", prompt: "See the screenshot.", priority: 2,
     attachments: [
@@ -167,8 +167,8 @@ test("the orchestrator is told where the attached files are", () => {
       { id: "a2", name: "repro.mp4", size: 3_400_000, mime: "video/mp4", path: "/s/attachments/k7/repro.mp4" },
     ],
   } as Card;
-  const text = dispatchText(card, "herdr-kanban");
+  const text = attachedText(card);
   assert.match(text, /\/s\/attachments\/k7\/shot\.png/);
   assert.match(text, /\/s\/attachments\/k7\/repro\.mp4/);
-  assert.doesNotMatch(dispatchText({ ...card, attachments: [] }, "herdr-kanban"), /attach/i);
+  assert.doesNotMatch(attachedText({ ...card, attachments: [] }), /attach/i);
 });

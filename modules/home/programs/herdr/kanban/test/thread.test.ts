@@ -100,11 +100,11 @@ function fakeHost(fail = false) {
 function kanban(dir: string, host: ThreadHost) {
   return new Kanban({
     dir: join(dir, "state"), log: () => {}, ram: async () => 64, threads: host, home: join(dir, "home"), cli: "hk",
-    herdr: { ls: async () => null, send: async () => { throw new Error("no orchestrator"); }, start: async () => { throw new Error("no orchestrator"); } },
+    herdr: { ls: async () => null},
   });
 }
 
-test("a thread card started by hand opens its thread, not an orchestrator", withDir(async (dir) => {
+test("a thread card started by hand opens its thread", withDir(async (dir) => {
   const { host, opened } = fakeHost();
   const k = kanban(dir, host);
   const c = k.create({ title: "Fix the login", launch: "thread" });
@@ -122,11 +122,10 @@ test("a thread card started by hand opens its thread, not an orchestrator", with
   await k.store.flush();
 }));
 
-test("the scheduler starts a To-do thread without a project, whatever the orchestrators do", withDir(async (dir) => {
+test("the scheduler starts a To-do thread without a project", withDir(async (dir) => {
   const { host, opened } = fakeHost();
   const k = kanban(dir, host);
   k.store.setProjects([{ key: "p", name: "app", root: "/nowhere" }]);
-  // An orchestrator card running in project p keeps p's orchestrator busy for orchestrator cards only.
   const busy = k.store.create({ title: "busy", project: "p" });
   k.store.patch(busy.id, { column: "in_progress", startedAt: 1 });
   const a = k.create({ title: "No project", launch: "thread", column: "todo" });
@@ -135,13 +134,6 @@ test("the scheduler starts a To-do thread without a project, whatever the orches
   assert.equal(opened.length, 1);
   await k.store.flush();
 }));
-
-test("a running thread doesn't keep its project's orchestrator busy", () => {
-  const thread = card({ id: "k1", project: "p", column: "in_progress", startedAt: 1 });
-  const orch = card({ id: "k2", project: "p", launch: "orchestrator" });
-  const { start } = plan({ now: 2, settings: { ...DEFAULT_SETTINGS }, cards: [thread, orch], freeRamGB: 64, orchestratorStatus: () => "idle" });
-  assert.deepEqual(start.map((c) => c.id), ["k2"]);
-});
 
 test("an old Review card an orchestrator did, sent back, starts again as a thread and drops its stale ref (E19)", withDir(async (dir) => {
   const { host, opened } = fakeHost();
@@ -180,18 +172,17 @@ test("a thread that can't open goes back to To-do with why", withDir(async (dir)
   await k.store.flush();
 }));
 
-test("a new card is a thread; orchestrator can't be asked for any more (E19)", withDir(async (dir) => {
+test("a new card is a thread; orchestrator can't be asked for any more (E19, E25)", withDir(async (dir) => {
   const s = new Store(dir);
   const c = s.create({ title: "new" });
   assert.equal(c.launch, "thread");
-  assert.throws(() => s.create({ title: "x", launch: "orchestrator" }), /launch orchestrator is gone/);
-  assert.throws(() => s.update(c.id, { launch: "orchestrator" }), /launch orchestrator is gone/);
-  assert.throws(() => s.update(c.id, { launch: "subagent" as any }), /launch is orchestrator or thread/);
+  assert.throws(() => s.create({ title: "x", launch: "orchestrator" as any }), /launch is thread/);
+  assert.throws(() => s.update(c.id, { launch: "orchestrator" as any }), /launch is thread/);
   assert.equal(s.update(c.id, { launch: "thread" }).launch, "thread");
   await s.flush();
 }));
 
-test("cards saved before launch existed load as threads, but one an orchestrator has now keeps it until its review (E19)", withDir(async (dir) => {
+test("cards saved before launch existed all load as threads, whatever an old orchestrator had of them (E25)", withDir(async (dir) => {
   const ref = { terminal: "t106", name: "nixconfig", space: "sp1" };
   const old = (id: string, column: string, orchestrator: unknown) => ({ id, title: id, prompt: "", project: null, priority: 1, column, factors: null,
     createdAt: 0, updatedAt: 0, movedAt: 0, startedAt: orchestrator ? 1 : null, orchestrator, review: column === "review" ? "done" : null, waiting: [], error: null, attachments: [] });
@@ -199,17 +190,15 @@ test("cards saved before launch existed load as threads, but one an orchestrator
     old("k1", "backlog", null), old("k2", "backlog", ref), old("k3", "in_progress", ref), old("k4", "review", ref), old("k5", "done", ref),
   ] }));
   const s = new Store(dir);
-  assert.deepEqual(s.cards().map((c) => [c.id, c.launch]), [["k1", "thread"], ["k2", "thread"], ["k3", "orchestrator"], ["k4", "thread"], ["k5", "thread"]]);
-  // Their refs stay readable; the orchestrator's card is saved as such, until it leaves In progress.
+  assert.deepEqual(s.cards().map((c) => [c.id, c.launch]), [["k1", "thread"], ["k2", "thread"], ["k3", "thread"], ["k4", "thread"], ["k5", "thread"]]);
+  // Their refs stay readable.
   assert.deepEqual(s.get("k4")!.orchestrator, ref);
+  assert.deepEqual(s.get("k3")!.orchestrator, ref);
   await s.flush();
-  assert.equal(new Store(dir).get("k3")!.launch, "orchestrator");
-  s.move("k3", "done");
-  assert.equal(s.get("k3")!.launch, "thread");
   await s.flush();
 }));
 
-test("a card an orchestrator has keeps it until its review; sent back, it starts as a thread (E19)", withDir(async (dir) => {
+test("a card an old orchestrator had in progress isn't started again; reviewed then sent back, it starts as a thread (E25)", withDir(async (dir) => {
   const { host, opened } = fakeHost();
   const ref = { terminal: "t106", name: "nixconfig", space: "sp-old" };
   mkdirSync(join(dir, "state"), { recursive: true });
@@ -218,19 +207,17 @@ test("a card an orchestrator has keeps it until its review; sent back, it starts
     createdAt: 0, updatedAt: 0, movedAt: 0, startedAt: 1, orchestrator: ref, review: null, waiting: [], error: null, attachments: [],
   }] }));
   const k = kanban(dir, host);
-  assert.equal(k.store.get("k3")!.launch, "orchestrator");
   await k.tick();
   assert.equal(k.store.get("k3")!.column, "in_progress", "an orchestrator's card isn't started again");
   assert.equal(opened.length, 0);
   await k.review("k3", "done by the orchestrator");
-  assert.equal(k.store.get("k3")!.launch, "thread");
   assert.deepEqual(k.store.get("k3")!.orchestrator, ref, "its ref is still shown in Review");
   k.move("k3", "todo");
   await k.tick();
   await k.settled();
   const c = k.store.get("k3")!;
   assert.equal(c.column, "in_progress");
-  assert.equal(c.error, null, "no orchestrator was asked (the stand-in Herdr throws)");
+  assert.equal(c.error, null, "nothing was sent to the old orchestrator");
   assert.equal(c.orchestrator, null);
   assert.deepEqual(opened.map((o) => o.slug), ["orchestrated"]);
   await k.store.flush();

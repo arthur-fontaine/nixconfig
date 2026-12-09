@@ -49,16 +49,6 @@ const MAX_SLUG = 40;
 /** A judged condition: a sentence, and a handful per card (each is a model call). */
 const MAX_WHEN = 300, MAX_WHENS = 5;
 const CARD_ID = /^k\d+$/;
-/**
- * A card saved before `launch` existed starts as a thread (E19), unless an orchestrator is on it
- * right now: that one keeps its orchestrator until its review. Saved explicit from then on.
- */
-const legacyLaunch = (c: Pick<Card, "column" | "orchestrator" | "thread">): Launch =>
-  c.column === "in_progress" && c.orchestrator && !c.thread ? "orchestrator" : "thread";
-
-/** An old card leaves its orchestrator with In progress (review, stop, done): it starts again as a thread. */
-const leaveOrchestrator = (c: Card) => { if (c.launch === "orchestrator") c.launch = "thread"; };
-
 const NO_FACTORS = { ramGB: 0, exclusive: [] as string[], after: [] as string[], when: [] as string[], notes: "" };
 
 export class Store {
@@ -88,7 +78,8 @@ export class Store {
       // budget are gone: a state written with them reads without them.
       const cards = (s.cards ?? []).map(({ estimate: _e, estimating: _s, ...c }: Card & { estimate?: unknown; estimating?: unknown }) => ({
         ...c,
-        launch: c.launch ?? legacyLaunch(c),
+        // A card an orchestrator had loads as a thread too: nothing delivers to one any more (E25).
+        launch: "thread" as const,
         thread: c.thread ? { ...c.thread, session: c.thread.session ?? null } : null,
         line: c.line ?? null,
         quick: c.quick ?? null,
@@ -182,7 +173,7 @@ export class Store {
     return c;
   }
 
-  /** Any column but Review: only the orchestrator's `herdr-kanban review` gets a card there. */
+  /** Any column but Review: only a thread's `herdr-kanban review` gets a card there. */
   move(id: string, column: Column): Card {
     const c = this.must(id);
     if (!COLUMNS.includes(column)) throw new StoreError(`no column ${column}`);
@@ -195,7 +186,7 @@ export class Store {
     c.requirements = [];
     if (column === "todo" || column === "backlog") c.error = null;
     // Out of In progress, its thread's claims go back (claim.release).
-    if (column !== "in_progress") { c.claims = []; leaveOrchestrator(c); }
+    if (column !== "in_progress") c.claims = [];
     this.changed_();
     return c;
   }
@@ -210,7 +201,6 @@ export class Store {
     c.waiting = [];
     c.requirements = [];
     c.claims = [];
-    leaveOrchestrator(c);
     this.changed_();
     return c;
   }
@@ -351,8 +341,6 @@ export class Store {
     }
     if (input.launch !== undefined) {
       if (!LAUNCHES.includes(input.launch)) throw new StoreError(`launch is ${LAUNCHES.join(" or ")}`);
-      // E19: no card goes to an orchestrator any more; the ones that already do keep it.
-      if (input.launch === "orchestrator") throw new StoreError("launch orchestrator is gone: a card starts as a thread");
       out.launch = input.launch;
     }
     if (input.factors !== undefined) out.factors = this.validateFactors(input.factors);

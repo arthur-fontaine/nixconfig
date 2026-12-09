@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A kanban that feeds Herdr's Pi project orchestrators",
+  "description": "A kanban whose cards run as Pi threads in Herdr",
   "scripts": {
     "test": "node --test test/*.test.ts",
     "start": "node src/daemon.ts"

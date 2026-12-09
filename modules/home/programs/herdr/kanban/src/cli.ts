@@ -1,5 +1,5 @@
-// herdr-kanban: talks to the daemon's local API. The orchestrators use `review`; threads use
-// `status`, `claim`, `release`, `propose` and `review`.
+// herdr-kanban: talks to the daemon's local API. Threads use `status`, `claim`, `release`,
+// `propose` and `review`.
 import { PRIORITIES, type Card, type Proposal } from "./types.ts";
 
 const USAGE = `herdr-kanban: the Herdr kanban, from a shell

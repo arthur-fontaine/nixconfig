@@ -209,7 +209,7 @@ test("Send back of an old orchestrator's card (A24): a failed start and a restar
   }] }));
   const logs: string[] = [];
   const opts = (h: ThreadHost) => ({ dir: join(dir, "state"), log: (m: string) => logs.push(m), ram: async () => 64, threads: h, home: join(dir, "home"), cli: "hk",
-    herdr: { ls: async () => null, send: async () => { throw new Error("no orchestrator"); }, start: async () => { throw new Error("no orchestrator"); } } });
+    herdr: { ls: async () => null} });
   const first = host(true);
   const k = new Kanban(opts(first.h));
   assert.deepEqual(k.store.get("k11")!.reviewed, { at: now + 60_000, startedAt: now - 60_000 }, "an old Review card's last move was its review");

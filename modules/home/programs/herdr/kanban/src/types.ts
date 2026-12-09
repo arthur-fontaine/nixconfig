@@ -19,10 +19,9 @@ export interface Factors {
 
 /**
  * One condition of a To-do card (model.json, requirement), each pass's view. Mechanical kinds
- * are checked by the registry; `judged` ones by the stateless judge. `orchestrator` and
- * `retry` belong to the cards still sent to project orchestrators, until E19.
+ * are checked by the registry; `judged` ones by the stateless judge.
  */
-export const REQUIREMENT_KINDS = ["project", "orchestrator", "ram", "exclusive", "after", "retry", "judged"] as const;
+export const REQUIREMENT_KINDS = ["ram", "exclusive", "after", "retry", "judged"] as const;
 export type RequirementKind = (typeof REQUIREMENT_KINDS)[number];
 export type RequirementState = "unchecked" | "met" | "unmet" | "judging";
 export interface Requirement {
@@ -40,10 +39,10 @@ export interface Requirement {
 export const KNOWN_EXCLUSIVE = ["ios-simulator", "android-emulator", "heavy-build", "browser", "docker"];
 
 /**
- * How a card starts: as a thread of its own (E11; the only way since E19), or, for a card that
- * already had it, sent to its project's orchestrator. That path stays readable until E25.
+ * How a card starts: as a thread of its own (E11). The field stays for the saved cards and the
+ * API; no card is sent to an orchestrator any more (E25).
  */
-export const LAUNCHES = ["orchestrator", "thread"] as const;
+export const LAUNCHES = ["thread"] as const;
 export type Launch = (typeof LAUNCHES)[number];
 
 /** A worker of a thread: an hc terminal whose parent is the thread's (hc run --parent). */
@@ -66,6 +65,7 @@ export interface ThreadRef {
   session: string | null;
 }
 
+/** Where an old project orchestrator worked on a card: kept to read, nothing writes it (A24). */
 export interface OrchestratorRef {
   terminal: string;
   name: string;
@@ -186,7 +186,7 @@ export interface Project {
   /** The nix-sidebar's repo key: JSON [machine, git common dir]. */
   key: string;
   name: string;
-  /** The repo's own folder, where its project orchestrator runs. */
+  /** The repo's own folder, where its threads' worktrees come from. */
   root: string;
 }
 
@@ -199,4 +199,3 @@ export interface PairedClient {
   lastUsedAt: number | null;
 }
 
-export type OrchestratorStatus = "missing" | "idle" | "done" | "working" | "blocked" | "error" | "unknown";

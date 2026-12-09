@@ -1,25 +1,25 @@
 // The daemon's core: the store, the scheduler loop that moves To-do cards to In
-// progress by starting each as a thread (or, for an old card, sending it to its orchestrator).
+// progress by starting each as a thread.
 import { Store, StoreError, type CardInput, type ProposalInput } from "./store.ts";
 import { Pairing } from "./pairing.ts";
 import { CHECKS, orderTodo, plan, why, type Check } from "./scheduler.ts";
 import { JUDGE_AGAIN_MS, PROPOSAL_MAX_TRIES, PROPOSAL_RETRY_MS, piJudge, piProposalJudge, type Judge, type ProposalJudge } from "./judge.ts";
-import { dispatchText, findOrchestrator, herdr as realHerdr, type Found, type Herdr } from "./herdr.ts";
-import { commonDir, discover, distinct, projectOf, projectSpaces } from "./projects.ts";
+import { herdr as realHerdr, type Herdr } from "./herdr.ts";
+import { commonDir, discover, distinct, projectOf } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
 import { startThread, threadHost, type ThreadHost } from "./thread.ts";
 import { findPriorWork, gatherPrior, inherited, noFacts, type PriorFacts, type PriorWork } from "./prior.ts";
 import { Attachments } from "./attachments.ts";
 import { answeredStatus, clearable, newQuick, quickTitle } from "./quick.ts";
 import { join } from "node:path";
-import type { Attachment, Card, Column, OrchestratorStatus, Project, Proposal, Requirement } from "./types.ts";
+import type { Attachment, Card, Column, Project, Proposal, Requirement } from "./types.ts";
 
 /** A card's fields, and its attachments: the full list of ids, kept or staged. */
 export type KanbanCardInput = CardInput & { attachments?: string[] };
 
 export interface KanbanOptions {
   dir: string;
-  /** How the orchestrator reaches us: `herdr-kanban` on PATH, or a test's own command. */
+  /** How a thread reaches us: `herdr-kanban` on PATH, or a test's own command. */
   cli?: string;
   herdr?: Herdr;
   /** Where cards started as threads run (thread.ts). */
@@ -74,7 +74,6 @@ export class Kanban {
   private judging: Promise<void> | null = null;
   private now: () => number;
   private log: (msg: string) => void;
-  private orchestrators = new Map<string, Found | null>();
   private freeRam: number | null = null;
   private ticking: Promise<void> | null = null;
   private reaping = new Set<Promise<void>>();
@@ -324,23 +323,12 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
   }
 
   async refresh() {
-    const [spaces, ram, recorded] = await Promise.all([this.herdr.ls(), this.ram(), projectSpaces()]);
+    const [spaces, ram] = await Promise.all([this.herdr.ls(), this.ram()]);
     this.freeRam = ram;
     if (spaces) {
       const folders = this.discovers ? spaces.filter((s) => !s.machine).map((s) => s.folder) : [];
-      this.store.setProjects(await discover(folders, this.discovers ? recorded : {}, () => this.store.projects()));
-      for (const p of this.store.projects()) this.orchestrators.set(p.key, findOrchestrator(spaces, p, recorded[p.key] ?? this.startedSpace(p.key)));
+      this.store.setProjects(await discover(folders, () => this.store.projects()));
     }
-  }
-
-  // The space this daemon last started the project's orchestrator in, until the sidebar records it.
-  private startedSpace(key: string): string | null {
-    const cs = this.store.cards().filter((c) => c.project === key && c.orchestrator?.space).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-    return cs[0]?.orchestrator?.space ?? null;
-  }
-
-  orchestratorStatus(key: string): OrchestratorStatus {
-    return this.orchestrators.get(key)?.status ?? "missing";
   }
 
   // ---- Threads' workers (E13) ----
@@ -450,7 +438,6 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
     const now = this.now();
     const { start, waiting, requirements } = plan({
       now, settings: this.store.settings(), cards: this.store.cards(), freeRamGB: this.freeRam,
-      orchestratorStatus: (p) => this.orchestratorStatus(p),
     }, this.checks);
     for (const c of this.store.cards()) {
       if (c.column === "todo") this.store.patch(c.id, { waiting: waiting.get(c.id) ?? [], requirements: requirements.get(c.id) ?? [] });
@@ -553,34 +540,8 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
     this.store.patch(card.id, { column: "in_progress", startedAt: now, movedAt: now, waiting: [], requirements: card.requirements.filter((r) => r.kind === "judged"), error: null });
   }
 
+  // A failed start goes back to To-do with its error.
   private async deliver(card: Card) {
-    if (card.launch === "thread") return this.startThread(card);
-    const project = this.store.projects().find((p) => p.key === card.project);
-    const found = project ? this.orchestrators.get(project.key) ?? null : null;
-    try {
-      if (!project) throw new Error("its project isn't known any more");
-      const text = dispatchText(card, this.cli);
-      let ref;
-      if (found?.terminal) {
-        await this.herdr.send(found.terminal, found.status, text);
-        ref = { terminal: found.terminal, name: project.name, space: found.space };
-      } else {
-        ref = await this.herdr.start(project, found?.space ?? null, text);
-      }
-      this.store.patch(card.id, { orchestrator: ref, review: null });
-      // Until the next look, the orchestrator counts as working on it.
-      this.orchestrators.set(project.key, { terminal: ref.terminal, space: ref.space ?? "", tab: null, status: "working" });
-      this.log(`${card.id} → ${ref.terminal} (${project.name})`);
-    } catch (e) {
-      const msg = (e as Error).message;
-      this.log(`${card.id} dispatch failed: ${msg}`);
-      this.store.patch(card.id, { column: "todo", startedAt: null, movedAt: this.now(), error: msg.slice(0, 500) });
-    }
-  }
-
-  // A thread of its own instead of the project's orchestrator (E11): a failed start goes back
-  // to To-do with its error, like a failed dispatch.
-  private async startThread(card: Card) {
     try {
       const project = card.project ? this.store.projects().find((p) => p.key === card.project) : null;
       if (card.project && !project) throw new Error("its project isn't known any more");
@@ -613,15 +574,12 @@ Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by
   // ---- What the UI shows ----
 
   snapshot(extra: Record<string, unknown> = {}) {
-    const orchestrators: Record<string, OrchestratorStatus> = {};
-    for (const p of this.store.projects()) orchestrators[p.key] = this.orchestratorStatus(p.key);
     return {
       version: this.store.version,
       cards: this.store.cards(),
       proposals: this.store.proposals(),
       settings: this.store.settings(),
       projects: this.store.projects(),
-      orchestrators,
       freeRamGB: this.freeRam,
       pairing: { pending: this.pairing.pending(), clients: this.pairing.list() },
       ...extra,

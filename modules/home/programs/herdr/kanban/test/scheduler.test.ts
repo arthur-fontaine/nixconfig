@@ -1,23 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan, orderTodo, CHECKS, type Check, type SchedulerContext } from "../src/scheduler.ts";
-import { DEFAULT_SETTINGS, type Card, type Factors, type OrchestratorStatus } from "../src/types.ts";
+import { DEFAULT_SETTINGS, type Card, type Factors } from "../src/types.ts";
 
 const HOUR = 3600_000;
 const NOW = 1_800_000_000_000;
 let n = 0;
 const needs = (o: Partial<Factors> = {}): Factors => ({ ramGB: 0, exclusive: [], after: [], when: [], notes: "", ...o });
 const card = (o: Partial<Card> = {}): Card => ({
-  id: `k${++n}`, title: "t", prompt: "p", project: "repo-a", priority: 1, launch: "orchestrator",
+  id: `k${++n}`, title: "t", prompt: "p", project: "repo-a", priority: 1, launch: "thread",
   factors: needs(),
   column: "todo", createdAt: NOW - HOUR, updatedAt: NOW - HOUR, movedAt: NOW - HOUR,
   startedAt: null, orchestrator: null, thread: null, line: null, claims: [], workers: [], needsYou: false,
   review: null, requirements: [], waiting: [], error: null, attachments: [], ...o,
 });
-const thread = (o: Partial<Card> = {}) => card({ launch: "thread", ...o });
-const ctx = (cards: Card[], o: Partial<SchedulerContext> = {}, status: Record<string, OrchestratorStatus> = {}): SchedulerContext => ({
-  now: NOW, settings: { ...DEFAULT_SETTINGS }, cards, freeRamGB: 32,
-  orchestratorStatus: (p) => status[p] ?? "missing", ...o,
+const thread = card;
+const ctx = (cards: Card[], o: Partial<SchedulerContext> = {}): SchedulerContext => ({
+  now: NOW, settings: { ...DEFAULT_SETTINGS }, cards, freeRamGB: 32, ...o,
 });
 const ids = (cs: Card[]) => cs.map((c) => c.id);
 
@@ -81,35 +80,6 @@ test("a condition in words holds its card until the judge says it is met", () =>
   assert.deepEqual(r.requirements.get(met.id)!.at(-1), { kind: "judged", what: when, state: "met", reason: "green since 9:00", at: NOW });
 });
 
-test("cards still sent to orchestrators: one at a time per project, and not to a busy one (until E19)", () => {
-  const running = card({ project: "a", column: "in_progress", startedAt: NOW });
-  const next = card({ project: "a" });
-  const other = card({ project: "b", createdAt: NOW });
-  const r = plan(ctx([running, next, other]));
-  assert.deepEqual(ids(r.start), [other.id]);
-  assert.match(r.waiting.get(next.id)!.join(), /orchestrator busy with/);
-  const [x, y, z] = [card({ project: "x" }), card({ project: "y" }), card({ project: "z" })];
-  const s = plan(ctx([x, y, z], {}, { x: "working", y: "blocked", z: "idle" }));
-  assert.deepEqual(ids(s.start), [z.id]);
-  const [p, q] = [card({ project: "p", priority: 2 }), card({ project: "p", priority: 1 })];
-  assert.deepEqual(ids(plan(ctx([p, q])).start), [p.id]);
-});
-
-test("a running thread doesn't keep its project's orchestrator busy, nor waits for it", () => {
-  const t = thread({ project: "a", column: "in_progress", startedAt: NOW });
-  const o = card({ project: "a" });
-  const t2 = thread({ project: "b" });
-  assert.deepEqual(ids(plan(ctx([t, o, t2], {}, { b: "working" })).start).sort(), [o.id, t2.id].sort());
-});
-
-test("an orchestrator card without a project waits for one; a thread doesn't", () => {
-  const a = card({ project: null });
-  const b = thread({ project: null });
-  const r = plan(ctx([a, b]));
-  assert.deepEqual(r.waiting.get(a.id), ["no project picked"]);
-  assert.deepEqual(ids(r.start), [b.id]);
-});
-
 test("free RAM must stay above the threshold plus what the card needs, counted across the pass", () => {
   const light = thread({ factors: needs() });
   const heavy = thread({ priority: 3, factors: needs({ ramGB: 8 }) });
@@ -139,7 +109,7 @@ test("cards needing the same exclusive resource never run together, even when bo
 });
 
 test("no requirement is about tokens: nothing predicts them", () => {
-  assert.deepEqual(CHECKS.map((c) => c.kind), ["project", "orchestrator", "ram", "exclusive", "after"]);
+  assert.deepEqual(CHECKS.map((c) => c.kind), ["ram", "exclusive", "after"]);
 });
 
 test("checks are a list: more can be added", () => {

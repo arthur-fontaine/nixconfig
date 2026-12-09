@@ -1,7 +1,7 @@
 // A card started as a thread (threads/model.json, thread.start): a folder of its own (a
 // worktree of its project, or ~/.herdr/threads/<slug> without one) and a Herdr tab running
-// `pi --name <slug> --role thread` with the card's brief as its first message. Beside the
-// dispatch to project orchestrators (herdr.ts) until E19 makes it the only way.
+// `pi --name <slug> --role thread` with the card's brief as its first message.
+
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -232,7 +232,7 @@ export const threadHost: ThreadHost = {
     const r = await run("herdr-app", ["do", "space.new", "--name", slug, "--folder", folder, "--tab", slug, "--argv", JSON.stringify(argv), "--focus", "false"], { timeout: 30_000 });
     const out = json(r.stdout);
     if (r.code === 0 && out?.terminal) return { terminal: out.terminal, space: out.space ?? null };
-    // No window: hc with Herdr's labels, as herdr.ts starts an orchestrator. Not the daemon's
+    // No window: hc with Herdr's labels, as `herdr-app` would. Not the daemon's
     // child, which may itself run in a terminal.
     const space = `sp${randomBytes(16).toString("hex")}`, tab = `tb${randomBytes(16).toString("hex")}`;
     const h = await run("hc", ["run", "--json", "--bg", "--no-parent", "--outlive-parent", "--name", slug, "--cwd", folder,

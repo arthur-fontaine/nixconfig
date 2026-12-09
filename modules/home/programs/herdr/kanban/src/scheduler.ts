@@ -1,7 +1,7 @@
 // Which To-do cards start now (thread.activate): those whose requirements are all met. There is
 // no limit on how many run (A10): free RAM and exclusive resources are the guards. Backlog never
 // starts on its own; a card dragged to In progress starts whatever its requirements say.
-import type { Card, OrchestratorStatus, Requirement, RequirementKind, Settings } from "./types.ts";
+import type { Card, Requirement, RequirementKind, Settings } from "./types.ts";
 
 export interface SchedulerContext {
   now: number;
@@ -9,7 +9,6 @@ export interface SchedulerContext {
   cards: Card[];
   /** Free RAM in GB, null when it couldn't be read (then RAM never blocks). */
   freeRamGB: number | null;
-  orchestratorStatus: (project: string) => OrchestratorStatus;
 }
 
 /**
@@ -24,23 +23,6 @@ export interface Check {
 const gb = (n: number) => `${Math.round(n * 10) / 10} GB`;
 
 export const CHECKS: Check[] = [
-  {
-    kind: "project",
-    // A thread without a project lives in ~/.herdr/threads/<slug>.
-    check: (c) => (c.launch === "thread" ? [] : [{ what: "a project", unmet: c.project ? null : "no project picked" }]),
-  },
-  {
-    // The project orchestrators' one-at-a-time, only for old cards still sent to them (a new card
-    // is a thread since E19), until E25 removes that path. Threads neither wait for it nor keep it busy.
-    kind: "orchestrator",
-    check: (c, ctx, running) => {
-      if (!c.project || c.launch === "thread") return [];
-      const other = running.find((r) => r.project === c.project && r.launch !== "thread");
-      if (other) return [{ what: "its project's orchestrator free", unmet: `orchestrator busy with ${other.id}` }];
-      const status = ctx.orchestratorStatus(c.project);
-      return [{ what: "its project's orchestrator free", unmet: status === "working" || status === "blocked" || status === "error" ? `orchestrator is ${status}` : null }];
-    },
-  },
   {
     kind: "ram",
     check: (c, ctx, running) => {

@@ -19,7 +19,7 @@ const bearer = (req: IncomingMessage) => /^Bearer\s+(.+)$/i.exec(String(req.head
 
 export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (client: string) => void): McpServer {
   const server = new McpServer({ name: "herdr-kanban", version: "0.1.0" }, {
-    instructions: "A kanban whose cards are sent to Pi project orchestrators on the person's Mac. Pair first: pair_start, ask the person for the code Herdr shows, then pair_confirm, and send the token as `Authorization: Bearer <token>` on every request.",
+    instructions: "A kanban whose cards are started as Pi threads on the person's Mac. Pair first: pair_start, ask the person for the code Herdr shows, then pair_confirm, and send the token as `Authorization: Bearer <token>` on every request.",
   });
   // Every tool but pairing: refused without a valid token.
   const authed = <A,>(fn: (args: A) => unknown) => async (args: A) => {
@@ -86,7 +86,7 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     },
   }, authed(({ id, ...rest }: any) => k.update(id, rest)));
   server.registerTool("move_card", {
-    description: "Move a card. `in_progress` sends it to its orchestrator now; Review is reached only when the orchestrator reports the work done.",
+    description: "Move a card. `in_progress` starts its thread now; Review is reached only when the thread reports the work done.",
     inputSchema: { id: z.string(), column: z.enum(["backlog", "todo", "in_progress", "done"]) },
   }, authed(({ id, column: col }: any) => k.move(id, col)));
   return server;

@@ -1,6 +1,6 @@
 // Files attached to cards. The daemon keeps its own copies: a file is staged first (the card
 // dialog stages what's pasted, dropped or picked before the card is saved), then a card adopts
-// it into attachments/<card id>/, under its own name so the orchestrator can open it by path.
+// it into attachments/<card id>/, under its own name so a thread can open it by path.
 import { randomBytes } from "node:crypto";
 import { copyFile, mkdir, rm, stat } from "node:fs/promises";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";

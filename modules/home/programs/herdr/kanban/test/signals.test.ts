@@ -69,7 +69,7 @@ test("the scheduler holds back a To-do card needing a resource a thread claimed"
   k.claim(a.id, "ios-simulator");
   const todo = k.store.create({ title: "t", project: "p", column: "todo" });
   k.store.update(todo.id, { factors: { exclusive: ["ios-simulator"] } });
-  const { start, waiting } = plan({ now: 2, settings: { ...DEFAULT_SETTINGS }, cards: k.store.cards(), freeRamGB: 64, orchestratorStatus: () => "idle" });
+  const { start, waiting } = plan({ now: 2, settings: { ...DEFAULT_SETTINGS }, cards: k.store.cards(), freeRamGB: 64 });
   assert.deepEqual(start, []);
   assert.deepEqual(waiting.get(todo.id), ["ios-simulator held by k1"]);
 }));

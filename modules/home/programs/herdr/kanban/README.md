@@ -27,16 +27,14 @@ A card starts as a **thread** of its own (threads/model.json, `thread.start` and
 `thread.activate`): `launch: "thread"`, the default, and the only value the API takes (MCP
 and the CLI don't ask).
 
-**Old cards (E19, until E25).** A card saved before `launch` existed loads as a thread too,
-Review and Done ones included: sent back, it starts as a thread, and its old `orchestrator`
-ref is cleared then. Only a card an orchestrator has right now (In progress, an
-`orchestrator` ref, no thread) loads as `launch: "orchestrator"`: it stays with that
-orchestrator, the Pi chat named `<repo>-project-orchestrator`, until it leaves In progress
-(its review, a stop, Done): it is a thread from then on. While it runs, no other such card of
-its project is sent there (the `orchestrator` requirement).
+**Old cards (E25).** No card is sent to a project orchestrator any more: every card loads as
+`launch: "thread"`. The `orchestrator` ref an old card carries stays on it and is only read:
+a card in Review or Done shows it, and sent back it starts as a thread and its ref is cleared
+then. A card an orchestrator had In progress isn't started again; it leaves In progress by its
+review, a stop or Done.
 
 **An old orchestrator's card sent back (A24).** When a card an orchestrator reviewed (an
-`orchestrator` ref, no thread, a review) starts again, `prior.ts` looks for the work it left,
+old `orchestrator` ref, no thread, a review) starts again, `prior.ts` looks for the work it left,
 read-only: the branch or worktree its review names, then the branches the orchestrator's (or a
 worker's) Pi session made for the card, checked against git (`git --no-optional-locks`, no
 fetch); names like the card's and the default branch's commits of its time are only leads.
@@ -70,7 +68,7 @@ gives what was found and why.
   worktree's project files are trusted, as a worker's are), the brief being the card and
   the registry commands it reports with. Without a Herdr window, `hc run` with Herdr's labels.
 - **The card** keeps `thread: {slug, folder, branch, terminal, space, session}`; `orchestrator`
-  stays null.
+  stays null (an old card's is cleared when its thread starts).
 - **Starting again** (O15), back from Review or Backlog: never a second `pi --name <slug>`. If its
   Pi still runs (`hc get`: the terminal's foreground is another process than the shell a Herdr
   tab keeps after its program exits), `herdr-app do agent.focus` shows it. Otherwise the same
@@ -92,9 +90,8 @@ gives what was found and why.
   `blocked` in hc `needsYou` (the registry's own rule until `conventions/status.js`, E27).
   When the thread leaves In progress (review, Backlog, Done, deleted), the registry reads hc
   again and closes its live workers with `hc kill` (`worker.reap`), a safety net behind O14. Only the children of a
-  thread card's own terminal: an orchestrator card, or a thread card without a terminal,
-  closes nothing. A thread needs no project, and the `orchestrator` requirement ignores threads on
-  both sides. A start that fails goes back to To-do with its error.
+  thread card's own terminal: an old orchestrator's card, or a thread card without a terminal,
+  closes nothing. A thread needs no project. A start that fails goes back to To-do with its error.
 
 `kanban/src` imports `../../conventions/*.js`: nix builds the daemon from `kanban/` and
 `conventions/` together and installs `conventions/` beside `lib/herdr-kanban`, so the
@@ -138,10 +135,6 @@ is setting it to 0 as a global pause (Backlog is the pause). Free RAM and exclus
 the guards: cards started in a pass count against the RAM and resources of the rest of it.
 **The Backlog never starts on its own**; only To-do cards are checked.
 
-- **project**: a project is picked (not for a thread).
-- **orchestrator** (only old cards an orchestrator has, until E25 removes that path):
-  no other such card of the project in progress, and its orchestrator isn't `working`,
-  `blocked` or `error` (`herdr-app ls`). Threads neither wait for it nor keep it busy.
 - **ram**: free RAM (`vm_stat`: free + inactive + speculative + purgeable) minus what cards
   started this pass need ≥ `minFreeRamGB` (default 4) + the card's `ramGB`. Unreadable RAM
   never blocks.
@@ -186,7 +179,7 @@ cross-origin without a preflight, which is never answered).
 
 | Route | |
 |---|---|
-| `GET /api/state?since=<version>&wait=<ms>` | everything the UI shows: `{version, cards, settings, projects, orchestrators: {key: status}, freeRamGB, pairing: {pending, clients}, mcp: {enabled, listening, port, error}}`. With `since`, waits (25 s, at most 60) for a newer version: a long poll. |
+| `GET /api/state?since=<version>&wait=<ms>` | everything the UI shows: `{version, cards, settings, projects, freeRamGB, pairing: {pending, clients}, mcp: {enabled, listening, port, error}}`. With `since`, waits (25 s, at most 60) for a newer version: a long poll. |
 | `GET /api/cards` | all cards |
 | `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (thread), attachments? }` → the card (201) |
 | `GET /api/cards/:id` | one card |
@@ -200,7 +193,7 @@ cross-origin without a preflight, which is never answered).
 | `POST /api/cards/:id/claim` | `{resource}`: a running card takes an exclusive resource; 409 while another holds it |
 | `POST /api/cards/:id/release` | `{resource?}`: gives it back, or all of them |
 | `GET /api/settings`, `PATCH /api/settings` | `{minFreeRamGB, mcpEnabled}`; `mcpEnabled` opens or closes the MCP port |
-| `GET /api/projects` | `[{key, name, root}]`, from Herdr's spaces (`herdr-app ls`), the sidebar's project spaces (`nix.orchestrators` in Herdr's `shared.json`) and repos added by hand |
+| `GET /api/projects` | `[{key, name, root}]`, from Herdr's spaces (`herdr-app ls`) and repos added by hand |
 | `POST /api/projects` | `{folder}`: add the repo that folder is in |
 | `POST /api/projects/refresh` | look at Herdr's spaces again now |
 | `GET /api/pairing` | `{pending: [{code, client, expiresAt}], clients: [{id, name, createdAt, lastUsedAt}]}` |
@@ -210,7 +203,7 @@ Errors are `{error}` with 400 (bad input), 404, 413, 415, 429 (pairing rate limi
 
 A card: `{id ("k12"), title, prompt, project (key), priority (0 low … 3 urgent),
 factors ({ramGB, exclusive, after, when, notes} | null), requirements ([{kind, what, state, reason, at}]),
-column, launch (thread, or orchestrator for an old card), createdAt, updatedAt, movedAt, startedAt,
+column, launch (thread), createdAt, updatedAt, movedAt, startedAt,
 orchestrator ({terminal, name, space} | null), thread ({slug, folder, branch, terminal,
 space, session} | null), line (its thread's status | null), claims (resources), workers
 ([{terminal, name, status}]), needsYou, review (summary | null), reviewed ({at, startedAt} | null), waiting (reasons), error, attachments

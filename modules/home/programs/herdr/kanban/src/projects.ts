@@ -1,8 +1,6 @@
 // The repos Herdr knows, as the nix-sidebar names them: a space's folder → its git
 // common dir → a key `JSON [machine, common]`, a name and the repo's own folder.
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { run } from "./run.ts";
 import type { Project } from "./types.ts";
 
@@ -45,29 +43,12 @@ export async function commonDir(folder: string): Promise<string | null> {
   return r.code === 0 ? r.stdout.trim().replace(/\/+$/, "") : null;
 }
 
-export function herdrHome() {
-  return process.env.HERDR_APP_HOME ?? `${homedir()}/.config/herdr-app`;
-}
-
-/** Repo keys the sidebar has made a project space for (shared "nix.orchestrators"). */
-export async function projectSpaces(): Promise<Record<string, string>> {
-  try {
-    const shared = JSON.parse(await readFile(`${herdrHome()}/shared.json`, "utf8"));
-    return shared["nix.orchestrators"] ?? {};
-  } catch { return {}; }
-}
-
 /**
- * This computer's repos: every local space's folder, the project spaces' keys (`recorded`,
- * from projectSpaces), and those already known. `known` is read last: a repo added while git
+ * This computer's repos: every local space's folder, and those already known. `known` is read last: a repo added while git
  * answered isn't lost.
  */
-export async function discover(spaceFolders: string[], recorded: Record<string, string>, known: () => Project[]): Promise<Project[]> {
+export async function discover(spaceFolders: string[], known: () => Project[]): Promise<Project[]> {
   const commons = new Set<string>();
-  for (const key of Object.keys(recorded)) {
-    const [machine, common] = JSON.parse(key);
-    if (machine === null && typeof common === "string") commons.add(common);
-  }
   for (const f of new Set(spaceFolders.filter(Boolean))) {
     const c = await commonDir(f);
     if (c) commons.add(c);
