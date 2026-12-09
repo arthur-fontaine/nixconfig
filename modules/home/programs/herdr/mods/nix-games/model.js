@@ -6,6 +6,7 @@
 // the convention for a Pi terminal's title.
 import { infoDuration, infoTool } from "../_lib/pi-feed.js";
 import { convParseTitle } from "../../conventions/pi-sessions.js";
+import { convBusy, convUrgent } from "../../conventions/status.js";
 
 // mulberry32: a seeded generator kept in the state, so a step stays a pure function.
 export function gamesRand(seed) {
@@ -399,7 +400,7 @@ export function gamesTick(id, s, dtMs, held = new Set()) {
 // The Pi pane to follow in a tab: the focused one, else a working one, else the first.
 export function gamesAgentPane(panes, tab, focusedPane = null) {
   const pis = panes.filter((p) => p.tab === tab && p.terminal && p.app === "pi");
-  return pis.find((p) => p.pane === focusedPane) ?? pis.find((p) => p.status === "working") ?? pis[0] ?? null;
+  return pis.find((p) => p.pane === focusedPane) ?? pis.find((p) => convBusy(p.status)) ?? pis[0] ?? null;
 }
 
 // The end of a session JSONL: its first line may be cut, and is skipped. What it gives:
@@ -447,10 +448,10 @@ export function gamesAgentStrip(pane, tail, now = Date.now(), since = null) {
   const state = STATES[pane.status] ? pane.status : "idle";
   const name = convParseTitle(pane.title)?.name ?? tail?.name ?? convParseTitle(pane.title)?.folder ?? pane.title ?? "Pi";
   const begun = tail?.turn ?? since;
-  const elapsed = state === "working"
+  const elapsed = convBusy(state)
     ? (begun ? infoDuration(Math.max(0, now - begun)) : "")
     : (begun && tail?.last && tail.last >= begun ? infoDuration(tail.last - begun) : "");
-  const live = state === "working" ? tail?.running?.at(-1) : null;
+  const live = convBusy(state) ? tail?.running?.at(-1) : null;
   const c = live ?? tail?.lastCall ?? null;
   const call = c ? { kind: c.kind, arg: c.arg || c.name, running: Boolean(live), elapsed: live && c.started ? infoDuration(Math.max(0, now - c.started)) : "" } : null;
   return { name, state, word: STATES[state].word, tone: STATES[state].tone, elapsed, call };
@@ -459,9 +460,9 @@ export function gamesAgentStrip(pane, tail, now = Date.now(), since = null) {
 // The agent stopped while a game ran: "done" when it finished, "blocked" when it waits for
 // input, else null. Going back to work clears it.
 export function gamesAgentAlert(prev, next, current = null) {
-  if (next === "working") return null;
-  if (next === "blocked" && prev !== "blocked") return "blocked";
-  if (prev === "working" && (next === "done" || next === "idle")) return "done";
+  if (convBusy(next)) return null;
+  if (convUrgent(next) && !convUrgent(prev)) return "blocked";
+  if (convBusy(prev) && (next === "done" || next === "idle")) return "done";
   if (!next) return null;
   return current;
 }

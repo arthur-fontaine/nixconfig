@@ -18,6 +18,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, focused, theme, run, window, keys, nextCommand, openOverlay, exec, shared, setShared, layout, terminals, props } from "herdr";
 import { convSessionDirName, convSessionHidden } from "../../conventions/pi-sessions.js";
+import { convBusy, convUrgent } from "../../conventions/status.js";
 import { closeAsk, closePlan, closeQuestion, closeTarget } from "../_lib/close.js";
 import { terminalSplitStep, terminalSplitTip, terminalSplitsLive } from "../_lib/terminal.js";
 import { attentionTargets, attentionAfter } from "../_lib/attention.js";
@@ -177,9 +178,9 @@ export default class Status extends View {
     const t = theme();
     const space = spaces().find((s) => s.active);
     const list = agents();
-    const needs = list.filter((a) => a.status === "blocked").length;
+    const needs = list.filter((a) => convUrgent(a.status)).length;
     const done = list.filter((a) => a.status === "done").length;
-    const working = list.filter((a) => a.status === "working").length;
+    const working = list.filter((a) => convBusy(a.status)).length;
     const label = (icon, text) => h_flex().gap(5).items_center().child(svg(ICON(icon)).size(12).flex_none().text_color(t.dim)).child(text);
     // A16/O12: in place of "This computer"; the machine stays beside it when it is another one.
     const f = focused(), ps = panes();

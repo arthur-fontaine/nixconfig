@@ -7,6 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, focused, layout, panes, run, spaces, terminals, theme, window } from "herdr";
+import { convBusy } from "../../conventions/status.js";
 import { BRICK, GAMES, RUN, SNAKE, gamesAgentAlert, gamesAgentPane, gamesAgentStrip, gamesAgentTail, gamesAnimated, gamesBeatPos, gamesPausable, gamesPopScale, gamesKey, gamesNew, gamesPick, gamesPopLeft, gamesPopPress, gamesTick } from "./model.js";
 
 const FRAME = 33;
@@ -65,7 +66,7 @@ export default class Games extends View {
         if (visible()) {
           const changed = await this.watch(Date.now() - readAt >= READ, file);
           if (changed.read) { readAt = Date.now(); file = changed.file; }
-          if (changed.notify || this.agent?.status === "working") cx.notify();
+          if (changed.notify || convBusy(this.agent?.status)) cx.notify();
         }
         await new Promise((r) => cx.timer.after(POLL, r));
       }

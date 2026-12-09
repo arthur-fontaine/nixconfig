@@ -3,6 +3,7 @@
 // into main.js (top-level `export` stripped), hence the `info` prefix on every name.
 
 import { ms, rel, infoScriptCall, infoDuration } from "../_lib/pi-feed.js";
+import { convBusy, convUrgent } from "../../conventions/status.js";
 
 // A script's arg before it has a result: its calls when the code names several, the one call
 // with its literal argument, else its first line that isn't a comment or a lone bracket.
@@ -528,9 +529,9 @@ export function infoIdleSince(state) {
 // The status block's line (D1): from Herdr's status for the pane ("working", "blocked", "done",
 // "idle"); the session only names the running call. `since`: when Herdr saw it start working.
 export function infoStatusLine({ status, since, state, tools, now }) {
-  if (status === "blocked") return { tone: "waiting", text: "Waiting for you" };
+  if (convUrgent(status)) return { tone: "waiting", text: "Waiting for you" };
   const open = tools.find((c) => c.running);
-  if (status === "working") {
+  if (convBusy(status)) {
     // Round 3: the running command on a line of its own, the essential part, never cut by the clock.
     const text = since ? `Working ${infoDuration(Math.max(100, now - since))}` : "Working";
     return open ? { tone: "working", text, call: open.arg || open.name } : { tone: "working", text };

@@ -2,6 +2,7 @@
 // `node --test` covers it; nix joins it into the mods that close (`close` prefix; its one import
 // is a convention the bundle joins first).
 import { convParseTitle } from "../../conventions/pi-sessions.js";
+import { convBusy, convUrgent } from "../../conventions/status.js";
 
 //
 // items: what the closed pane, tab or space holds, one per pane:
@@ -13,7 +14,7 @@ export function closeAsk({ scope, items = [], workers = [], remote = false }) {
   const lost = [];
   if (remote) lost.push("terminals on another machine");
   if (!items.length) lost.push("what it holds (unknown)");
-  for (const w of workers) if (w === "working" || w === "blocked") lost.push(`a sub-agent ${w === "working" ? "working" : "waiting for you"}`);
+  for (const w of workers) if (convBusy(w) || convUrgent(w)) lost.push(`a sub-agent ${convBusy(w) ? "working" : "waiting for you"}`);
   for (const it of items) {
     if (it.kind === "mod") {
       // A space can't be reopened from Herdr's recent list: closing one keeps asking
@@ -24,8 +25,8 @@ export function closeAsk({ scope, items = [], workers = [], remote = false }) {
     if (typeof it.shell !== "boolean" || typeof it.agent !== "boolean") { lost.push("a terminal (unknown program)"); continue; }
     if (it.agent) {
       const who = it.app === "pi" ? "Pi" : it.name || "an agent";
-      if (it.status === "working") lost.push(`${who}, working`);
-      else if (it.status === "blocked") lost.push(`${who}, waiting for you`);
+      if (convBusy(it.status)) lost.push(`${who}, working`);
+      else if (convUrgent(it.status)) lost.push(`${who}, waiting for you`);
       else if (it.app !== "pi" || it.resumable !== true) lost.push(`${who}'s session${it.app === "pi" && it.resumable === null ? " (resumable unknown)" : ""}`);
       else if (scope === "space") lost.push("a Pi session (resumable)");
       continue;

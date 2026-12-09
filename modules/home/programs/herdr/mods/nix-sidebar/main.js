@@ -8,6 +8,7 @@ import { spaces, panes, agents, terminals, machines, run, openOverlay, exec, the
 import { tabLabel } from "../_lib/tabs.js";
 import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
+import { convBusy } from "../../conventions/status.js";
 import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../_lib/cards.js";
 import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand } from "./model.js";
 
@@ -167,7 +168,7 @@ export default class Sidebar extends View {
     const due = (k, ended = false) => !this.checking.has(k) && (!(k in this.git) || ended || now - (this.checked[k] ?? 0) > STALE);
     for (const s of this.sessions()) {
       const k = JSON.stringify([s.on, s.cwd]);
-      working[s.address] = s.status === "working";
+      working[s.address] = convBusy(s.status);
       if (due(k, this.working[s.address] && !working[s.address])) this.check(k, cx);
     }
     this.working = working;

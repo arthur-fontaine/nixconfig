@@ -13,6 +13,7 @@ import { infoAge, infoCache, infoClock, infoContext, infoEditDiff, infoFiles, in
 import { infoDuration, infoFeed, infoNewSession, infoUtf8Length } from "../_lib/pi-feed.js";
 import { tokenize } from "../_lib/syntax.js";
 import { convParseTitle, convSessionDirName } from "../../conventions/pi-sessions.js";
+import { convBusy } from "../../conventions/status.js";
 import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
 
@@ -424,10 +425,10 @@ export default class Info extends View {
       this.stage = "prepare";
       this.prepare();
       // Running calls' elapsed time ticks.
-      if (changed || shown || (this.session && this.pane?.status === "working")) cx.notify();
+      if (changed || shown || (this.session && convBusy(this.pane?.status))) cx.notify();
     }
     // A running call's elapsed time shows tenths, so its row is redrawn every POLL, not every TICK.
-    else if (p !== undefined && this.session && this.pane?.status === "working" && this.derived()?.running?.some((c) => typeof c.ranFrom === "number")) cx.notify();
+    else if (p !== undefined && this.session && convBusy(this.pane?.status) && this.derived()?.running?.some((c) => typeof c.ranFrom === "number")) cx.notify();
   }
 
   // ---- pieces --------------------------------------------------------------------------
@@ -593,7 +594,7 @@ export default class Info extends View {
   }
 
   callRow(t, c, { on = false, onClick = null, disclose = null, more = null, inList = false } = {}) {
-    const state = infoCallState(c, this.pane?.status === "working");
+    const state = infoCallState(c, convBusy(this.pane?.status));
     const root = this.root();
     // R2-3, the type rule: what the text names decides its face. A script's own text names what
     // its one call names (argKind): a file, a command, a line of its code, or a list of calls.
@@ -797,7 +798,7 @@ export default class Info extends View {
   callView(t, f, now) {
     const c = this.selected(f);
     if (!c) return [div().px(CHROME.headerX).py(12).text_size(12).text_color(t.dim).child("This call isn't in the session any more.")];
-    const state = infoCallState(c, this.pane?.status === "working");
+    const state = infoCallState(c, convBusy(this.pane?.status));
     const meta = infoCallMeta(c, state, c.level === 1 ? f.byId?.get(c.parent)?.finished ?? null : null);
     const untitled = c.untitled && c.nested?.length ? infoStepsLabel(c.steps ?? c.nested) : null;
     const title = c.path ? this.rel(c.path) : untitled ?? c.arg ?? c.name;
@@ -925,7 +926,7 @@ export default class Info extends View {
   derive() {
     const s = this.session, p = this.pane;
     const window = this.windows[s.model] ?? 1_000_000;
-    const working = p?.status === "working";
+    const working = convBusy(p?.status);
     const tools = infoTools(s, this.titles);
     // A call without a result runs only while the agent works (a session that died mid-call keeps one).
     const running = working ? tools.filter((c) => c.running) : [];
