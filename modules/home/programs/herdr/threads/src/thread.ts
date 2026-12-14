@@ -37,6 +37,11 @@ export function threadResumeText(card: Card, cli: string): string {
   return `Card ${card.id} is back in progress (${card.title}). Pick up where you left off, and report with the same commands: ${cli} status/claim/review ${card.id} …`;
 }
 
+/** A thread reopened by a click (after a restart): it waits for the person, nothing more. */
+export function threadReopenText(card: Card, cli: string): string {
+  return `Card ${card.id} (${card.title}) was reopened in this session, after a restart. Don't resume the work yet: say in one or two lines where you were and wait for the person. Report later with the same commands: ${cli} status/claim/review ${card.id} …`;
+}
+
 /**
  * The thread's first message: its task, what an old orchestrator already did of it (A24), and the
  * registry commands it reports with (thread.md).
@@ -270,7 +275,7 @@ export type ThreadStart = { ref: ThreadRef; how: "started" | "resumed" | "focuse
  * closed one is resumed from its session. When hc can't tell which, it throws, and the card
  * waits in To-do for the next try.
  */
-export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void; prior?: PriorWork | null; fetchMs?: number }): Promise<ThreadStart> {
+export async function startThread(card: Card, project: Project | null, o: { host: ThreadHost; cli: string; pi: string[]; taken: Set<string>; home?: string; log?: (m: string) => void; prior?: PriorWork | null; fetchMs?: number; reopen?: boolean }): Promise<ThreadStart> {
   const prev = card.thread;
   if (prev?.terminal) {
     const running = await o.host.running(prev.terminal);
@@ -286,7 +291,7 @@ export async function startThread(card: Card, project: Project | null, o: { host
   // A thread started before sessions were recorded can't be resumed: it starts afresh.
   const resumed = Boolean(prev?.session);
   const session = prev?.session ?? randomUUID();
-  const text = resumed ? threadResumeText(card, o.cli) : threadBrief(card, o.cli, o.prior, start?.note);
+  const text = resumed ? (o.reopen ? threadReopenText : threadResumeText)(card, o.cli) : threadBrief(card, o.cli, o.prior, start?.note);
   const { terminal, space } = await o.host.open(slug, folder, threadArgv(slug, text, o.pi, session), prev?.space ?? null);
   // The shell its old tab kept after Pi exited: closed, so the space keeps one tab for it.
   if (prev?.terminal && prev.terminal !== terminal) await o.host.kill(prev.terminal).catch(() => {});

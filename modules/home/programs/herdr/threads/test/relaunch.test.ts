@@ -148,6 +148,7 @@ test("open: an In progress card whose tab came back as a bare shell resumes its 
     assert.equal(a.how, "resumed");
     assert.equal(h.opened.length, 2, "one Pi more, not two");
     assert.deepEqual(h.opened[1].argv.slice(5, 7), ["--session-id", first.session]);
+    assert.match(h.opened[1].argv[8], /reopened .*wait for the person/, "a click reopens it, the work doesn't restart");
     assert.equal(h.opened[1].space, first.space);
     assert.deepEqual(h.killed, ["t1"]);
     assert.deepEqual(h.focused, ["t2"], "the click shows it");

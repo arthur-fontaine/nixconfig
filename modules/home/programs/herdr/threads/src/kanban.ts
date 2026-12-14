@@ -168,7 +168,7 @@ export class Kanban {
       const project = c.project ? this.store.projects().find((p) => p.key === c.project) ?? null : null;
       if (c.project && !project) throw new StoreError(`${id}: its project isn't known any more`, 409);
       const taken = new Set(this.store.cards().filter((x) => x.id !== id && x.thread).map((x) => x.thread!.slug));
-      const r = await startThread(c, project, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log });
+      const r = await startThread(c, project, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log, reopen: true });
       if (this.store.get(id)) this.store.patch(id, { thread: r.ref });
       // A resumed tab opens in the background (host.open); the click asked to see it.
       if (r.how !== "focused") await this.threads.focus(r.ref.terminal).catch((e) => this.log(`${id}: ${(e as Error).message}`));
