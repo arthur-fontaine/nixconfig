@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadIsCommand, threadWorkerStatus, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -302,4 +302,15 @@ test("a card row's click resumes an In progress thread with a session; anything 
   assert.equal(threadCardOpens({ column: "in_progress", launch: "thread", thread: null }), false, "being started");
   assert.equal(threadCardOpens({ column: "review", launch: "thread", thread }), false);
   assert.equal(threadCardOpens({ column: "in_progress", launch: "orchestrator", thread }), false);
+});
+
+test("a background command Pi started is told from a worker, and shows as running", () => {
+  const cmd = { address: "c1", parent: "a", state: "live", status: null, argv: ["/usr/bin/env", "PI_SHELL_ENV=background", "/bin/zsh", "-lic", "…", "pi-background", "pnpm test"] };
+  const pi = { address: "w1", parent: "a", state: "live", status: "done", argv: ["pi", "--role", "worker"] };
+  assert.equal(threadIsCommand(cmd), true);
+  assert.equal(threadIsCommand(pi), false);
+  assert.equal(threadIsCommand({ address: "x" }), false);
+  assert.equal(threadWorkerStatus(cmd), "working");
+  assert.equal(threadWorkerStatus(pi), "done");
+  assert.equal(threadWorkerStatus({ ...pi, status: "idle" }), null);
 });
