@@ -20,6 +20,11 @@ export function convThreadSlug(title) {
 // one with a project, in a worktree of it.
 export const convHerdrDir = (home) => `${String(home).replace(/\/+$/, "")}/.herdr`;
 export const convDispatcherDir = (home) => `${convHerdrDir(home)}/dispatcher`;
+// The dispatcher's session: a pane in its folder or under it (its mark is the paper plane).
+export function convIsDispatcher(cwd, home) {
+  const dir = convDispatcherDir(home), at = String(cwd ?? "").replace(/\/+$/, "");
+  return Boolean(cwd) && (at === dir || at.startsWith(dir + "/"));
+}
 export const convThreadsDir = (home) => `${convHerdrDir(home)}/threads`;
 export const convThreadDir = (home, slug) => `${convThreadsDir(home)}/${slug}`;
 export const convWorktreesDir = (home) => `${convHerdrDir(home)}/worktrees`;

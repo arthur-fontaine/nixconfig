@@ -28,7 +28,7 @@
     ];
   };
   my-tabs = {
-    conventions = [ "pi-sessions.js" ];
+    conventions = [ "pi-sessions.js" "thread.js" ];
     shared = [
       "tabs.js"
       "sidebar.js"
@@ -44,6 +44,7 @@
     ];
   };
   my-pane = {
+    conventions = [ "thread.js" ];
     shared = [
     ];
   };
@@ -65,7 +66,7 @@
   my-editor = { shared = [ "pane.js" "editor.js" "nvim/grid.js" "nvim/nvim.js" ]; };
   # The Info panel: the selected Pi session and the Claude usage; pi-feed.js (the session's JSONL read into calls and
   # figures, shared with my-break-games) and model.js (what the panel shows of it).
-  my-session-info = { conventions = [ "pi-sessions.js" "status.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" "syntax.js" "pi-feed.js" ]; modules = [ "model.js" ]; };
+  my-session-info = { conventions = [ "pi-sessions.js" "status.js" "thread.js" ]; shared = [ "editor.js" "tip.js" "chrome.js" "syntax.js" "pi-feed.js" ]; modules = [ "model.js" ]; };
   # The Games panel: micro-breaks while an agent works; model.js (the rules and the agent
   # strip) joined in; pi-feed.js (the session helpers it reuses) shared with my-session-info.
   my-break-games = { conventions = [ "pi-sessions.js" "status.js" ]; shared = [ "pi-feed.js" ]; modules = [ "model.js" ]; };

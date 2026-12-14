@@ -458,7 +458,7 @@ export default class Sidebar extends View {
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
       .tooltip("The dispatcher: a Pi in ~/.herdr/dispatcher that turns what you ask into threads")
       .on_click((_e, cx) => this.openHome(cx))
-      .child(this.mark(PI, t, 14, true))
+      .child(svg(ICON("send")).size(14).flex_none().text_color(t.foreground))
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child("Dispatcher"))
       .when(Boolean(this.status(t, p?.status)), (e) => e.child(this.status(t, p.status))));
   }

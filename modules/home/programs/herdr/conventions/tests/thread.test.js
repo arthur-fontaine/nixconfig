@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CONV_THREAD_SLUG_MAX, CONV_THREAD_STATES, convDispatcherDir, convIsThreadSlug, convThreadDir, convThreadNeedsYou, convThreadSection, convThreadSlug, convWorktreesDir } from "../thread.js";
+import { CONV_THREAD_SLUG_MAX, CONV_THREAD_STATES, convDispatcherDir, convIsDispatcher, convIsThreadSlug, convThreadDir, convThreadNeedsYou, convThreadSection, convThreadSlug, convWorktreesDir } from "../thread.js";
 
 test("a title becomes a slug that fits an hc terminal name", () => {
   assert.equal(convThreadSlug("Fix the iOS build!"), "fix-the-ios-build");
@@ -18,6 +18,15 @@ test("Herdr's folders", () => {
   assert.equal(convDispatcherDir("/Users/a/"), "/Users/a/.herdr/dispatcher");
   assert.equal(convThreadDir("/Users/a", "notes"), "/Users/a/.herdr/threads/notes");
   assert.equal(convWorktreesDir("/Users/a"), "/Users/a/.herdr/worktrees");
+});
+
+test("the dispatcher's session is a pane in its folder", () => {
+  assert.ok(convIsDispatcher("/h/.herdr/dispatcher", "/h"));
+  assert.ok(convIsDispatcher("/h/.herdr/dispatcher/", "/h/"));
+  assert.ok(convIsDispatcher("/h/.herdr/dispatcher/sub", "/h"));
+  assert.ok(!convIsDispatcher("/h/.herdr/dispatcher-x", "/h"));
+  assert.ok(!convIsDispatcher("/h/.herdr/threads/notes", "/h"));
+  assert.ok(!convIsDispatcher(undefined, "/h") && !convIsDispatcher("", "/h"));
 });
 
 test("states and their sections", () => {
