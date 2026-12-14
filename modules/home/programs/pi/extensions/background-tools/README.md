@@ -20,15 +20,19 @@ Then use plain hc: `hc read <t>` for its output, `hc wait <t> --output <text>` t
   definition, rebuilt with the same `shellCommandPrefix` and `shellPath` settings, plus
   `background` in its schema. Without the flag, the call is the built-in's own.
 - With the flag, the call runs `hc run --bg --json --name <words>-<call id tail> --cwd <cwd> --
-  /usr/bin/env PI_SHELL_ENV=background $SHELL -lic '<direnv export>; eval "$1"' pi-background
-  <command>`. hc's core starts terminals with the login session's environment, not Pi's,
-  so the person's interactive login shell and direnv rebuild it, as shell-env does for Pi.
-  The exit code is the command's own.
+  /usr/bin/env PI_SHELL_ENV=background $SHELL -lic '<direnv export>; exec "$2" -c "$1"'
+  pi-background <command> <shellPath or /bin/bash>`. hc's core starts terminals with the login
+  session's environment, not Pi's, so the person's interactive login shell and direnv rebuild
+  it, as shell-env does for Pi. The command then runs in the same shell as Pi's foreground
+  bash (no zsh aliases). The exit code is the command's own.
+- The call's result is bash's: its text for the model, and `structuredContent` in bash's
+  declared shape for codemode scripts (`output` holds the text, `exit_code` is the launch's).
 - `PI_SHELL_ENV=background` in argv is how my-threads tells a background command from a
   worker: it draws a terminal mark, `working` while it runs (plain programs report no
   status), and a Stop button (`terminal.kill`).
 - Outside hc (`HC_TERMINAL_ID` unset) or outside the TUI (no hc-inbox to take the note),
-  `background: true` runs in the foreground.
+  `background: true` fails with a message saying so, rather than running a server in the
+  foreground forever.
 - `timeout` doesn't apply to a background command. Stop it with `hc kill`.
 - A thread's registry counts these terminals as its children, so `herdr-threads review`
   refuses while one is still alive.

@@ -7,10 +7,11 @@ export const MARK = "PI_SHELL_ENV=background";
 
 // hc's core starts a terminal with the login session's environment, not Pi's: no mise, no
 // direnv. As shell-env does for Pi, the person's interactive login shell rebuilds it, then
-// direnv's export for the folder, then the command runs as `$1`.
+// direnv's export for the folder; then the command (`$1`) runs in the shell Pi's own bash
+// runs it in (`$2`), so it means the same as in the foreground (no zsh aliases).
 export const SCRIPT = [
 	'command -v direnv >/dev/null 2>&1 && eval "$(direnv export zsh 2>/dev/null)" 2>/dev/null',
-	'eval "$1"',
+	'exec "$2" -c "$1"',
 ].join("; ");
 
 /** A name hc accepts (1-32 of a-z 0-9 - _), from the command's first words and the call id. */
@@ -29,14 +30,17 @@ export interface LaunchOptions {
 	command: string;
 	cwd: string;
 	name: string;
+	/** The person's login shell, which rebuilds the environment. */
 	shell?: string;
+	/** The shell that runs the command: Pi's shellPath setting, else /bin/bash, as the built-in bash. */
+	runShell?: string;
 	commandPrefix?: string;
 }
 
 /** hc's arguments to start the command as a child of the terminal hc runs from. */
-export function hcArgs({ command, cwd, name, shell, commandPrefix }: LaunchOptions): string[] {
+export function hcArgs({ command, cwd, name, shell, runShell, commandPrefix }: LaunchOptions): string[] {
 	const full = commandPrefix ? `${commandPrefix}\n${command}` : command;
-	return ["run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", "/usr/bin/env", MARK, shell || "/bin/zsh", "-lic", SCRIPT, "pi-background", full];
+	return ["run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", "/usr/bin/env", MARK, shell || "/bin/zsh", "-lic", SCRIPT, "pi-background", full, runShell || "/bin/bash"];
 }
 
 export interface Started {

@@ -13,8 +13,9 @@ test("hc starts the command as a child, through the login shell and direnv", () 
 	const args = hcArgs({ command: "pnpm dev", cwd: "/w", name: "pnpm-dev-ab", shell: "/bin/zsh" });
 	assert.deepEqual(args.slice(0, 8), ["run", "--bg", "--json", "--name", "pnpm-dev-ab", "--cwd", "/w", "--"]);
 	assert.ok(!args.includes("--no-parent") && !args.includes("--no-notify"), "the exit note must reach Pi");
-	assert.deepEqual(args.slice(8), ["/usr/bin/env", MARK, "/bin/zsh", "-lic", SCRIPT, "pi-background", "pnpm dev"]);
-	assert.equal(hcArgs({ command: "ls", cwd: "/", name: "n", commandPrefix: "set -e" }).at(-1), "set -e\nls");
+	assert.deepEqual(args.slice(8), ["/usr/bin/env", MARK, "/bin/zsh", "-lic", SCRIPT, "pi-background", "pnpm dev", "/bin/bash"]);
+	assert.equal(hcArgs({ command: "ls", cwd: "/", name: "n", runShell: "/opt/sh" }).at(-1), "/opt/sh");
+	assert.equal(hcArgs({ command: "ls", cwd: "/", name: "n", commandPrefix: "set -e" }).at(-2), "set -e\nls");
 });
 
 test("hc's answer gives the terminal's address", () => {
