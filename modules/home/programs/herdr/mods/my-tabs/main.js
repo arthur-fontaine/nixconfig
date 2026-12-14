@@ -118,8 +118,8 @@ export default class Tabs extends View {
           .when(!shownClose, el => el.invisible())
           .hover(s => s.bg(t.input + "80").text_color(t.foreground)).active(s => s.bg(t.input + "b3")).tooltip("Close tab").on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run(`my-status.close-tab:${c.id}`); }).child(svg(ICON("x")).size(12)));
       if (style !== "handle") return body;
-      // The handle grows out of the panes' island: inverse-radius fillets where it meets the
-      // island's top (the well's color, rounded on the tab's side, over the island's). They hang
+      // The handle grows out of the top pane's island (each pane is one, k50): inverse-radius fillets
+      // where it meets the island's top (the well's color, rounded on the tab's side, over the island's). They hang
       // outside the tab, over its neighbours' bottom corners, so tabs sit edge to edge and none
       // moves when it becomes the shown one.
       // Its outer colour is the neighbour's: the well, or the hover fill of a hovered neighbour.
@@ -155,7 +155,7 @@ export default class Tabs extends View {
     const sidebarToggle = sidebarToggleInBar(sidebarState(sidebar), w?.platform)
       ? button("sidebar-show", svg(ICON("panel-left")).size(14), () => this.showSidebar(), "Show sidebar").mr(4) : null;
     const ghost = this.pressed?.moved && this.ghostX !== null ? shown.find(x => x.id === this.pressed.id) : null;
-    // Handle style starts the tabs 24 in: the island's 14 corner, then the first tab's 10 fillet
+    // Handle style starts the tabs 24 in: 14 clears the top pane's 13 px corner, then the first tab's 10 fillet
     // on flat top (inside the strip, which clips what hangs out of it).
     return h_flex().id("tab-bar").relative().size_full().min_w(0).px(8).pl(style === "handle" ? Math.max(lightsPadding, 14) : lightsPadding).gap(4).items_stretch().when(style !== "handle", el => el.bg(t.chrome))
       // Released off the tabs: the drag is dropped.
