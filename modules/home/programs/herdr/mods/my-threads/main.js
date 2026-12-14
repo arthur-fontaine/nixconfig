@@ -645,7 +645,7 @@ export default class Sidebar extends View {
         .tooltip("Dispatcher")
         .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
         .on_click((_e, cx) => this.openHome(cx))
-        .child(this.mark(PI, t, 14, true))
+        .child(svg(ICON("send")).size(14).flex_none().text_color(t.foreground))
         .when(p?.status === "blocked" || p?.status === "done", (e) => e.child(div().absolute().top(4).right(4).size(6).rounded(3).bg(t[p.status]))));
   }
 
