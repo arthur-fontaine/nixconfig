@@ -450,9 +450,11 @@ export default class Sidebar extends View {
   }
 
   // The Dispatcher row, first (O11): it turns what you ask into threads, drawn as a project row was.
-  homeRow(t) {
+  // In its island (k49) the row is the island's inside: rounded as the island less its inset (14 − 6),
+  // its mark and name 22 px in, as the list's rows have them.
+  homeRow(t, island = false) {
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
-    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    return this.hoverable("dispatcher", h_flex().h(28).px(island ? 16 : 10).gap(8).items_center().rounded(island ? 8 : 6).cursor_pointer()
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
       .tooltip("The dispatcher: a Pi in ~/.herdr/dispatcher that turns what you ask into threads")
       .on_click((_e, cx) => this.openHome(cx))
@@ -634,13 +636,12 @@ export default class Sidebar extends View {
       }));
   }
 
-  // The Dispatcher island: the row on the list's edges (px 6), so its mark and name line up with
-  // the rows under it; on the rail its mark alone, its status as the rail's dot.
+  // The Dispatcher island: the row, or on the rail its mark alone, its status as the rail's dot.
   dispatcherIsland(t) {
-    if (!narrow()) return div().size_full().bg(t.chrome).px(6).child(this.homeRow(t));
+    if (!narrow()) return div().size_full().bg(t.chrome).child(this.homeRow(t, true));
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
     return h_flex().size_full().bg(t.chrome).items_center().justify_center()
-      .child(h_flex().id("dispatcher").size(28).rounded(6).items_center().justify_center().relative().cursor_pointer()
+      .child(h_flex().id("dispatcher").size(28).rounded(8).items_center().justify_center().relative().cursor_pointer()
         .tooltip("Dispatcher")
         .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
         .on_click((_e, cx) => this.openHome(cx))
@@ -665,7 +666,9 @@ export default class Sidebar extends View {
     return v_flex().size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
       // The filter, in the app's one field vocabulary (background + hairline, ring on focus),
       // its box on the rows' edges (px 6); text at the size of the rows it filters.
-      .child(h_flex().flex_none().px(6).pb(8).gap(8).items_center()
+      // At the top of its own island (k49) the filter sits as far from the top as from the sides,
+      // out of the island's corner.
+      .child(h_flex().flex_none().px(6).pb(8).when(ownIsland(), (e) => e.pt(6)).gap(8).items_center()
         .child(h_flex().id("filter").tooltip("Filter ⌘⇧F").flex_1().h(28).pl(10).pr(8).gap(7).items_center().rounded(6).bg(t.background)
           .border_1().border_color(this.typing ? (t.ring ?? t.accent) : t.border)
           .when(!this.typing, (e) => e.hover((x) => x.border_color(t.input)))
