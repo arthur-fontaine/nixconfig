@@ -92,17 +92,24 @@
             {
               "id": "main-island",
               "type": "column",
-              "radius": 14,
-              "background": "background",
               "children": [
                 {
                   "id": "main",
                   "type": "block",
+                  "background": "well",
                   "content": {
                     "tab": "active",
                     "pane": {
-                      "gap": 1,
-                      "radius": 9,
+                      "gap": 8,
+                      "corners": {
+                        "radii": [
+                          13,
+                          13,
+                          13,
+                          13
+                        ],
+                        "outside": "well"
+                      },
                       "background": "background",
                       "lone": false,
                       "border": {
@@ -124,8 +131,7 @@
                     }
                   }
                 }
-              ],
-              "padding": 5
+              ]
             },
             {
               "id": "panel",
