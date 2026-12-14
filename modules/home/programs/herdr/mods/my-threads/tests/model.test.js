@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "../model.js";
+import { THREAD_STATUSES, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadCardFolder, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadBarWidths, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadWorktreeOf, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "../model.js";
 
 const s = (address, status, seq = 0) => ({ address, status, seq, title: address });
 const card = (id, column, extra = {}) => ({ id, column, title: id, priority: 1, createdAt: 0, movedAt: 0, ...extra });
@@ -293,4 +293,13 @@ test("sidebar: a quick-thread whose Pi runs is its session's row, with no folder
   assert.equal(b.no_project[0].kind, "session");
   assert.equal(b.no_project[0].folder, null);
   assert.deepEqual(b.in_progress, []);
+});
+
+test("a card row's click resumes an In progress thread with a session; anything else opens its dialog", () => {
+  const thread = { slug: "s", folder: "/f", terminal: "t1", session: "36a02677-ed7f-41f6-9150-ad6e3f1840f9" };
+  assert.equal(threadCardOpens({ column: "in_progress", launch: "thread", thread }), true);
+  assert.equal(threadCardOpens({ column: "in_progress", launch: "thread", thread: { ...thread, session: null } }), false, "no session: a new one would start");
+  assert.equal(threadCardOpens({ column: "in_progress", launch: "thread", thread: null }), false, "being started");
+  assert.equal(threadCardOpens({ column: "review", launch: "thread", thread }), false);
+  assert.equal(threadCardOpens({ column: "in_progress", launch: "orchestrator", thread }), false);
 });

@@ -10,7 +10,7 @@ import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
 import { convBusy } from "../../conventions/status.js";
 import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../_lib/cards.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "./model.js";
 
 const ICON = (n) => `mods/my-workspace-chrome/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -86,6 +86,11 @@ export default class Sidebar extends View {
         }
         // settings: the kanban's settings dialog (MCP, pairing code, paired agents, limits).
         else if (command === "settings") this.openSettings();
+        // card-click:<id>: what a click on its row does (Herdr has no pointer for checks).
+        else if (command.startsWith("card-click:")) {
+          const card = (this.cards ?? []).find((c) => c.id === command.slice(11));
+          if (card) this.clickCard(card);
+        }
         // card-open:<id>: a card's dialog, as a right-click on its row opens it.
         else if (command.startsWith("card-open:")) {
           const card = (this.cards ?? []).find((c) => c.id === command.slice(10));
@@ -375,9 +380,20 @@ export default class Sidebar extends View {
   }
 
   openRow(row) {
-    if (row.kind === "card") return this.openCard(row.card);
+    if (row.kind === "card") return this.clickCard(row.card);
     if (row.kind === "idle") return this.runAll(threadIdleCommands(row));
     this.runAll([["space.select", { id: row.space }], ["tab.select", { id: row.tab }], ["pane.focus", { pane: row.pane }]]);
+  }
+
+  // A card's click: its thread's session when it has one in progress, else its dialog.
+  clickCard(card) {
+    if (!threadCardOpens(card)) return this.openCard(card);
+    (async () => {
+      try {
+        const r = await fetch(`${apiBase(this.port)}/cards/${card.id}/open`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        if (!r.ok) notify({ title: "Kanban", body: (await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`, level: "error" });
+      } catch (e) { notify({ title: "Kanban", body: e?.message ?? String(e), level: "error" }); }
+    })();
   }
 
   // A card opens in my-card's dialog: the panel of its detail (edit, conditions, attachments).
@@ -541,7 +557,8 @@ export default class Sidebar extends View {
     const sub = threadIsQuick(c) ? threadQuickState(c) : [label, c.column === "todo" ? waitLabel(c) : null].filter(Boolean).join(" · ");
     const head = this.hoverable(id, h_flex().py(5).px(10).gap(8).items_start().rounded(6).cursor_pointer()
       .hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected))
-      .on_click(() => this.openCard(c))
+      .on_click(() => this.clickCard(c))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openCard(c); })
       .child(this.onTitle(svg(ICON(icon)).size(14).flex_none().text_color(t.muted)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().h(TITLE).flex().items_center().min_w(0).child(div().truncate().text_size(12.5).font_medium().text_color(t.foreground).child(c.title)))

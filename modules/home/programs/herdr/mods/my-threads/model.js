@@ -168,6 +168,9 @@ const THREAD_GESTURE = {
 };
 const THREAD_GESTURES = { todo: ["start", "backlog"], backlog: ["start", "upnext"], in_progress: ["stop"], review: ["back", "done"], done: ["reopen"] };
 export const threadCardGestures = (column) => (THREAD_GESTURES[column] ?? []).map((id) => ({ id, ...THREAD_GESTURE[id] }));
+// A card row's click: an In progress thread with a session is resumed in its tab (the daemon's
+// open: shown if its Pi runs, else its session reopened after a restart); others open their dialog.
+export const threadCardOpens = (c) => c?.column === "in_progress" && c.launch === "thread" && Boolean(c.thread?.session);
 // "card:<id>:<column>", by script: the move a gesture makes.
 export function threadCardCommand(command) {
   const m = /^card:([^:]+):(backlog|todo|in_progress|review|done)$/.exec(command);
