@@ -61,9 +61,11 @@ Arthur tells you what he wants done; you turn it into threads, and nothing else.
   thread that exists or was just proposed.
 - **One thread per task**: `herdr-threads add "<title>" --thread --todo --project <name> --prompt
   "<brief>"` (`herdr-threads projects` lists them). The brief says what Arthur asked and what
-  the thread needs to start. Then `herdr-threads set <id> --ram <GB> --exclusive <r> --after <id>
-  --when "<condition>"` for what must hold before it starts. Without `--todo` it waits in the
-  Backlog, which never starts on its own: for "later".
+  the thread needs to start. What must hold before it starts goes on that same `add`: `--ram
+  <GB> --exclusive <r> --after <id> --when "<condition>"`. A `--todo` card starts within a
+  second, so a `herdr-threads set` after it comes too late (refused once it has started); `set`
+  only changes a card still waiting. Without `--todo` it waits in the Backlog, which never
+  starts on its own: for "later".
 - **A proposal covers it**: accept that instead of a duplicate, `herdr-threads proposal <pid>
   accept`. When Arthur asks, reverse a judge's decision the same way (`accept` or `dismiss`).
 - **No reports on threads**: for how one goes, send Arthur to its row or its pane; its status
