@@ -55,7 +55,7 @@ export default class Pane extends View {
     const tab = p.mod ? spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === p.tab) : null;
     const name = ((p.program?.agent || p.program?.shell) && p.program.name) || (tab?.named && tab.name) || p.title || p.program?.name || "shell";
     // The program's icon (the dispatcher's, the paper plane); Pi's keeps the tile's focused/muted colors.
-    const pic = icon(convIsDispatcher(p.cwd, home()) ? { icon: ICON("send"), tint: true } : p.program, 14, p.app === "pi" ? (p.focused ? t.foreground : t.muted) : t.dim);
+    const pic = icon(p.app === "pi" && convIsDispatcher(p.cwd, home()) ? { icon: ICON("send"), tint: true } : p.program, 14, p.app === "pi" ? (p.focused ? t.foreground : t.muted) : t.dim);
     const st = p.status;
     const pane = p.pane;
     return h_flex()
