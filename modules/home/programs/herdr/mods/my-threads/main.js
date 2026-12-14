@@ -1,4 +1,5 @@
-// The left sidebar (A15): the Dispatcher row (the dispatcher's Pi, O11), a bar of statuses, and under
+// The left sidebar (A15): the Dispatcher row (the dispatcher's Pi, O11; its own island above the
+// sidebar when the layout has a "dispatcher" block, drawn by this mod with { part: "dispatcher" }), a bar of statuses, and under
 // it a flat list of what the picked status holds: agent sessions, their hc workers as child
 // rows, kanban cards (O9), and under Idle the spaces and worktrees no session runs in (A20). A row reads as its name, its folder's label (_lib/folder.js,
 // unique among the rows shown) and its state. Terminal tabs aren't listed (O12).
@@ -36,10 +37,15 @@ function find(node, id) {
   return null;
 }
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+// The layout gives the Dispatcher row an island of its own (k49): the list leaves it out.
+const ownIsland = () => Boolean(find(layout(), "dispatcher"));
 const base = (p) => String(p).replace(/\/+$/, "").split("/").pop();
 
 export default class Sidebar extends View {
   init(_props, cx) {
+    // The Dispatcher island's instance: only its row, so no second poll, command loop or timers
+    // competing with the list's.
+    if (props()?.part === "dispatcher") { this.part = "dispatcher"; this.hovered = null; return; }
     this.port = props()?.port ?? null; // a test daemon's, else the launchd one
     this.git = {}; // JSON [machine, cwd] -> { common, branch } (branch "" when detached), or null outside git
     this.working = {}; // session address -> working at the last look
@@ -444,9 +450,10 @@ export default class Sidebar extends View {
   }
 
   // The Dispatcher row, first (O11): it turns what you ask into threads, drawn as a project row was.
-  homeRow(t) {
+  // In its island (k49) it fills the island's inside, rounded as the island is less its padding.
+  homeRow(t, radius = 6) {
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
-    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(radius).cursor_pointer()
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
       .tooltip("The dispatcher: a Pi in ~/.herdr/dispatcher that turns what you ask into threads")
       .on_click((_e, cx) => this.openHome(cx))
@@ -628,8 +635,22 @@ export default class Sidebar extends View {
       }));
   }
 
+  // The Dispatcher island: the row, or on the rail its mark alone, its status as the rail's dot.
+  dispatcherIsland(t) {
+    if (!narrow()) return div().size_full().bg(t.chrome).child(this.homeRow(t, 9));
+    const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
+    return h_flex().size_full().bg(t.chrome).items_center().justify_center()
+      .child(h_flex().id("dispatcher").size(28).rounded(9).items_center().justify_center().relative().cursor_pointer()
+        .tooltip("Dispatcher")
+        .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
+        .on_click((_e, cx) => this.openHome(cx))
+        .child(this.mark(PI, t, 14, true))
+        .when(p?.status === "blocked" || p?.status === "done", (e) => e.child(div().absolute().top(4).right(4).size(6).rounded(3).bg(t[p.status]))));
+  }
+
   render() {
     const t = theme();
+    if (this.part === "dispatcher") return this.dispatcherIsland(t);
     if (narrow()) return this.rail(t);
     const { buckets, shown, sessions } = this.model();
     // ⌘1…9 and agent.next go down the sessions as In progress lists them.
@@ -669,7 +690,7 @@ export default class Sidebar extends View {
           }))
           .child(svg(ICON("folder-plus")).size(14))))
       .child(v_flex().flex_none().px(6).pb(8).gap(6)
-        .child(this.homeRow(t))
+        .when(!ownIsland(), (e) => e.child(this.homeRow(t)))
         .child(this.statusBar(buckets, t)))
       // Air between groups (A22): the old tree's 6 px between projects.
       .child(v_flex().id("sidebar-list").flex_1().min_h(0).px(6).gap(6).overflow_y_scrollbar()

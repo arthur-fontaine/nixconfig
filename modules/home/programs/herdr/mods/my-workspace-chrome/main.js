@@ -1,6 +1,7 @@
 // The sidebar's head and footer (workspace-chrome's two slots), reduced to their controls.
 // Head: the macOS traffic lights' inset, then the sidebar toggle. Footer: Settings (with
-// the update dot) and Add machine as icon buttons. Props: { footer? }.
+// the update dot) and Add machine as icon buttons. Props: { footer?, onWell? }; onWell: the head
+// sits on the well above the sidebar's islands (no strip of its own).
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
@@ -52,7 +53,7 @@ export default class Head extends View {
         .child(settings)
         .when(!collapsed, (el) => el.child(this.button("machine", "server", "Add machine", () => run("mod.open", { name: "machine-add" }))));
     }
-    return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 12).pr(6).items_center()
+    return h_flex().size_full().when(!props()?.onWell, (el) => el.bg(t.chrome)).pl(collapsed ? 6 : 12).pr(6).items_center()
       .when(mac && !window()?.fullscreen && !collapsed, (el) => el.pl(76))
       .child(div().flex_1())
       // On the macOS rail the traffic lights fill the row: the tab bar shows the toggle (my-tabs).
