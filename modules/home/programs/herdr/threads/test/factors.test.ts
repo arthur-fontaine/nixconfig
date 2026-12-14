@@ -72,7 +72,34 @@ test("bad factors are refused, and a card has no estimate to set", withDir((dir)
   ];
   for (const b of bad) assert.throws(() => s.update(c.id, b), StoreError, JSON.stringify(b));
   assert.equal(s.get(c.id)!.factors, null);
-  assert.throws(() => s.create({ title: "n", factors: { ramGB: 1 } } as any), StoreError);
+  assert.throws(() => s.create({ title: "n", factors: { ramGB: -1 } } as any), StoreError);
+}));
+
+test("a To-do card created with its factors waits for them: they are there before the first pass (k53)", withDir(async (dir) => {
+  const { k, started } = kanban(dir);
+  const a = k.create({ title: "first" });
+  const b = k.create({ title: "second", column: "todo", factors: { after: [a.id], ramGB: 2 } });
+  assert.deepEqual(b.factors, { ramGB: 2, exclusive: [], after: [a.id], when: [], notes: "" });
+  await k.settled();
+  assert.equal(k.store.get(b.id)!.column, "todo");
+  assert.match(k.store.get(b.id)!.waiting.join(), new RegExp(`after ${a.id}`));
+  assert.deepEqual(started, []);
+  k.stop();
+}));
+
+test("a started card refuses ramGB, after and when, which would do nothing; exclusive still changes", withDir(async (dir) => {
+  const s = new Store(dir);
+  const c = s.create({ title: "x", column: "in_progress" });
+  for (const f of [{ after: ["k9"] }, { when: ["later"] }, { ramGB: 2 }, { exclusive: ["docker"], after: [] }]) {
+    assert.throws(() => s.update(c.id, { factors: f }), (e: any) => e instanceof StoreError && e.status === 409 && /already started/.test(e.message), JSON.stringify(f));
+  }
+  assert.equal(s.get(c.id)!.factors, null);
+  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["docker"] } }).factors!.exclusive, ["docker"]);
+  // Back to To-do in the same edit, they apply again.
+  assert.deepEqual(s.update(c.id, { column: "todo", factors: { after: ["k9"] } }).factors!.after, ["k9"]);
+  // Not started yet, or done (it may go back to To-do): taken.
+  const d = s.create({ title: "y", column: "done" });
+  assert.deepEqual(s.update(d.id, { factors: { ramGB: 1 } }).factors!.ramGB, 1);
 }));
 
 test("PATCH /api/cards/:id takes the factors and refuses bad ones; there is no estimate route", withDir(async (dir) => {

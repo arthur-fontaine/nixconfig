@@ -150,11 +150,12 @@ export class Store {
 
   create(input: CardInput): Card {
     const now = this.now();
-    const fields = this.validate({ prompt: "", project: null, priority: 1, column: "backlog", ...input }, true);
+    const { factors, ...fields } = this.validate({ prompt: "", project: null, priority: 1, column: "backlog", ...input }, true);
     const card: Card = {
       id: `k${this.state.next++}`, title: "", prompt: "", project: null, priority: 1, column: "backlog", launch: "thread",
       ...fields,
-      factors: null,
+      // Given here, not by a later update: a To-do card can start at the next pass (k53).
+      factors: factors ? { ...NO_FACTORS, ...factors } : null,
       createdAt: now, updatedAt: now, movedAt: now, startedAt: null,
       orchestrator: null, thread: null, quick: null, line: null, claims: [], workers: [], needsYou: false, review: null, reviewed: null, requirements: [], waiting: [], error: null, attachments: [],
     };
@@ -166,6 +167,11 @@ export class Store {
   update(id: string, input: CardInput): Card {
     const c = this.must(id);
     const { column, factors, ...fields } = this.validate(input, false);
+    // ramGB, after and when only hold a card back before it starts: on a started card they would
+    // be kept and do nothing. exclusive still counts while it runs (holder()).
+    const late = factors && c.column === "in_progress" && (column ?? c.column) === "in_progress"
+      ? (["ramGB", "after", "when"] as const).filter((k) => factors[k] !== undefined) : [];
+    if (late.length) throw new StoreError(`${c.id} has already started: ${late.join(", ")} only hold a card back before it starts. Give them when creating it (herdr-threads add … --after …), or move it back to To-do first`, 409);
     Object.assign(c, fields, { updatedAt: this.now() });
     if (factors) c.factors = { ...NO_FACTORS, ...c.factors, ...factors };
     if (column && column !== c.column) this.move(id, column);
@@ -316,7 +322,7 @@ export class Store {
 
   private validate(input: CardInput, creating: boolean) {
     const out: CardInput & { priority?: Priority } = {};
-    const known = ["title", "prompt", "project", "priority", "column", "launch", ...(creating ? [] : ["factors"])];
+    const known = ["title", "prompt", "project", "priority", "column", "launch", "factors"];
     for (const k of Object.keys(input)) if (!known.includes(k)) throw new StoreError(`unknown field ${k}`);
     if (input.title !== undefined || creating) {
       if (typeof input.title !== "string" || !input.title.trim()) throw new StoreError("a card needs a title");
