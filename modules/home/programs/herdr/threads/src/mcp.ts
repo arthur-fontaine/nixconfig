@@ -52,6 +52,12 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
 
   const column = z.enum(COLUMNS);
   const priority = z.number().int().min(0).max(3).describe("0 low, 1 normal, 2 high, 3 urgent");
+  const factors = z.object({
+    ramGB: z.number().min(0).max(512).optional(),
+    exclusive: z.array(z.string()).optional().describe(`Resources only one running card may hold, e.g. ${KNOWN_EXCLUSIVE.join(", ")}`),
+    after: z.array(z.string()).optional().describe("Card ids that must be done before this one starts"),
+    when: z.array(z.string().max(300)).max(5).optional().describe("Conditions in words no check can verify (\"when the CI is green\"), each judged by a model"),
+  }).strict();
 
   server.registerTool("list_projects", { description: "The repos cards can target (key, name, root folder)." },
     authed(() => k.projects()));
@@ -71,18 +77,14 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
       title: z.string().min(1).max(500), prompt: z.string().max(100_000).optional(),
       project: z.string().optional().describe("A project key from list_projects"), priority: priority.optional(),
       column: z.enum(["backlog", "todo"]).optional(),
+      factors: factors.optional().describe("What it needs before it starts; give it here, as a todo card may start at once"),
     },
   }, authed((a: any) => k.create(a)));
   server.registerTool("update_card", {
-    description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person.",
+    description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person. On a started card after and when are refused (they would hold nothing back): give them to create_card.",
     inputSchema: {
       id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(),
-      factors: z.object({
-        ramGB: z.number().min(0).max(512).optional(),
-        exclusive: z.array(z.string()).optional().describe(`Resources only one running card may hold, e.g. ${KNOWN_EXCLUSIVE.join(", ")}`),
-        after: z.array(z.string()).optional().describe("Card ids that must be done before this one starts"),
-        when: z.array(z.string().max(300)).max(5).optional().describe("Conditions in words no check can verify (\"when the CI is green\"), each judged by a model"),
-      }).strict().optional(),
+      factors: factors.optional(),
     },
   }, authed(({ id, ...rest }: any) => k.update(id, rest)));
   server.registerTool("move_card", {

@@ -25,8 +25,11 @@ const USAGE = `herdr-threads: the thread registry, from a shell
   herdr-threads ls [column] [--json]      cards (backlog, todo, in_progress, review, done)
   herdr-threads show <id>                 one card, as JSON
   herdr-threads add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
+                    [--ram <GB>] [--exclusive a,b] [--after k1,k2] [--when <condition>]…
                                          it starts as a thread of its own (pi --role thread),
-                                         in a worktree of its project; --thread says so again
+                                         in a worktree of its project; --thread says so again.
+                                         With --todo it may start within a second: give what it
+                                         needs before it starts here, not with a set after
   herdr-threads move <id> <column>
   herdr-threads open <id>                 an In progress thread: its Pi shown, or its session
                                          resumed in its space (after a restart)
@@ -34,7 +37,8 @@ const USAGE = `herdr-threads: the thread registry, from a shell
                     [--when <condition>]… [--when none]
                                          what a card needs before it starts: RAM, exclusive
                                          resources, cards done first, conditions in words (each
-                                         judged by a model)
+                                         judged by a model). On a started card --after and
+                                         --when are refused: they would hold nothing back
   herdr-threads projects
   herdr-threads add-project <folder>      a repo no Herdr space is in yet
   herdr-threads daemon                    run the daemon (launchd does this)
@@ -73,7 +77,7 @@ async function call(base: string, method: string, path: string, body?: unknown) 
   return out;
 }
 
-/** --ram, --exclusive, --after and --when, as `set` and `propose` take them; null when none is given. */
+/** --ram, --exclusive, --after and --when, as `add`, `set` and `propose` take them; null when none is given. */
 function takeFactors(args: string[]): Record<string, unknown> | null {
   const ram = takeFlag(args, "--ram"), excl = takeFlag(args, "--exclusive"), after = takeFlag(args, "--after");
   const whens: string[] = [];
@@ -97,6 +101,12 @@ async function projectKey(base: string, name: string): Promise<string> {
 const proposalLine = (p: Proposal) => `${p.id.padEnd(5)} ${p.state.padEnd(9)} from ${p.parent.padEnd(5)} ${p.title}${p.reason ? `  (${p.decidedBy === "arthur" ? "you" : "judge"}: ${p.reason}${p.card ? `, card ${p.card}` : ""})` : p.error ? `  (${p.needsYou ? "needs you, the judge gave up" : "not judged yet"}: ${p.error})` : ""}`;
 
 const line = (c: Card) => `${c.id.padEnd(5)} ${c.column.padEnd(11)} ${PRIORITIES[c.priority].padEnd(6)} ${c.title}${c.waiting.length ? `  (waiting: ${c.waiting.join("; ")})` : ""}`;
+
+const factorLines = (c: Card) => {
+  const f = c.factors;
+  return [line(c), `  ${f?.ramGB ?? 0} GB, ${f?.exclusive?.join(", ") || "no exclusive resource"}${f?.after?.length ? `, after ${f.after.join(", ")}` : ""}`,
+    ...(f?.when ?? []).map((w: string) => `  when: ${w}`)].join("\n");
+};
 
 export async function cli(argv: string[]) {
   const args = [...argv];
@@ -185,11 +195,14 @@ export async function cli(argv: string[]) {
       if (warning) console.error(warning);
       const projectArg = takeFlag(rest, "--project");
       const priority = takeFlag(rest, "--priority");
+      const factors = takeFactors(rest);
       const todo = rest.includes("--todo");
       const title = rest.filter((a) => a !== "--todo" && a !== "--thread").join(" ");
       const project = projectArg ? await projectKey(base, projectArg) : undefined;
-      const c = await call(base, "POST", "/api/cards", { title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog" });
-      console.log(json ? JSON.stringify(c, null, 2) : line(c));
+      const c = await call(base, "POST", "/api/cards", {
+        title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog", ...(factors ? { factors } : {}),
+      });
+      console.log(json ? JSON.stringify(c, null, 2) : factors ? factorLines(c) : line(c));
       return;
     }
     case "open": {
@@ -203,9 +216,7 @@ export async function cli(argv: string[]) {
       if (!rest[0] || !factors) throw new Error("usage: herdr-threads set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none] [--when <condition>]…");
       const body: Record<string, unknown> = { factors };
       const c = await call(base, "PATCH", `/api/cards/${encodeURIComponent(rest[0])}`, body);
-      const f = c.factors;
-      console.log(json ? JSON.stringify(c, null, 2) : [line(c), `  ${f?.ramGB ?? 0} GB, ${f?.exclusive?.join(", ") || "no exclusive resource"}${f?.after?.length ? `, after ${f.after.join(", ")}` : ""}`,
-        ...(f?.when ?? []).map((w: string) => `  when: ${w}`)].join("\n"));
+      console.log(json ? JSON.stringify(c, null, 2) : factorLines(c));
       return;
     }
     case "projects": {

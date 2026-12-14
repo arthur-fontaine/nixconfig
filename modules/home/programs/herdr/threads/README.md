@@ -169,11 +169,13 @@ asked again. Dragging a card to In progress by hand starts it at once, whatever 
 requirements say.
 
 **What a card needs** is set by hand, and by nothing else: no model predicts it, and
-tokens aren't counted at all. The card dialog (or `PATCH`, `update_card`, `herdr-threads
-set`) sets `factors.ramGB` (0-512), `factors.exclusive` (lowercase slugs, deduplicated; any
+tokens aren't counted at all. Creating the card (`POST`, `create_card`, `herdr-threads add`)
+or the card dialog (or `PATCH`, `update_card`, `herdr-threads set`) sets `factors.ramGB` (0-512), `factors.exclusive` (lowercase slugs, deduplicated; any
 name works, the dialog offers the ones above), `factors.after` (card ids) and `factors.when` (5
 sentences at most). The dialog doesn't edit `after` and `when` yet. The scheduler uses them at
-its next pass, which the edit triggers. A state file from when Sonnet estimated cards and a
+its next pass, which the edit triggers. A To-do card may start at that very pass, so give its factors when creating it: once it is In
+progress, a non-empty `after` or `when` is refused (409: it would hold nothing back), while
+`exclusive` (a running card holds it) and `ramGB` still change. A state file from when Sonnet estimated cards and a
 token budget capped them, or with `maxInProgress`, reads without those fields.
 
 ## Local API
@@ -187,7 +189,7 @@ cross-origin without a preflight, which is never answered).
 |---|---|
 | `GET /api/state?since=<version>&wait=<ms>` | everything the UI shows: `{version, cards, settings, projects, freeRamGB, pairing: {pending, clients}, mcp: {enabled, listening, port, error}}`. With `since`, waits (25 s, at most 60) for a newer version: a long poll. |
 | `GET /api/cards` | all cards |
-| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (thread), attachments? }` → the card (201) |
+| `POST /api/cards` | `{title, prompt?, project?, priority? (0-3), column?, launch? (thread), attachments?, factors?: {ramGB?, exclusive?, after?, when?}}` → the card (201) |
 | `GET /api/cards/:id` | one card |
 | `PATCH /api/cards/:id` | `{title?, prompt?, project?, priority?, column?, launch?, attachments?, factors?: {ramGB?, exclusive?, after?, when?}}` |
 | `DELETE /api/cards/:id` | the card and its attached files |
@@ -242,7 +244,7 @@ Pairing, like a Chromecast:
    token gets HTTP 401; no token gets a tool error on everything but pairing.
 
 Tools: `pair_start`, `pair_confirm`, `list_projects`, `list_cards {column?, project?}`,
-`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo}`,
+`get_card {id}`, `create_card {title, prompt?, project?, priority?, column?: backlog|todo, factors?}`,
 `update_card {id, title?, prompt?, project?, priority?, factors?: {ramGB?, exclusive?, after?, when?}}`, `move_card {id, column}` (not to Review).
 
 ## CLI
@@ -254,7 +256,7 @@ herdr-threads claim <id> <resource>
 herdr-threads release <id> [resource]
 herdr-threads ls [column] [--json]
 herdr-threads show <id>
-herdr-threads add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread]
+herdr-threads add <title> [--prompt <text>] [--project <name|key>] [--priority 0-3] [--todo] [--thread] [--ram <GB>] [--exclusive a,b] [--after k3,k4] [--when "<condition>"]…
 herdr-threads move <id> <column>
 herdr-threads set <id> [--ram <GB>] [--exclusive ios-simulator,heavy-build | --exclusive none] [--after k3,k4 | none] [--when "<condition>"]… [--when none]
 herdr-threads projects

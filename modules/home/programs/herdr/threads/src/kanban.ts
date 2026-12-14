@@ -291,8 +291,7 @@ export class Kanban {
 
 Proposed by ${who}${parent ? `, while on "${parent.title}"` : ""}. Accepted ${by === "judge" ? "by the dispatcher's judge" : "by the person"}: ${reason}`;
     const project = p.project && this.store.projects().some((x) => x.key === p.project) ? p.project : null;
-    const c = this.store.create({ title: p.title, prompt, project, priority: parent?.priority ?? 1, column: "todo", launch: "thread" });
-    if (p.factors) this.store.update(c.id, { factors: p.factors });
+    const c = this.store.create({ title: p.title, prompt, project, priority: parent?.priority ?? 1, column: "todo", launch: "thread", ...(p.factors ? { factors: p.factors } : {}) });
     this.log(`${p.id} → card ${c.id} (${c.title.slice(0, 80)})`);
     return c.id;
   }
