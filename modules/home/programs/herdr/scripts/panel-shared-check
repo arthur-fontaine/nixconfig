@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Is the side panel one state for every space (k51)? On the sandbox (scripts/sandbox up first):
+# opened on space A it shows on B, closed on B it is closed on A, and which panel is the same.
+# Read from Herdr's own layout state (layouts/.state/<layout>.json), after each switch has settled.
+#   panel-shared-check
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+S=$here/sandbox
+root=${HERDR_SANDBOX:-/tmp/herdr-sandbox}; root=$(cd "$root" && pwd -P)
+work=$root/panel-shared; mkdir -p "$work"
+state() { jq -c '.nodes | {hidden: (.panel.hidden // false), active: (.["panel-body"].active // null)}' "$root/home/layouts/.state/$("$S" app status | jq -r .layout).json"; }
+space_of() { "$S" app ls | jq -r --arg n "$1" '.spaces[] | select(.name == $n) | .id' | head -1; }
+for n in k51-a k51-b; do [ -n "$(space_of $n)" ] || "$S" do space.new --name $n --folder "$work" >/dev/null; done
+a=$(space_of k51-a); b=$(space_of k51-b)
+# Past my-tabs' old restore window (1 s), so a per-space restore would have landed.
+settle() { sleep 2; }
+fails=0
+expect() {
+  local got; got=$(state)
+  if [ "$got" = "$2" ]; then echo "  PASS $1 $got"; else echo "  FAIL $1 want $2, got $got"; fails=$((fails + 1)); fi
+}
+"$S" do space.select --id "$a" >/dev/null; settle
+"$S" do layout.select --stack panel-body --child info >/dev/null; "$S" do layout.show --id panel >/dev/null; settle
+expect "opened on A" '{"hidden":false,"active":"info"}'
+"$S" do space.select --id "$b" >/dev/null; settle
+expect "then on B" '{"hidden":false,"active":"info"}'
+"$S" do layout.select --stack panel-body --child files >/dev/null; settle
+"$S" do space.select --id "$a" >/dev/null; settle
+expect "files on B, then A" '{"hidden":false,"active":"files"}'
+"$S" do space.select --id "$b" >/dev/null; settle
+"$S" do layout.hide --id panel >/dev/null; settle
+expect "closed on B" '{"hidden":true,"active":"files"}'
+"$S" do space.select --id "$a" >/dev/null; settle
+expect "then on A" '{"hidden":true,"active":"files"}'
+[ $fails -eq 0 ] && echo "panel shared: ok" || { echo "panel shared: $fails failed"; exit 1; }
