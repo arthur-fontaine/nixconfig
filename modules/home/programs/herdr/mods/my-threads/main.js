@@ -450,10 +450,9 @@ export default class Sidebar extends View {
   }
 
   // The Dispatcher row, first (O11): it turns what you ask into threads, drawn as a project row was.
-  // In its island (k49) it fills the island's inside, rounded as the island is less its padding.
-  homeRow(t, radius = 6) {
+  homeRow(t) {
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
-    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(radius).cursor_pointer()
+    return this.hoverable("dispatcher", h_flex().h(28).px(10).gap(8).items_center().rounded(6).cursor_pointer()
       .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
       .tooltip("The dispatcher: a Pi in ~/.herdr/dispatcher that turns what you ask into threads")
       .on_click((_e, cx) => this.openHome(cx))
@@ -635,12 +634,13 @@ export default class Sidebar extends View {
       }));
   }
 
-  // The Dispatcher island: the row, or on the rail its mark alone, its status as the rail's dot.
+  // The Dispatcher island: the row on the list's edges (px 6), so its mark and name line up with
+  // the rows under it; on the rail its mark alone, its status as the rail's dot.
   dispatcherIsland(t) {
-    if (!narrow()) return div().size_full().bg(t.chrome).child(this.homeRow(t, 9));
+    if (!narrow()) return div().size_full().bg(t.chrome).px(6).child(this.homeRow(t));
     const p = this.homePane(), on = Boolean(p && focused()?.terminal === p.terminal);
     return h_flex().size_full().bg(t.chrome).items_center().justify_center()
-      .child(h_flex().id("dispatcher").size(28).rounded(9).items_center().justify_center().relative().cursor_pointer()
+      .child(h_flex().id("dispatcher").size(28).rounded(6).items_center().justify_center().relative().cursor_pointer()
         .tooltip("Dispatcher")
         .when(on, (e) => e.bg(t.selected)).when(!on, (e) => e.hover((x) => x.bg(t.hover)).active((x) => x.bg(t.selected)))
         .on_click((_e, cx) => this.openHome(cx))

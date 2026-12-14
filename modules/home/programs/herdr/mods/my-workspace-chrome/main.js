@@ -53,7 +53,10 @@ export default class Head extends View {
         .child(settings)
         .when(!collapsed, (el) => el.child(this.button("machine", "server", "Add machine", () => run("mod.open", { name: "machine-add" }))));
     }
-    return h_flex().size_full().when(!props()?.onWell, (el) => el.bg(t.chrome)).pl(collapsed ? 6 : 12).pr(6).items_center()
+    // On the well the island's inset (border 1 + padding 5) is the head's own: the toggle stays
+    // over the list's buttons.
+    const well = Boolean(props()?.onWell);
+    return h_flex().size_full().when(!well, (el) => el.bg(t.chrome)).pl(collapsed ? 6 : 12).pr(well ? 12 : 6).items_center()
       .when(mac && !window()?.fullscreen && !collapsed, (el) => el.pl(76))
       .child(div().flex_1())
       // On the macOS rail the traffic lights fill the row: the tab bar shows the toggle (my-tabs).
