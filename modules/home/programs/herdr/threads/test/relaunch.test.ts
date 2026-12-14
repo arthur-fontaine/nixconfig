@@ -159,6 +159,21 @@ test("open: an In progress card whose tab came back as a bare shell resumes its 
   } finally { await done(); }
 });
 
+test("open: a new tab Herdr hasn't registered yet is focused once it is", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    await started(k, c.id, "t1");
+    h.running.set("t1", false);
+    let refused = 0;
+    const focus = (k as any).threads.focus;
+    (k as any).threads.focus = async (t: string) => { if (refused++ < 2) throw new Error(`no running terminal "${t}"`); return focus(t); };
+    await k.open(c.id);
+    assert.deepEqual(h.focused, ["t2"]);
+  } finally { await done(); }
+});
+
 test("open: a running thread is only shown; a failure leaves the card in progress", async () => {
   const { k, h, done } = setup();
   try {

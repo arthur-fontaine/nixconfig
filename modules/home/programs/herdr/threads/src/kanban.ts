@@ -170,8 +170,17 @@ export class Kanban {
       const taken = new Set(this.store.cards().filter((x) => x.id !== id && x.thread).map((x) => x.thread!.slug));
       const r = await startThread(c, project, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log, reopen: true });
       if (this.store.get(id)) this.store.patch(id, { thread: r.ref });
-      // A resumed tab opens in the background (host.open); the click asked to see it.
-      if (r.how !== "focused") await this.threads.focus(r.ref.terminal).catch((e) => this.log(`${id}: ${(e as Error).message}`));
+      // A resumed tab opens in the background (host.open); the click asked to see it. Herdr
+      // answers "no running terminal" until the new tab's terminal is registered: tried again.
+      if (r.how !== "focused") {
+        for (let i = 0; ; i++) {
+          try { await this.threads.focus(r.ref.terminal); break; }
+          catch (e) {
+            if (i >= 9) { this.log(`${id}: ${(e as Error).message}`); break; }
+            await new Promise((ok) => setTimeout(ok, 300));
+          }
+        }
+      }
       this.log(`${id} → thread ${r.ref.slug} ${r.how} in ${r.ref.terminal} (opened)`);
       return r;
     })();
