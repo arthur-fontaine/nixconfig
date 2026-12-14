@@ -669,9 +669,14 @@ export default class Sidebar extends View {
       // At the top of its own island (k49) the filter sits as far from the top as from the sides,
       // out of the island's corner.
       .child(h_flex().flex_none().px(6).pb(8).when(ownIsland(), (e) => e.pt(6)).gap(8).items_center()
-        .child(h_flex().id("filter").tooltip("Filter ⌘⇧F").flex_1().h(28).pl(10).pr(8).gap(7).items_center().rounded(6).bg(t.background)
-          .border_1().border_color(this.typing ? (t.ring ?? t.accent) : t.border)
-          .when(!this.typing, (e) => e.hover((x) => x.border_color(t.input)))
+        // In its island (k49), an islands field: no hairline, the status track's fill and radius
+        // under it, the ring only on focus.
+        .child(h_flex().id("filter").tooltip("Filter ⌘⇧F").flex_1().h(28).pl(10).pr(8).gap(7).items_center()
+          .when(ownIsland(), (e) => e.rounded(8).bg(this.typing ? t.background : t.raised).border_1()
+            .border_color(this.typing ? (t.ring ?? t.accent) : t.raised)
+            .when(!this.typing, (x) => x.hover((y) => y.bg(t.hover).border_color(t.hover))))
+          .when(!ownIsland(), (e) => e.rounded(6).bg(t.background).border_1().border_color(this.typing ? (t.ring ?? t.accent) : t.border)
+            .when(!this.typing, (x) => x.hover((y) => y.border_color(t.input))))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_key_down((e, cx) => this.filterKey(e, cx))
           .child(svg(ICON("search")).size(13).flex_none().text_color(this.typing || filled ? t.muted : t.dim))
