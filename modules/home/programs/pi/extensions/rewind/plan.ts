@@ -60,7 +60,7 @@ export function fileChangesOf(value: unknown): FileChanges | undefined {
 }
 
 // Each bash call's or codemode script's recorded changes, by tool call id: from the tool results and
-// from bash-changes' entries for calls detached to the background.
+// from bash-changes' entries for calls older sessions detached to the background.
 export function bashChanges(entries: readonly Entry[]): Map<string, FileChanges> {
 	const out = new Map<string, FileChanges>();
 	for (const entry of entries) {

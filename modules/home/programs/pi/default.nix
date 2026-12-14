@@ -227,7 +227,8 @@ let
     mentions = withShared "mentions" ./extensions/mentions "";
     # Claude Code's /rename, renaming again when the task changes: the @ names above.
     session-name = sessionName;
-    # Ctrl+B or `background: true` sends a bash call to the background.
+    # bash's `background: true` runs the command as an hc child of the session, which Herdr
+    # shows under the thread like a worker and whose exit note wakes the model.
     background-tools = ./extensions/background-tools;
     # Claude Haiku suggests how to continue the prompt, as dim text Tab inserts.
     input-autocomplete = ./extensions/input-autocomplete;
@@ -277,15 +278,13 @@ let
   piVoice = import ./voice.nix { inherit pkgs lib; };
   # Pi loads the folder's extensions in directory order, unsorted, and each tool renderer
   # wraps those of the extensions loaded after it. A manifest fixes the order: these first,
-  # so that what they add to a row (auto-mode's note, background-tools' detached rows,
-  # bash-changes' diff, syntax-highlighting's colors, image-view's images) goes on
+  # so that what they add to a row (auto-mode's note, bash-changes' diff, syntax-highlighting's colors, image-view's images) goes on
   # compact-tools' Claude-style rows, then the rest by name. One loaded after compact-tools
   # would hand it its own view of the row, which compact-tools shows once opened.
   wrappersOfCompactTools = [
     # First, so it fades the whole row, what the others add included.
     "tool-rows-faint"
     "auto-mode"
-    "background-tools"
     "bash-changes"
     "syntax-highlighting"
     "image-view"

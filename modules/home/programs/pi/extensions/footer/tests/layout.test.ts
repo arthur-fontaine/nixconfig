@@ -96,7 +96,6 @@ test("cost on API billing only, once something was spent", () => {
 
 const statuses: [string, string][] = [
 	["zz-other", "goal: ship it"],
-	["background-tools", fg("muted", "3 commands in background")],
 	["cache-timer", fg("warning", "cache expires in 3 min")],
 	["remote-control", fg("warning", "remote control offline")],
 	["cache-warmer", fg("dim", "keeping cache warm")],
@@ -106,7 +105,7 @@ const statuses: [string, string][] = [
 test("line 2 orders the statuses, the footer's own items between them, unknown ones last", () => {
 	assert.equal(
 		lines(state({ statuses, contextPercent: 84, cost: 0.04, model: undefined, thinking: undefined }), 200)[1],
-		"auto mode   remote control offline   context 84% full   cache expires in 3 min   keeping cache warm   3 commands in background   $0.04 so far   goal: ship it",
+		"auto mode   remote control offline   context 84% full   cache expires in 3 min   keeping cache warm   $0.04 so far   goal: ship it",
 	);
 });
 
@@ -146,20 +145,20 @@ test("narrow line 2 drops thinking, model, cost, `remote control on`, then `auto
 		statuses: [
 			["auto-mode", fg("dim", "auto mode")],
 			["remote-control", fg("dim", "remote control on")],
-			["background-tools", fg("muted", "1 command in background")],
+			["cache-warmer", fg("muted", "cache kept warm for 1 h")],
 		],
 		contextPercent: 93,
 		cost: 1.5,
 	});
-	const all = "auto mode   remote control on   context 93% full   1 command in background   $1.50 so far";
+	const all = "auto mode   remote control on   context 93% full   cache kept warm for 1 h   $1.50 so far";
 	assert.equal(lines(s, all.length + 2 + 30)[1], `${all}  claude-opus-5-5  high thinking`);
 	assert.equal(lines(s, all.length + 2 + 29)[1], `${all}${" ".repeat(16)}claude-opus-5-5`);
 	assert.equal(lines(s, all.length + 2 + 14)[1], all);
-	assert.equal(lines(s, all.length - 1)[1], "auto mode   remote control on   context 93% full   1 command in background");
-	assert.equal(lines(s, 70)[1], "auto mode   context 93% full   1 command in background");
-	assert.equal(lines(s, 50)[1], "context 93% full   1 command in background");
+	assert.equal(lines(s, all.length - 1)[1], "auto mode   remote control on   context 93% full   cache kept warm for 1 h");
+	assert.equal(lines(s, 70)[1], "auto mode   context 93% full   cache kept warm for 1 h");
+	assert.equal(lines(s, 50)[1], "context 93% full   cache kept warm for 1 h");
 	// What's never dropped is cut at the end as a last resort.
-	assert.equal(lines(s, 30)[1], "context 93% full   1 command …");
+	assert.equal(lines(s, 30)[1], "context 93% full   cache kept…");
 });
 
 test("warnings, `checking` and `auto mode off` are never dropped", () => {

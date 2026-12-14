@@ -34,8 +34,7 @@ const VIEWED = new Set([
 	"file_upload",
 	"scroll",
 ]);
-// Checked free in Pi's keybindings, the other extensions' (background-tools has
-// ctrl+b) and Herdr's keys.
+// Checked free in Pi's keybindings, the other extensions' and Herdr's keys.
 export const VIDEO_KEY = "ctrl+alt+b";
 const LINGER_MS = 4000;
 // Each screenshot hides the extension's orange glow, captures, then shows it again; when

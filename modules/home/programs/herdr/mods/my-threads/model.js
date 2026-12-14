@@ -75,6 +75,13 @@ export function threadTopSessions(sessions, terminals) {
 // A session's workers: the live terminals it started with hc.
 export const threadWorkers = (terminals, address) => terminals.filter((x) => x.state === "live" && x.parent === address);
 
+// A command Pi runs with bash's `background: true` (its background-tools extension), not an agent.
+export const threadIsCommand = (x) => Array.isArray(x?.argv) && x.argv[0] === "/usr/bin/env" && x.argv[1] === "PI_SHELL_ENV=background";
+
+// A worker row's state mark: an agent's own report; a background command reports none, and a
+// live one is running.
+export const threadWorkerStatus = (x) => (threadIsCommand(x) ? "working" : ["working", "blocked", "done"].includes(x.status) ? x.status : null);
+
 // The worktree a folder is in: the deepest one holding it (worktrees nest: a bare clone's
 // container holds its linked worktrees). worktrees: [{ on, path }]; null when none does.
 export function threadWorktreeOf(worktrees, on, dir) {

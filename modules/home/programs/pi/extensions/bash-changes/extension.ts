@@ -21,27 +21,17 @@ export function settingsFrom(raw: unknown): Settings {
 	};
 }
 
-// background-tools hands Pi a placeholder result when it detaches a bash call
-// and reports the real end on this channel; Pi runs no tool_result for it.
-const BACKGROUND_CHANNEL = "background-tools";
+// Entries older sessions saved for calls detached to the background, whose result couldn't carry them.
 const ENTRY_TYPE = "bash-changes";
 const WATCHED = new Set(["bash", "codemode"]);
 
-type Pending = { window: Promise<Window | undefined>; overlapping: boolean; detached: boolean };
-type BackgroundEvent = { type?: string; toolCallId?: string };
+type Pending = { window: Promise<Window | undefined>; overlapping: boolean };
 type Entry = { type?: string; customType?: string; data?: { toolCallId?: unknown; fileChanges?: unknown } };
-
-const isPlaceholder = (details: unknown) => {
-	const background = (details as { background?: unknown } | undefined)?.background;
-	return typeof background === "object" && background !== null;
-};
 
 export type ChangesSource = {
 	view(): ViewSettings;
-	// Changes recorded outside the result's details, for detached calls.
+	// Changes recorded outside the result's details, for calls older sessions detached.
 	saved(toolCallId: string): FileChanges | undefined;
-	// The row of a call whose changes are still to come, to repaint when they do.
-	watch(toolCallId: string, repaint: () => void): void;
 };
 
 export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new Snapshots()) {
@@ -50,9 +40,7 @@ export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new 
 	const running = new Set<string>();
 	// Bash calls and scripts snapshotted before running and not yet closed.
 	const pending = new Map<string, Pending>();
-	// Changes of detached calls, saved as session entries since their result can't carry them.
 	let saved = new Map<string, FileChanges>();
-	const repaints = new Map<string, () => void>();
 
 	const discard = (toolCallId: string) => {
 		const call = pending.get(toolCallId);
@@ -88,7 +76,6 @@ export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new 
 	pi.on("session_shutdown", async () => {
 		for (const id of [...pending.keys()]) discard(id);
 		running.clear();
-		repaints.clear();
 		await snapshots.dispose();
 	});
 
@@ -101,9 +88,8 @@ export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new 
 	pi.on("tool_execution_end", async (event) => {
 		running.delete(event.toolCallId);
 		// tool_result always comes first, so a window still here belongs to a call
-		// that never ran (blocked by another tool_call handler, invalid, aborted),
-		// unless the call went on in the background.
-		if (!pending.get(event.toolCallId)?.detached) discard(event.toolCallId);
+		// that never ran (blocked by another tool_call handler, invalid, aborted).
+		discard(event.toolCallId);
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
@@ -112,17 +98,13 @@ export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new 
 		const overlapping = [...running, ...pending.keys()].some((id) => id !== event.toolCallId);
 		// A tool_call handler that throws blocks the call; a failed snapshot only loses the record.
 		const window = snapshots.open(ctx.cwd).catch(() => undefined);
-		pending.set(event.toolCallId, { window, overlapping, detached: false });
+		pending.set(event.toolCallId, { window, overlapping });
 		await window;
 	});
 
 	pi.on("tool_result", async (event) => {
 		const call = pending.get(event.toolCallId);
 		if (!call) return;
-		if (call.detached || isPlaceholder(event.details)) {
-			call.detached = true;
-			return;
-		}
 		const changes = await close(event.toolCallId);
 		if (!changes) return;
 		const details = event.details as unknown;
@@ -131,28 +113,9 @@ export function bashChanges(pi: ExtensionAPI, deps: RenderDeps, snapshots = new 
 		return { details: { ...(details as object | undefined), fileChanges: changes } };
 	});
 
-	pi.events.on(BACKGROUND_CHANNEL, (data) => {
-		const { type, toolCallId } = data as BackgroundEvent;
-		const call = toolCallId === undefined ? undefined : pending.get(toolCallId);
-		if (!call || !toolCallId) return;
-		if (type === "detach") call.detached = true;
-		// A detached call can end before Pi has even taken its placeholder.
-		if (type !== "end" || !call.detached) return;
-		void close(toolCallId).then((changes) => {
-			if (!changes) return;
-			pi.appendEntry(ENTRY_TYPE, { toolCallId, fileChanges: changes });
-			saved.set(toolCallId, changes);
-			repaints.get(toolCallId)?.();
-			repaints.delete(toolCallId);
-		});
-	});
-
 	const source: ChangesSource = {
 		view: () => settings.view,
 		saved: (toolCallId) => saved.get(toolCallId),
-		watch: (toolCallId, repaint) => {
-			if (pending.get(toolCallId)?.detached) repaints.set(toolCallId, repaint);
-		},
 	};
 	pi.registerToolRenderer((toolName, next) => (WATCHED.has(toolName) ? withChanges(next(), source, deps) : next()));
 }
@@ -165,7 +128,6 @@ export function withChanges(inner: ToolRenderers | undefined, source: ChangesSou
 			const own = context.lastComponent instanceof ChangesView ? context.lastComponent : undefined;
 			const innerContext = own ? { ...context, lastComponent: own.base } : context;
 			const base = inner?.renderResult ? inner.renderResult(result, options, theme, innerContext) : textResult(result, theme, deps);
-			source.watch(context.toolCallId, context.invalidate);
 			const changes = options.isPartial ? undefined : (fileChangesOf(result.details) ?? source.saved(context.toolCallId));
 			if (!changes) return base;
 			if (own) {

@@ -105,40 +105,14 @@ test("a call still running when its result comes keeps its window until then; ot
 	await emit("session_shutdown", {});
 });
 
-test("a call detached by background-tools is recorded when it ends, as a session entry its row reads", async () => {
-	const { root, emit, broadcast, entries, resolvers, copies } = await setup();
-	const placeholder = { content: [{ type: "text", text: "running in the background" }], details: { background: { startedAt: 1 } } };
-	await emit("tool_execution_start", { toolCallId: "bg", toolName: "bash", args: {} });
-	await emit("tool_call", { toolCallId: "bg", toolName: "bash", input: {} }, root);
-	broadcast("background-tools", { type: "detach", toolCallId: "bg", toolName: "bash", startedAt: 1 });
-	await writeFile(join(root, "a.txt"), "before the placeholder\n");
-	assert.equal(await emit("tool_result", { toolCallId: "bg", toolName: "bash", input: {}, ...placeholder, isError: false }), undefined);
-	await emit("tool_execution_end", { toolCallId: "bg", toolName: "bash", result: placeholder, isError: false });
-	assert.equal((await copies()).length, 1);
-
-	let repainted = 0;
-	const renderers = resolvers[0]!("bash", () => ({ renderResult: () => ({ render: () => ["final"], invalidate() {} }) }))!;
-	const render = () =>
-		renderers.renderResult!({ content: [], details: undefined }, { expanded: false, isPartial: false }, { fg: (_: string, text: string) => text } as never, {
-			toolCallId: "bg",
-			lastComponent: undefined,
-			invalidate: () => repainted++,
-		} as never);
-	assert.deepEqual(render().render(80), ["final"]);
-
-	await writeFile(join(root, "b.txt"), "after it\n");
-	broadcast("background-tools", { type: "end", toolCallId: "bg", result: {}, isError: false, stopped: false });
-	for (let i = 0; i < 100 && !entries.length; i++) await new Promise((resolve) => setTimeout(resolve, 20));
-	assert.equal(entries[0]?.customType, "bash-changes");
-	const data = entries[0]!.data as { toolCallId: string; fileChanges: FileChanges };
-	assert.equal(data.toolCallId, "bg");
-	assert.deepEqual(data.fileChanges.files.map((file) => file.path), ["a.txt", "b.txt"]);
-	assert.equal(repainted, 1);
-	assert.ok(render().render(80).includes("Changed a.txt, b.txt · Added 2 lines, removed 1 line"));
-	assert.deepEqual(await copies(), []);
+test("entries older sessions saved for detached calls are read back on resume", async () => {
+	const { root, emit } = await setup();
+	const made = await bash(emit, root, "fg", async () => {
+		await writeFile(join(root, "a.txt"), "b\n");
+		await writeFile(join(root, "b.txt"), "b\n");
+	});
 	await emit("session_shutdown", {});
-
-	// A resumed session finds them on its branch.
+	const data = { toolCallId: "bg", fileChanges: made!.details.fileChanges };
 	const resumed = fakePi({}, [{ type: "custom", customType: "bash-changes", data }]);
 	bashChanges(resumed.pi, deps);
 	await resumed.emit("session_start", {});
@@ -148,7 +122,7 @@ test("a call detached by background-tools is recorded when it ends, as a session
 		lastComponent: undefined,
 		invalidate() {},
 	} as never);
-	assert.equal(lines.render(80)[1], "Changed a.txt, b.txt · Added 2 lines, removed 1 line");
+	assert.match(lines.render(80)[1] ?? "", /^Changed a\.txt, b\.txt/);
 });
 
 test("a codemode script's changes, its nested edits and commands included, go on the script's result", async () => {

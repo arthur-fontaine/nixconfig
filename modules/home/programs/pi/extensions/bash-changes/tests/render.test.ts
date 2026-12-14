@@ -122,7 +122,7 @@ test("git's quoted and unquoted headers name the file", () => {
 });
 
 type ToolRenderContext = Parameters<NonNullable<ToolRenderers["renderResult"]>>[3];
-const source: ChangesSource = { view: () => DEFAULT_VIEW, saved: () => undefined, watch() {} };
+const source: ChangesSource = { view: () => DEFAULT_VIEW, saved: () => undefined };
 const options = (expanded: boolean, isPartial = false): ToolRenderResultOptions => ({ expanded, isPartial });
 const context = (lastComponent: Component | undefined) => ({ lastComponent }) as ToolRenderContext;
 const lines = (...text: string[]): Component => ({ render: () => text, invalidate() {} });
@@ -170,13 +170,11 @@ test("results without changes are the inner renderer's alone", () => {
 	assert.deepEqual(fallback.renderResult!({ content: [{ type: "text", text: "hi" }], details: undefined }, options(true), paint as never, context(undefined)).render(80), ["", "hi"]);
 });
 
-test("a detached call's changes come from the saved entries, and its row is repainted when they arrive", () => {
+test("a call an older session detached takes its changes from the saved entries", () => {
 	const saved = new Map<string, FileChanges>();
-	const repaints: string[] = [];
-	const renderers = withChanges({ renderResult: () => lines("final output") }, { ...source, saved: (id) => saved.get(id), watch: (id) => repaints.push(id) }, deps);
+	const renderers = withChanges({ renderResult: () => lines("final output") }, { ...source, saved: (id) => saved.get(id) }, deps);
 	const render = () => renderers.renderResult!({ content: [], details: {} }, options(false), paint as never, { lastComponent: undefined, toolCallId: "bg", invalidate() {} } as never);
 	assert.deepEqual(render().render(80), ["final output"]);
-	assert.deepEqual(repaints, ["bg"]);
 	saved.set("bg", changes);
 	assert.equal(render().render(80)[2], "Changed notes.md, a.ts · Added 4 lines, removed 1 line");
 });

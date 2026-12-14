@@ -92,7 +92,7 @@ every piece.
 | Calls made from a script (Workflow) | Pi `codemode` is classified on its input like any tool; each tool call its script makes is checked again (fast paths, then the classifier with the script call as the last history entry) | Not exact: Claude Code's script calls are handled by its server-side classifier path. Checking each nested call is the fail-safe choice and costs more calls. |
 | Permission rules (`allow`/`deny`/`ask`), plan mode, safety checks with `classifierApprovable: false`, sandbox, server-side classifier, Slack/email/projects, Chrome/computer use, sub-agent hand-back review, telemetry | Not ported | No Pi counterpart, or outside a local CLI session (SPEC.md §6). |
 | "Checking" notice after 4 s | Footer `auto mode: checking` at once | Simplified. |
-| Dim `Allowed by auto mode` line under a successful result the classifier allowed (not fast paths, not a person's answer, not errors, not `Agent`; the no-relevant-input allow included) | Same calls (`render.ts`, `note.ts`): the verdict is kept per call id and as `details.autoMode` on the result; any renderer chain (Pi's, bash-changes, syntax-highlighting, background-tools, image-view) is wrapped and the note goes on bash's `Took Xs` line, two spaces after it, else as the last line after a blank one | Not exact: Claude Code puts it on its own line and forgets it on resume; here it stays on resume because Pi has no separate note line to keep it beside. `details` never reaches the model. A tool registered without a result renderer (some extension tools; not bash, read, edit, write or MCP tools, which have one) gets no note: Pi draws those results with its own fallback, which it doesn't export, and adding a renderer would replace it for every call. |
+| Dim `Allowed by auto mode` line under a successful result the classifier allowed (not fast paths, not a person's answer, not errors, not `Agent`; the no-relevant-input allow included) | Same calls (`render.ts`, `note.ts`): the verdict is kept per call id and as `details.autoMode` on the result; any renderer chain (Pi's, bash-changes, syntax-highlighting, image-view) is wrapped and the note goes on bash's `Took Xs` line, two spaces after it, else as the last line after a blank one | Not exact: Claude Code puts it on its own line and forgets it on resume; here it stays on resume because Pi has no separate note line to keep it beside. `details` never reaches the model. A tool registered without a result renderer (some extension tools; not bash, read, edit, write or MCP tools, which have one) gets no note: Pi draws those results with its own fallback, which it doesn't export, and adding a renderer would replace it for every call. |
 | Opt-in dialog (`skipAutoPermissionPrompt`) | None: loading the extension is the opt-in | — |
 
 ## Tests
@@ -126,7 +126,7 @@ path is covered by the tests.
 
 The row note was checked in a scratch Pi 1.4.0 TUI with the classifier
 replaced by a scripted `claude-code` provider: on allowed bash and write rows,
-not on a blocked one, after a resume, for a call detached with Ctrl+B, and with
+not on a blocked one, after a resume, for a call detached with Ctrl+B (since removed), and with
 auto-mode loaded both before and after bash-changes, syntax-highlighting and
-background-tools; on a tool with its own result renderer but not on one
+background-tools (then a renderer too); on a tool with its own result renderer but not on one
 without, whose rows came out byte for byte as without auto-mode.

@@ -37,6 +37,8 @@ written to cache, plus brief and report).
   to answer one; stop the ones that are done.
 - **Stop every worker before `review`** (`hc kill <t>` for each child `hc ls` still shows):
   the registry refuses a review while one is alive, since its exit note would wake you after.
+  Commands you ran with bash's `background: true` are children too: stop them as well. They
+  don't count toward the 2 workers.
 
 **A different task turns up**, too different from yours to fold in (another area, work of its
 own, its own branch): propose a thread rather than doing it. Not for a step of your own task,

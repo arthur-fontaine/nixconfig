@@ -31,7 +31,7 @@
 
 - Between edits: typecheck, lint, and the tests of the files you changed.
 - Before reporting a change as done, see it work once, after the last edit, where it really runs: device, server, browser, real command. Tests and simulators don't prove it; recipes in the `run-and-verify` skill. If you can't reach it, say what isn't verified.
-- Run builds, test suites and device runs in the background (`tools.bash({ command, background: true })`). A background call wakes you when it ends: keep working, don't poll or sleep.
+- Run builds, test suites and device runs in the background (`tools.bash({ command, background: true })`): the command runs as an hc terminal, a child of your session in Herdr. Its exit note wakes you: keep working, don't poll or sleep. `hc read <t>` shows its output, `hc kill <t>` stops it, `hc rm <t>` once you're done with it.
 - Don't re-run a check that passed if no file changed since. If one fails twice the same way with no code change in between, stop retrying and tell me.
 - An agent you hand work to runs the between-edits checks; the real run is yours, after its work is merged.
 - A bug: find its cause before changing code (`systematic-debugging` skill), including the known issue on the web (`web_search`, `web_fetch`). Revert a fix that didn't work instead of stacking the next one on it.

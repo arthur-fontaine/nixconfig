@@ -93,8 +93,7 @@ export default function (pi: ExtensionAPI) {
 	let checking = 0;
 	let queue: Promise<unknown> = Promise.resolve();
 	let system: { key: string; text: string } | undefined;
-	// Calls the classifier allowed, for their rows' "Allowed by auto mode". Also kept apart from
-	// the result's details because background-tools draws a detached call from its own record.
+	// Calls the classifier allowed, for their rows' "Allowed by auto mode".
 	const allowedCalls = new Set<string>();
 	// Calls the classifier has seen, which stand alone in later transcripts (transcriptBlocks).
 	const classifiedCalls = new Set<string>();

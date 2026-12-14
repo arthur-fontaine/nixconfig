@@ -11,7 +11,7 @@ import { folderLabels, folderOf } from "../_lib/folder.js";
 import { attentionRegistry } from "../_lib/attention.js";
 import { convBusy } from "../../conventions/status.js";
 import { apiBase, COLUMNS, ago, waitLabel, livePending, spacedCode } from "../_lib/cards.js";
-import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "./model.js";
+import { THREAD_STATUSES, threadBarWidths, threadBuckets, threadDispatcherCommands, threadIsAgent, threadIsDispatcher, threadTopSessions, threadWorkers, threadIsCommand, threadWorkerStatus, threadMatches, threadSubLabel, threadFocus, threadIdle, threadIdleCommands, threadParseWorktrees, threadParseBranchDates, threadProposalDecision, threadProposalGestures, threadProposalCommand, threadCardGestures, threadCardCommand, threadCardOpens, threadIsQuick, threadQuickState, threadQuickGestures, threadQuickCommand } from "./model.js";
 
 const ICON = (n) => `mods/my-workspace-chrome/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for rows with no program at hand (workers).
@@ -594,17 +594,20 @@ export default class Sidebar extends View {
   }
 
   // A worker hc started: a click peeks at it. Its mark under its session's title (pl 32), as the
-  // old tree put a tab under its worktree's name; the tree's 28 px row.
+  // old tree put a tab under its worktree's name; the tree's 28 px row. A background command
+  // (bash's `background: true`) is one too, with Stop on hover.
   workerRow(x, state, t) {
-    const status = ["working", "blocked", "done"].includes(x.status) ? x.status : null;
-    return this.focusBg(h_flex().id(`worker-${x.address}`).h(28).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
+    const status = threadWorkerStatus(x), id = `worker-${x.address}`;
+    const stop = threadIsCommand(x) && this.hovered === id;
+    return this.hoverable(id, this.focusBg(h_flex().h(28).pl(32).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
       .text_size(12.5).text_color(state ? t.foreground : t.muted).hover((e) => e.text_color(t.foreground)), state, t)
       .tooltip(`Peek at ${x.name ?? x.address}`)
       .on_click(() => run("terminal.peek", { terminal: x.address }))
       // hc leaves `agent` empty for a worker it started: Pi is known by its command too.
       .child(this.picture({ app: x.agent === "pi" || base(String(x.argv?.[0] ?? "")) === "pi" ? "pi" : null, program: null }, t, 12))
       .child(div().flex_1().min_w(0).truncate().child(x.name ?? x.address))
-      .when(Boolean(this.status(t, status)), (e) => e.child(this.status(t, status)));
+      .when(stop, (e) => e.child(this.small(`stop-${x.address}`, "square", "Stop", () => run("terminal.kill", { terminal: x.address }), t)))
+      .when(!stop && Boolean(this.status(t, status)), (e) => e.child(this.status(t, status))));
   }
 
   // What the list shows: the picked status's rows, filtered, each with its folder's label.
