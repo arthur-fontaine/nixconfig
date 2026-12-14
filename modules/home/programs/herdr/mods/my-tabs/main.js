@@ -31,7 +31,9 @@ export default class Tabs extends View {
     this.hovered = null;
     this.slot = null; // while dragging: the gap it would land in, 0..n
     this.ghostX = null; // while dragging: the pointer's x in the bar, where the ghost tab is drawn
-    this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    // The side panel is one state for every space: the layout's, which Herdr keeps. The per-space
+    // choices the shipped mod stored are dropped.
+    localStorage.removeItem("panels");
   }
 
   // Back from hidden, or from the rail to the width it had (my-workspace-chrome saved it).
@@ -49,34 +51,6 @@ export default class Tabs extends View {
       at = { x: Math.max(8, Math.min(m.x - 8, v.width - 360 - 12)), y: Math.max(8, Math.min(m.y + 12, v.height - height - 8)) };
     } catch {}
     openOverlay({ mod: "my-launcher", kind: "popup", width: 360, height, at, props: { space: spaces().find((s) => s.active)?.id, level: 2 } });
-  }
-
-  // The side panel is remembered per space: switching shows that space's choice
-  // (closed if it never had one), and opening or closing it records it.
-  syncPanel(space, panel, body, enabled) {
-    if (!space || !panel) return;
-    const now = panel.hidden ? null : body?.active ?? null;
-    if (space.id !== this.space) {
-      const first = this.space === undefined;
-      this.space = space.id; this.pending = null;
-      if (!(first && !(space.id in this.panels))) {
-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
-        if (want !== now) {
-          this.pending = { want, until: Date.now() + 1000 };
-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
-          else run("layout.hide", { id: "panel" });
-          return;
-        }
-      }
-    }
-    // Until the restore lands (or something else won), the old state isn't a choice.
-    if (this.pending) {
-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
-      this.pending = null;
-    }
-    if (this.panels[space.id] === now) return;
-    this.panels[space.id] = now;
-    localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
   render() {
@@ -166,7 +140,6 @@ export default class Tabs extends View {
       : 8;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes", "info"];
-    this.syncPanel(space, panel, body, enabled);
     // Icon toggles; the shown panel's is on.
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
