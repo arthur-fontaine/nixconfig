@@ -167,11 +167,11 @@ export class Store {
   update(id: string, input: CardInput): Card {
     const c = this.must(id);
     const { column, factors, ...fields } = this.validate(input, false);
-    // ramGB, after and when only hold a card back before it starts: on a started card they would
-    // be kept and do nothing. exclusive still counts while it runs (holder()).
-    const late = factors && c.column === "in_progress" && (column ?? c.column) === "in_progress"
-      ? (["ramGB", "after", "when"] as const).filter((k) => factors[k] !== undefined) : [];
-    if (late.length) throw new StoreError(`${c.id} has already started: ${late.join(", ")} only hold a card back before it starts. Give them when creating it (herdr-threads add … --after …), or move it back to To-do first`, 409);
+    // after and when only hold a card back before it starts: on a started card they would be
+    // kept and do nothing (k53). Clearing them is fine; exclusive still counts while it runs
+    // (holder()), and the dialog may send ramGB, which only matters back in To-do.
+    const late = factors && c.column === "in_progress" ? (["after", "when"] as const).filter((k) => factors[k]?.length) : [];
+    if (late.length) throw new StoreError(`${c.id} has already started: ${late.join(" and ")} only hold a card back before it starts. Give them when creating it (herdr-threads add … --after …), or move it back to To-do first`, 409);
     Object.assign(c, fields, { updatedAt: this.now() });
     if (factors) c.factors = { ...NO_FACTORS, ...c.factors, ...factors };
     if (column && column !== c.column) this.move(id, column);

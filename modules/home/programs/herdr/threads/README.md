@@ -174,8 +174,8 @@ or the card dialog (or `PATCH`, `update_card`, `herdr-threads set`) sets `factor
 name works, the dialog offers the ones above), `factors.after` (card ids) and `factors.when` (5
 sentences at most). The dialog doesn't edit `after` and `when` yet. The scheduler uses them at
 its next pass, which the edit triggers. A To-do card may start at that very pass, so give its factors when creating it: once it is In
-progress, `ramGB`, `after` and `when` are refused (409, they would hold nothing back), and only
-`exclusive` still changes (a running card holds it). A state file from when Sonnet estimated cards and a
+progress, a non-empty `after` or `when` is refused (409: it would hold nothing back), while
+`exclusive` (a running card holds it) and `ramGB` still change. A state file from when Sonnet estimated cards and a
 token budget capped them, or with `maxInProgress`, reads without those fields.
 
 ## Local API

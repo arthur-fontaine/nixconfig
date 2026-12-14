@@ -37,8 +37,8 @@ const USAGE = `herdr-threads: the thread registry, from a shell
                     [--when <condition>]… [--when none]
                                          what a card needs before it starts: RAM, exclusive
                                          resources, cards done first, conditions in words (each
-                                         judged by a model). Refused on a started card, but for
-                                         --exclusive (a running card holds it)
+                                         judged by a model). On a started card --after and
+                                         --when are refused: they would hold nothing back
   herdr-threads projects
   herdr-threads add-project <folder>      a repo no Herdr space is in yet
   herdr-threads daemon                    run the daemon (launchd does this)

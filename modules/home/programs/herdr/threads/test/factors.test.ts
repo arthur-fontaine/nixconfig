@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Kanban } from "../src/kanban.ts";
 import { Store, StoreError } from "../src/store.ts";
 import { localApi } from "../src/local-api.ts";
+import { cli } from "../src/cli.ts";
 
 function withDir(fn: (dir: string) => void | Promise<void>) {
   return async () => {
@@ -87,16 +88,14 @@ test("a To-do card created with its factors waits for them: they are there befor
   k.stop();
 }));
 
-test("a started card refuses ramGB, after and when, which would do nothing; exclusive still changes", withDir(async (dir) => {
+test("a started card refuses after and when, which would do nothing; the rest still changes", withDir(async (dir) => {
   const s = new Store(dir);
   const c = s.create({ title: "x", column: "in_progress" });
-  for (const f of [{ after: ["k9"] }, { when: ["later"] }, { ramGB: 2 }, { exclusive: ["docker"], after: [] }]) {
+  for (const f of [{ after: ["k9"] }, { when: ["later"] }, { exclusive: ["docker"], after: ["k9"] }]) {
     assert.throws(() => s.update(c.id, { factors: f }), (e: any) => e instanceof StoreError && e.status === 409 && /already started/.test(e.message), JSON.stringify(f));
   }
   assert.equal(s.get(c.id)!.factors, null);
-  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["docker"] } }).factors!.exclusive, ["docker"]);
-  // Back to To-do in the same edit, they apply again.
-  assert.deepEqual(s.update(c.id, { column: "todo", factors: { after: ["k9"] } }).factors!.after, ["k9"]);
+  assert.deepEqual(s.update(c.id, { factors: { exclusive: ["docker"], ramGB: 2, after: [], when: [] } }).factors, { ramGB: 2, exclusive: ["docker"], after: [], when: [], notes: "" });
   // Not started yet, or done (it may go back to To-do): taken.
   const d = s.create({ title: "y", column: "done" });
   assert.deepEqual(s.update(d.id, { factors: { ramGB: 1 } }).factors!.ramGB, 1);
@@ -122,6 +121,35 @@ test("PATCH /api/cards/:id takes the factors and refuses bad ones; there is no e
     assert.equal((await patch({ estimate: 5 })).status, 400);
     assert.notEqual((await fetch(`${url}/estimate`, { method: "POST" })).status, 202);
   } finally {
+    k.stop();
+    await new Promise((r) => server.close(r));
+    await k.settled();
+  }
+}));
+
+test("the CLI: add --todo gives the factors with the card; set --after on a started one is refused (k53)", withDir(async (dir) => {
+  const { k, started } = kanban(dir);
+  const running = k.store.create({ title: "running", column: "in_progress" });
+  const first = k.store.create({ title: "first" });
+  const server = localApi(k, { onSettings: async () => {}, mcp: () => ({ enabled: false, listening: false, port: 0, error: null }) });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await cli(["--url", url, "add", "second", "--todo", "--thread", "--after", first.id, "--when", "the CI is green"]);
+    const b = k.store.cards().at(-1)!;
+    assert.equal(b.title, "second");
+    assert.deepEqual([b.factors!.after, b.factors!.when], [[first.id], ["the CI is green"]]);
+    await k.settled();
+    assert.equal(k.store.get(b.id)!.column, "todo");
+    assert.deepEqual(started, []);
+    await assert.rejects(cli(["--url", url, "set", running.id, "--after", first.id]), /already started/);
+    const patched = await fetch(`${url}/api/cards/${running.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ factors: { when: ["later"] } }) });
+    assert.equal(patched.status, 409);
+    assert.equal(k.store.get(running.id)!.factors, null);
+  } finally {
+    console.log = log;
     k.stop();
     await new Promise((r) => server.close(r));
     await k.settled();

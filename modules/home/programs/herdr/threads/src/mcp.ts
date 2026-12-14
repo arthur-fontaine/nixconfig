@@ -81,7 +81,7 @@ export function mcpServer(k: Kanban, client: PairedClient | null, onPairing: (cl
     },
   }, authed((a: any) => k.create(a)));
   server.registerTool("update_card", {
-    description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person. On a started card only exclusive can change: give the rest to create_card.",
+    description: "Change a card's title, prompt, project or priority, or what it needs before it starts: RAM, the exclusive resources it holds (e.g. \"ios-simulator\"), cards done first, and conditions in words a model judges. Nothing sets these but you and the person. On a started card after and when are refused (they would hold nothing back): give them to create_card.",
     inputSchema: {
       id: z.string(), title: z.string().min(1).max(500).optional(), prompt: z.string().max(100_000).optional(), project: z.string().optional(), priority: priority.optional(),
       factors: factors.optional(),
