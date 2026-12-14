@@ -85,5 +85,5 @@ test("the dispatcher uses only the tools of its allow-list", () => {
 		for (const tool of never) assert.ok(!allows(role(name), tool), `${name} should refuse ${tool}`);
 	}
 	assert.ok(allows(role("dispatcher"), "ask_user_question"));
-	for (const tool of ["read", "send_user_file", "web_search", "web_fetch", "bash_output", "bash_kill", "tool_search", ...a25]) assert.ok(!allows(role("dispatcher"), tool), `dispatcher should refuse ${tool}`);
+	for (const tool of ["read", "send_user_file", "web_search", "web_fetch", "tool_search", ...a25]) assert.ok(!allows(role("dispatcher"), tool), `dispatcher should refuse ${tool}`);
 });

@@ -178,7 +178,7 @@ a browser call runs, dim after), the page's host and title, and the key. It
 shows when a browser call starts and hides 4 s after the last one ends. Esc
 hides it at once.
 
-**Collapse.** `ctrl+alt+b` (ctrl+b is background-tools'; this one is free in Pi,
+**Collapse.** `ctrl+alt+b` (free in Pi,
 the other extensions and Herdr's keys) or a click on the title bar shrinks it to
 a one-line pill: dot, host, key. It stays a pill for the rest of the session,
 later browser uses included, until the same key or a click on the pill expands

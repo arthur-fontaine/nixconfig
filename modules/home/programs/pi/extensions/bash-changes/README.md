@@ -63,14 +63,11 @@ Windows are kept by tool call id until the result comes, however late.
 
 ### Calls in the background
 
-When background-tools detaches a call (Ctrl+B, or `background: true`), Pi
-gets a placeholder result (`details.background`) and runs `tool_result` on
-it, never on the final result. So the window stays open past the placeholder
-and closes on background-tools' `end` event (`pi.events`, channel
-`background-tools`), when the command has really finished. The changes then
-can't go into the result's details: they are saved as a `bash-changes`
-session entry, `{ toolCallId, fileChanges }`, and the row is repainted with
-them. Resumed sessions read these entries from their branch.
+A `background: true` call only starts an hc terminal and returns, so its
+window holds nothing the command changes afterwards. Before, background-tools
+detached calls inside Pi and this extension saved their changes as
+`bash-changes` session entries, `{ toolCallId, fileChanges }`. Resumed
+sessions still read those entries from their branch.
 
 ## Display
 
@@ -136,7 +133,7 @@ harness's tool decorators and feed.
 | `details.fileChanges` with root, both trees, files with status and line counts, patch capped at 200 KB | Same fields. The cap is 200 KiB, cut on a line boundary, with `patchTruncated`. |
 | Added to successful and failed results; model-facing content unchanged | Same. The handler returns only `details`, spreading the details already there. Details that aren't an object are left alone. |
 | Thrown failures, abort and timeout normalized to error results that carry the changes | Pi already turns a thrown `execute()` into an error result and runs `tool_result` on it, so these carry the changes too. |
-| Direct and Ctrl+B-detached executions carry the same evidence | Direct calls: in `details.fileChanges`. Detached calls (background-tools): the window stays open until background-tools' `end` event, and the changes go into a `bash-changes` session entry, since the final result never passes through `tool_result`. Both show the same way. |
+| Direct and Ctrl+B-detached executions carry the same evidence | Direct calls: in `details.fileChanges`. Background calls now run in an hc terminal, outside Pi, so their changes aren't recorded; changes older sessions saved for detached calls (`bash-changes` entries) still show. |
 | `overlapping` when another tool ran during the window | Same, from `tool_execution_start`/`tool_execution_end` of any tool. |
 | Tree ids allow `git checkout <before> -- <path>` | Same. |
 | Git-quoted paths (UTF-8 octal bytes, quotes, backslashes, control characters) keep their own hunks, `core.quotePath` on or off | Same. A type change's two diff sections stay under its one path. |
@@ -172,14 +169,14 @@ harness's tool decorators and feed.
   own diff has.
 - HTML exports (`/export`) draw `bash` with Pi's own template, not with tool
   renderers, so they don't show the changes.
-- A call in the background keeps its window open until it ends, so whatever
-  the model does meanwhile is included and flagged `overlapping`.
+- A `background: true` call's changes aren't recorded: the command runs in an
+  hc terminal after the call has returned.
 
 ## Remote Control
 
 `details.fileChanges` rides along with the tool result; the Remote Control
-extension needs nothing for it. A detached call's changes live in their
-session entry and are only shown in the terminal.
+extension needs nothing for it. Changes older sessions saved for detached calls
+live in their session entry and are only shown in the terminal.
 
 ## Files
 
@@ -198,12 +195,11 @@ node --test 'tests/*.test.ts'   # Node 24 runs the TypeScript directly; no Pi ne
 They snapshot temporary git repositories (with the user's and the system's
 git config shut out) and check the result, the untouched real index, refs and
 stash, the warm index, type changes, binary and mode changes, the patch cap and
-awkward paths. The renderer and the event wiring (blocked calls, late and
-detached results, resumed sessions) run against a stand-in theme and a
+awkward paths. The renderer and the event wiring (blocked calls, late results,
+resumed sessions with saved entries) run against a stand-in theme and a
 stand-in `pi`.
 
 Checked by hand in Pi 1.4.0's TUI with claude-haiku-4.5: a `sed -i` plus a new
 file, collapsed and expanded; a resumed session with `previewLines` and
 `listFiles` lowered; another renderer wrapping `bash`, loaded before and after
-this one; and a `background: true` call under background-tools, whose changes
-appear when it ends.
+this one.
