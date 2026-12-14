@@ -7,6 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, spaces } from "herdr";
+import { convIsDispatcher } from "../../conventions/thread.js";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -53,8 +54,8 @@ export default class Pane extends View {
     // A mod pane (a board, a diff) has its folder name as title: its tab's name says what it shows.
     const tab = p.mod ? spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === p.tab) : null;
     const name = ((p.program?.agent || p.program?.shell) && p.program.name) || (tab?.named && tab.name) || p.title || p.program?.name || "shell";
-    // The program's icon; Pi's keeps the tile's focused/muted colors.
-    const pic = icon(p.program, 14, p.app === "pi" ? (p.focused ? t.foreground : t.muted) : t.dim);
+    // The program's icon (the dispatcher's, the paper plane); Pi's keeps the tile's focused/muted colors.
+    const pic = icon(convIsDispatcher(p.cwd, home()) ? { icon: ICON("send"), tint: true } : p.program, 14, p.app === "pi" ? (p.focused ? t.foreground : t.muted) : t.dim);
     const st = p.status;
     const pane = p.pane;
     return h_flex()

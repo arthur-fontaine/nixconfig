@@ -1,12 +1,14 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, props, nextCommand } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, props, nextCommand, home } from "herdr";
 import { tabLabel, tabLabelIsPath, tabSlot, tabMoveIndex } from "../_lib/tabs.js";
 import { sidebarState, sidebarReopen, sidebarToggleInBar } from "../_lib/sidebar.js";
+import { convIsDispatcher } from "../../conventions/thread.js";
 
 const ICON = (n) => `mods/my-workspace-chrome/icons/${n}.svg`;
 // Pi's mark as Herdr's program table has it, for when the pane's program isn't at hand.
 const PI = { icon: "icons/pi.svg", tint: true };
+const DISPATCHER = { icon: ICON("send"), tint: true };
 
 // Pi's program mark, as Herdr draws it for any agent: its icon, tinted for a one-color glyph.
 function piMark(t, program, on) {
@@ -132,7 +134,7 @@ export default class Tabs extends View {
         .when(this.pressed?.moved && this.slot === i, el => el.child(line("left")))
         .when(this.pressed?.moved && this.slot === i + 1 && i === shown.length - 1, el => el.child(line("right")))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "my-menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(lead?.app === "pi", el => el.child(piMark(t, lead?.program, c.active)))
+        .when(lead?.app === "pi", el => el.child(piMark(t, convIsDispatcher(lead?.cwd, home()) ? DISPATCHER : lead?.program, c.active)))
         .when(lead?.app !== "pi" && Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).flex_none().text_color(t.dim) : image(program.icon).size(14).flex_none()))
         // A folder keeps its end (what tells two tabs apart); a name or session, its start.
         .child(div().max_w(170).when(path, el => el.text_ellipsis_start()).when(!path, el => el.truncate()).child(c.zoomed ? `${name} Z` : name))

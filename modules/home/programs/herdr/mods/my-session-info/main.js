@@ -14,6 +14,7 @@ import { infoDuration, infoFeed, infoNewSession, infoUtf8Length } from "../_lib/
 import { tokenize } from "../_lib/syntax.js";
 import { convParseTitle, convSessionDirName } from "../../conventions/pi-sessions.js";
 import { convBusy } from "../../conventions/status.js";
+import { convIsDispatcher } from "../../conventions/thread.js";
 import { tipText } from "../_lib/tip.js";
 import { CHROME, chromeHeader, chromeRow, chromeSection, chromeTextButton } from "../_lib/chrome.js";
 
@@ -439,9 +440,10 @@ export default class Info extends View {
     return svg(ICON("loader")).size(size).flex_none().text_color(t.working).spin(900);
   }
 
-  // Pi's program mark as Herdr draws it (the shipped mark when the pane's program isn't at hand).
+  // Pi's program mark as Herdr draws it (the shipped mark when the pane's program isn't at hand);
+  // the dispatcher's, the paper plane.
   piMark(t) {
-    const p = this.pane?.program?.icon ? this.pane.program : { icon: "icons/pi.svg", tint: true };
+    const p = convIsDispatcher(this.pane?.cwd, home()) ? { icon: ICON("send"), tint: true } : this.pane?.program?.icon ? this.pane.program : { icon: "icons/pi.svg", tint: true };
     return p.tint ? svg(p.icon).size(14).flex_none().text_color(t.foreground) : image(p.icon).w(14).h(14).flex_none();
   }
 
