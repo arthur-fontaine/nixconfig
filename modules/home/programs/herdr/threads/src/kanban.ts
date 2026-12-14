@@ -7,7 +7,7 @@ import { JUDGE_AGAIN_MS, PROPOSAL_MAX_TRIES, PROPOSAL_RETRY_MS, piJudge, piPropo
 import { herdr as realHerdr, type Herdr } from "./herdr.ts";
 import { commonDir, discover, distinct, projectOf } from "./projects.ts";
 import { freeRamGB } from "./system.ts";
-import { startThread, threadHost, type ThreadHost } from "./thread.ts";
+import { startThread, threadHost, type ThreadHost, type ThreadStart } from "./thread.ts";
 import { findPriorWork, gatherPrior, inherited, noFacts, type PriorFacts, type PriorWork } from "./prior.ts";
 import { Attachments } from "./attachments.ts";
 import { answeredStatus, clearable, newQuick, quickTitle } from "./quick.ts";
@@ -78,6 +78,7 @@ export class Kanban {
   private freeRam: number | null = null;
   private ticking: Promise<void> | null = null;
   private reaping = new Set<Promise<void>>();
+  private opening = new Map<string, Promise<ThreadStart>>();
   private again = false;
   private timer: NodeJS.Timeout | null = null;
   private tickMs: number;
@@ -150,6 +151,33 @@ export class Kanban {
     if (leaving) this.reap(c);
     this.poke();
     return c;
+  }
+
+  /**
+   * A click on an In progress thread (O15 after a restart): its Pi shown if it runs, else its
+   * session resumed in its space, without leaving In progress. Unlike deliver, a failure leaves
+   * the card where it is. Two clicks while one opens share it: never two Pi on one session.
+   */
+  open(id: string): Promise<ThreadStart> {
+    const c = this.store.get(id);
+    if (!c) return Promise.reject(new StoreError(`no card ${id}`, 404));
+    if (c.column !== "in_progress" || c.launch !== "thread" || !c.thread) return Promise.reject(new StoreError(`${id} has no thread in progress to open`, 409));
+    const busy = this.opening.get(id);
+    if (busy) return busy;
+    const done = (async () => {
+      const project = c.project ? this.store.projects().find((p) => p.key === c.project) ?? null : null;
+      if (c.project && !project) throw new StoreError(`${id}: its project isn't known any more`, 409);
+      const taken = new Set(this.store.cards().filter((x) => x.id !== id && x.thread).map((x) => x.thread!.slug));
+      const r = await startThread(c, project, { host: this.threads, cli: this.cli, pi: this.pi, taken, home: this.home, log: this.log });
+      if (this.store.get(id)) this.store.patch(id, { thread: r.ref });
+      // A resumed tab opens in the background (host.open); the click asked to see it.
+      if (r.how !== "focused") await this.threads.focus(r.ref.terminal).catch((e) => this.log(`${id}: ${(e as Error).message}`));
+      this.log(`${id} → thread ${r.ref.slug} ${r.how} in ${r.ref.terminal} (opened)`);
+      return r;
+    })();
+    this.opening.set(id, done);
+    void done.finally(() => this.opening.delete(id)).catch(() => {});
+    return done;
   }
 
   /**

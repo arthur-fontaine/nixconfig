@@ -134,3 +134,43 @@ test("a thread started before sessions were recorded starts afresh, with one now
     assert.match(h.opened[0].argv.at(-1)!, /^Card k1 \(/, "a fresh start gets the brief");
   } finally { await done(); }
 });
+
+test("open: an In progress card whose tab came back as a bare shell resumes its session there, in place", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    const first = (await started(k, c.id, "t1")).thread!;
+    const startedAt = k.store.get(c.id)!.startedAt;
+    h.running.set("t1", false); // the restart: Herdr restored t1 as /bin/zsh -l
+    const [a, b] = await Promise.all([k.open(c.id), k.open(c.id)]);
+    assert.equal(a, b, "two clicks share one open");
+    assert.equal(a.how, "resumed");
+    assert.equal(h.opened.length, 2, "one Pi more, not two");
+    assert.deepEqual(h.opened[1].argv.slice(5, 7), ["--session-id", first.session]);
+    assert.equal(h.opened[1].space, first.space);
+    assert.deepEqual(h.killed, ["t1"]);
+    assert.deepEqual(h.focused, ["t2"], "the click shows it");
+    const after = k.store.get(c.id)!;
+    assert.deepEqual(after.thread, { ...first, terminal: "t2" });
+    assert.equal(after.column, "in_progress");
+    assert.equal(after.startedAt, startedAt);
+  } finally { await done(); }
+});
+
+test("open: a running thread is only shown; a failure leaves the card in progress", async () => {
+  const { k, h, done } = setup();
+  try {
+    const c = k.create({ title: "Fix it", launch: "thread" });
+    k.move(c.id, "in_progress");
+    await started(k, c.id, "t1");
+    assert.equal((await k.open(c.id)).how, "focused");
+    assert.equal(h.opened.length, 1);
+    assert.deepEqual(h.focused, ["t1"]);
+    h.running.set("t1", null);
+    await assert.rejects(k.open(c.id), /can't tell whether/);
+    assert.equal(k.store.get(c.id)!.column, "in_progress");
+    const todo = k.create({ title: "Later", launch: "thread" });
+    await assert.rejects(k.open(todo.id), /no thread in progress/);
+  } finally { await done(); }
+});

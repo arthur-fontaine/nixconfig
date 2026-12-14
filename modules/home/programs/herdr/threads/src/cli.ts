@@ -28,6 +28,8 @@ const USAGE = `herdr-threads: the thread registry, from a shell
                                          it starts as a thread of its own (pi --role thread),
                                          in a worktree of its project; --thread says so again
   herdr-threads move <id> <column>
+  herdr-threads open <id>                 an In progress thread: its Pi shown, or its session
+                                         resumed in its space (after a restart)
   herdr-threads set <id> [--ram <GB>] [--exclusive a,b | none] [--after k1,k2 | none]
                     [--when <condition>]… [--when none]
                                          what a card needs before it starts: RAM, exclusive
@@ -188,6 +190,11 @@ export async function cli(argv: string[]) {
       const project = projectArg ? await projectKey(base, projectArg) : undefined;
       const c = await call(base, "POST", "/api/cards", { title, prompt, project, priority: priority === undefined ? undefined : Number(priority), column: todo ? "todo" : "backlog" });
       console.log(json ? JSON.stringify(c, null, 2) : line(c));
+      return;
+    }
+    case "open": {
+      const r = await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/open`, {});
+      console.log(`${rest[0]}: ${r.how} in ${r.thread.terminal}`);
       return;
     }
     case "move": console.log(line(await call(base, "POST", `/api/cards/${encodeURIComponent(rest[0] ?? "")}/move`, { column: rest[1] }))); return;

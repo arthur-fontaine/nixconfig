@@ -47,6 +47,7 @@ export function localApi(k: Kanban, hooks: LocalApiHooks): Server {
         if (id && !action && method === "PATCH") return send(res, 200, k.update(id, body));
         if (id && !action && method === "DELETE") { k.remove(id); return send(res, 200, { ok: true }); }
         if (id && action === "move" && method === "POST") return send(res, 200, k.move(id, body.column as Column));
+        if (id && action === "open" && method === "POST") { const r = await k.open(id); return send(res, 200, { how: r.how, thread: r.ref }); }
         if (id && action === "review" && method === "POST") return send(res, 200, await k.review(id, body.summary));
         if (id && action === "status" && method === "POST") return send(res, 200, k.status(id, body.line));
         if (id && action === "claim" && method === "POST") return send(res, 200, k.claim(id, body.resource));
